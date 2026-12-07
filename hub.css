@@ -1,0 +1,25 @@
+/* Zaman Quiz Games: home screen (calm, big buttons, Malayalam). Font is self-hosted (no Google request needed). */
+@font-face{font-family:'Noto Sans Malayalam';font-style:normal;font-weight:400 800;font-display:swap;src:url(fonts/noto-sans-malayalam.woff2) format('woff2');unicode-range:U+0307,U+0323,U+0951-0952,U+0964-0965,U+0B83,U+0D00-0D7F,U+1CDA,U+1CF2,U+200C-200D,U+20B9,U+25CC,U+A830-A832}
+@font-face{font-family:'Noto Sans Malayalam';font-style:normal;font-weight:400 800;font-display:swap;src:url(fonts/noto-sans-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+:root{--bg:#0b1324;--card:#131d33;--card2:#1a2742;--line:#26355a;--txt:#e8eefc;--mut:#93a3c4;--gold:#f5b301}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--bg);color:var(--txt);font-family:'Noto Sans Malayalam',system-ui,sans-serif;font-size:16px;line-height:1.5;-webkit-tap-highlight-color:transparent}
+body{min-height:100vh;background:radial-gradient(120% 60% at 50% -10%,#17406b 0%,var(--bg) 62%)}
+[hidden]{display:none!important}
+.hub{max-width:480px;margin:0 auto;padding:0 16px calc(28px + env(safe-area-inset-bottom));min-height:100vh;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;gap:10px;padding:18px 2px 6px}
+.top img{width:40px;height:40px;border-radius:10px}
+.top b{font-size:1.05rem;letter-spacing:.6px}.top b span{color:var(--gold)}
+h1{font-size:1.35rem;font-weight:800;line-height:1.4;margin:22px 2px 14px}
+.games{display:flex;flex-direction:column;gap:14px}
+.game{display:flex;align-items:center;gap:16px;min-height:104px;padding:16px 18px;border-radius:22px;border:2px solid var(--line);background:var(--card);color:var(--txt);text-decoration:none;box-shadow:0 6px 18px rgba(0,0,0,.28)}
+.game:active{transform:scale(.98)}
+.game img{width:68px;height:68px;border-radius:16px;flex:none}
+.game .t{display:flex;flex-direction:column;gap:2px;min-width:0}
+.game .t b{font-size:1.45rem;font-weight:800;line-height:1.3}
+.game .t small{font-size:.92rem;color:var(--mut)}
+.game.cricket{border-color:#2f7a4a}.game.football{border-color:#1f8a5b}.game.rally{border-color:#2a5fb0}
+.inst{margin-top:22px}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;padding:12px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card2);color:var(--txt);font:inherit;font-weight:700;font-size:1rem;cursor:pointer}
+.hint{margin-top:10px;font-size:.88rem;color:var(--mut);text-align:center}
+.foot{margin-top:auto;padding-top:26px;text-align:center;font-size:.8rem;color:var(--mut)}

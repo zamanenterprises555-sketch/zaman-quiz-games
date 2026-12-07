@@ -1,0 +1,4 @@
+{
+  "database": { "rules": "rules-min.json" },
+  "emulators": { "database": { "port": 9000 } }
+}

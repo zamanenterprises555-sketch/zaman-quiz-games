@@ -1,0 +1,4 @@
+/* Shared shell bar inside each game: one calm button back to the hub home. */
+.hubbar{position:sticky;top:0;z-index:10;display:block;background:#070d1a;border-bottom:1px solid #26355a;text-decoration:none}
+.hubbar span{display:flex;align-items:center;gap:8px;max-width:480px;margin:0 auto;padding:0 14px;min-height:40px;color:#d6e4ff;font-family:'Noto Sans Malayalam',system-ui,sans-serif;font-weight:700;font-size:.88rem;white-space:nowrap}
+.hubbar:active{background:#101a30}

@@ -1,0 +1,19 @@
+{
+  "name": "Zaman Quiz Games",
+  "short_name": "Zaman Quiz",
+  "description": "ക്രിക്കറ്റ് ക്വിസ് · ഫുട്ബോൾ ക്വിസ് · റിപ്പയർ റാലി: ഒരേ ആപ്പിൽ",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "lang": "ml",
+  "background_color": "#0b1324",
+  "theme_color": "#0b1324",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

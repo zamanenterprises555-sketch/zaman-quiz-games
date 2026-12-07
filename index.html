@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ml">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0b1324">
+<meta name="description" content="Zaman Quiz Games: ക്രിക്കറ്റ് ക്വിസ്, ഫുട്ബോൾ ക്വിസ്, റിപ്പയർ റാലി. ഒരേ ആപ്പിൽ. Zaman Smartphone Repair Academy, Valanchery">
+<title>Zaman Quiz Games</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="hub.css?v=1">
+</head>
+<body>
+<div class="hub">
+  <header class="top"><img src="icon.svg" alt=""><b>ZAMAN <span>QUIZ GAMES</span></b></header>
+  <h1>ഒരു ഗെയിം തിരഞ്ഞെടുക്കൂ</h1>
+  <nav class="games" aria-label="ഗെയിമുകൾ">
+    <a class="game cricket" href="cricket/"><img src="cricket/icon.svg" alt=""><span class="t"><b>ക്രിക്കറ്റ് ക്വിസ്</b><small>റൺസും വിക്കറ്റും, ക്വിസ് രൂപത്തിൽ</small></span></a>
+    <a class="game football" href="football/"><img src="football/icon.svg" alt=""><span class="t"><b>ഫുട്ബോൾ ക്വിസ്</b><small>ടീമായി കളിക്കുന്ന ഫുട്ബോൾ ക്വിസ്</small></span></a>
+    <a class="game rally" href="rally/"><img src="rally/icon.svg" alt=""><span class="t"><b>റിപ്പയർ റാലി</b><small>സ്മാർട്ട്ഫോൺ ക്വിസ് കാർ റേസ്</small></span></a>
+  </nav>
+  <div class="inst">
+    <button class="btn" id="install" hidden>📲 ഫോണിൽ ആപ്പ് ആയി ഇൻസ്റ്റാൾ ചെയ്യുക</button>
+    <p class="hint" id="iosHint" hidden>ഐഫോണിൽ: Safari-യിലെ ഷെയർ ബട്ടൺ അമർത്തി «Add to Home Screen» തിരഞ്ഞെടുക്കുക.</p>
+  </div>
+  <p class="foot">© Zaman Enterprises, Valanchery · v1.0.0</p>
+</div>
+<script>
+(function () {
+  var standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  var ev = null, btn = document.getElementById('install');
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); ev = e; if (!standalone) btn.hidden = false; });
+  btn.addEventListener('click', function () { if (!ev) return; ev.prompt(); ev.userChoice.finally(function () { ev = null; btn.hidden = true; }); });
+  window.addEventListener('appinstalled', function () { btn.hidden = true; });
+  if (!standalone && /iphone|ipad|ipod/i.test(navigator.userAgent)) document.getElementById('iosHint').hidden = false;
+  if ('serviceWorker' in navigator && location.protocol === 'https:') window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+})();
+</script>
+</body>
+</html>
