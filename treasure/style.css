@@ -52,3 +52,10 @@ body{background:radial-gradient(120% 60% at 50% -10%,#3a2a12 0%,var(--bg) 60%)}
 .finban{margin-top:8px;padding:9px 10px;border-radius:10px;background:rgba(245,179,1,.18);font-size:.9rem;line-height:1.5}
 .wrongfin{border-color:#e5484d;background:rgba(229,72,77,.12)}
 .fchip.r{color:var(--grn);font-weight:700}.fchip.w{color:#e5484d;font-weight:700}.fchip.s{color:var(--mut)}
+.listening.on{display:flex;align-items:center;gap:10px;justify-content:center;text-align:left;border-color:#e5484d;background:rgba(229,72,77,.12)}
+.listening #liveHeard{font-weight:600;word-break:break-word}
+.micdot{flex:none;width:16px;height:16px;border-radius:50%;background:#e5484d;box-shadow:0 0 0 0 rgba(229,72,77,.7);animation:micpulse 1.2s infinite}
+@keyframes micpulse{0%{box-shadow:0 0 0 0 rgba(229,72,77,.7)}70%{box-shadow:0 0 0 14px rgba(229,72,77,0)}100%{box-shadow:0 0 0 0 rgba(229,72,77,0)}}
+.btn.stopread{background:#e5484d;color:#fff;border:2px solid #ffb4b6;margin-top:10px}
+.btn.stopread[disabled]{opacity:.75}
+@media (prefers-reduced-motion:reduce){.micdot{animation:none}}

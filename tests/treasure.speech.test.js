@@ -81,4 +81,60 @@ F('ഇത് പവർ ആണ്', 'ഇത് പേര് ആണ്', [1], 'sho
 N('കണ്ണ്', 'കന്ന്', 'short words stay strict (ണ / ന)');
 N('കലം', 'കളം', 'short words stay strict (ല / ള)');
 N('പണം', 'പനം', 'short words stay strict');
-console.log(fails ? fails + ' FAILED' : 'ALL PASSED'); process.exit(fails ? 1 : 0);
+
+// ======================= v1.3.2 live streaming recognition =======================
+const fs = require('fs'), vm = require('vm'), path = require('path');
+function load(mock) {
+  const ctx = { console, setTimeout, clearTimeout, localStorage: { getItem: () => (mock ? '1' : null) } }; ctx.window = ctx;
+  class FakeSR { constructor() { FakeSR.last = this; this.log = []; } start() { this.log.push('start'); } stop() { this.log.push('stop'); } abort() { this.log.push('abort'); } }
+  if (!mock) ctx.webkitSpeechRecognition = FakeSR; ctx.FakeSR = FakeSR; vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../treasure/speech.js'), 'utf8'), ctx); return { Z: ctx.ZSpeech, SR: FakeSR };
+}
+const seg = (alts, fin) => { const a = alts.map(x => ({ transcript: x })); a.isFinal = !!fin; return a; };
+const emit = (SR, results) => SR.last.onresult({ results });
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const settle = p => { const o = { s: 'pending' }; p.then(v => { o.s = 'res'; o.v = v; }, e => { o.s = 'rej'; o.e = e; }); return o; };
+(async () => {
+  const Q = 'ഇത് എന്ത് ആണ്';
+  // interim text is shown, the session stays open (no silence timer) until the whole question is heard
+  let L = load(false), live = [], p = L.Z.listen('ml-IN', { onInterim: (t, a) => live.push(t), isMatch: a => L.Z.checkReading(Q, a).ok }), o = settle(p);
+  ok(L.SR.last.interimResults === true && L.SR.last.continuous === true, 'recognizer: interimResults + continuous');
+  emit(L.SR, [seg(['ഇത്'])]); await wait(1500); emit(L.SR, [seg(['ഇത്', 'ഇതു']), seg(['എന്ത്'])]);
+  await wait(10); ok(o.s === 'pending' && live.length === 2 && live[1] === 'ഇത് എന്ത്', 'interim: live text «' + live[1] + '», still listening after a 1.5 s pause (no silence cut)');
+  ok(L.SR.last.log.indexOf('abort') < 0, 'interim not matching: mic stays on');
+  emit(L.SR, [seg(['ഇത്'], true), seg(['എന്ത്'], true), seg(['ആണ്'])]); await wait(10);
+  ok(o.s === 'res' && o.v.alts[0] === 'ഇത് എന്ത് ആണ്' && L.SR.last.log.indexOf('abort') >= 0 && !L.Z.listening(), 'isMatch on an INTERIM result: resolved at once and the mic is aborted');
+  // finish(): final arrives -> immediate
+  L = load(false); p = L.Z.listen('ml-IN', {}); o = settle(p); emit(L.SR, [seg(['ഇത് എന്ത്'])]);
+  let t0 = Date.now(); ok(L.Z.finish() === true && L.SR.last.log.indexOf('stop') >= 0, 'finish() calls recognizer.stop()'); await wait(50); emit(L.SR, [seg(['ഇത് എന്ത് ആണ്'], true)]); await wait(10);
+  ok(o.s === 'res' && Date.now() - t0 < 300 && o.v.alts[0] === 'ഇത് എന്ത് ആണ്', 'finish(): final result within 600 ms resolves at once with the final text');
+  // finish(): onend -> immediate
+  L = load(false); p = L.Z.listen('ml-IN', {}); o = settle(p); emit(L.SR, [seg(['ഇത്'])]); L.Z.finish(); L.SR.last.onend(); await wait(10);
+  ok(o.s === 'res' && o.v.alts[0] === 'ഇത്', 'finish(): onend resolves with the latest interim text');
+  // finish(): nothing from Chrome -> resolves at ~600 ms with the latest text and aborts
+  L = load(false); p = L.Z.listen('ml-IN', {}); o = settle(p); emit(L.SR, [seg(['ഇത്', 'ഇതു'])]); t0 = Date.now(); L.Z.finish(); await wait(300);
+  ok(o.s === 'pending', 'finish(): waits for Chrome (not before 600 ms)'); await wait(450); const dt = Date.now() - t0;
+  ok(o.s === 'res' && dt >= 550 && dt < 1000 && o.v.alts[0] === 'ഇത്' && L.SR.last.log.indexOf('abort') >= 0, 'finish(): at 600 ms resolves with the latest alternatives and aborts (' + dt + ' ms)');
+  // finish(): nothing heard
+  L = load(false); p = L.Z.listen('ml-IN', {}); o = settle(p); L.Z.finish(); await wait(750);
+  ok(o.s === 'rej' && o.e.code === 'no-speech', 'finish(): nothing heard -> no-speech');
+  // natural end after speech: resolves, not no-speech; end without speech: no-speech
+  L = load(false); p = L.Z.listen('ml-IN', {}); o = settle(p); emit(L.SR, [seg(['ഇത് എന്ത്'])]); L.SR.last.onend(); await wait(10);
+  ok(o.s === 'res' && o.v.alts[0] === 'ഇത് എന്ത്', 'onend after speech was heard: resolves with it');
+  L = load(false); p = L.Z.listen('ml-IN', {}); o = settle(p); L.SR.last.onend(); await wait(10); ok(o.s === 'rej' && o.e.code === 'no-speech', 'onend without any speech: no-speech');
+  L = load(false); p = L.Z.listen('ml-IN', {}); o = settle(p); L.Z.stop(); await wait(10); ok(o.s === 'rej' && o.e.code === 'stopped' && L.SR.last.log.indexOf('abort') >= 0, 'stop() still cancels (stopped)');
+  // clean accumulation: duplicates, cumulative text, alternatives of the latest result
+  ok(JSON.stringify(L.Z.collect([seg(['ഇത് എന്ത്']), seg(['ഇത് എന്ത്'])], 5)) === JSON.stringify(['ഇത് എന്ത്']), 'accumulate: Android duplicate segment is not doubled');
+  ok(L.Z.collect([seg(['ഇത്']), seg(['ഇത് എന്ത്'])], 5)[0] === 'ഇത് എന്ത്', 'accumulate: cumulative segment is not doubled');
+  ok(JSON.stringify(L.Z.collect([seg(['ഇത്'], true), seg(['എന്ത്', 'എന്തു', 'എന്ത്'])], 5)) === JSON.stringify(['ഇത് എന്ത്', 'ഇത് എന്തു']), 'accumulate: final + latest alternatives, no repeats');
+  ok(L.Z.collect([seg(['a'], true), seg(['b'], true), seg(['c', 'd', 'e', 'f', 'g', 'h'])], 3).length === 3, 'accumulate: at most maxAlternatives variants');
+  // test microphone: say() resolves at once; interim() feeds onInterim + isMatch; finish() uses the saved interim
+  L = load(true); let li = []; p = L.Z.listen('ml-IN', { onInterim: t => li.push(t), isMatch: a => L.Z.checkReading(Q, a).ok }); o = settle(p);
+  ok(L.Z.waiting() === 'ml-IN' && L.Z.interim('ഇത്') === true, 'mock: waiting + interim()'); await wait(5); ok(o.s === 'pending' && li[0] === 'ഇത്', 'mock interim shows live text');
+  L.Z.interim('ഇത് എന്ത് ആണ്'); await wait(5); ok(o.s === 'res' && !L.Z.listening(), 'mock interim that matches: auto-resolved');
+  L = load(true); p = L.Z.listen('ml-IN', {}); o = settle(p); L.Z.interim('ഇത് എന്ത്'); L.Z.finish(); await wait(5); ok(o.s === 'res' && o.v.alts[0] === 'ഇത് എന്ത്', 'mock finish(): uses the latest interim text');
+  L = load(true); p = L.Z.listen('ml-IN', {}); o = settle(p); L.Z.finish(); await wait(5); ok(o.s === 'rej' && o.e.code === 'no-speech', 'mock finish() with nothing heard: no-speech');
+  L = load(true); p = L.Z.listen('ml-IN', {}); o = settle(p); ok(L.Z.say('ഇത് എന്ത്') === true, 'mock say()'); await wait(5); ok(o.s === 'res' && o.v.alts[0] === 'ഇത് എന്ത്', 'mock say() resolves at once');
+  console.log(fails ? fails + ' FAILED' : 'ALL PASSED'); process.exit(fails ? 1 : 0);
+})();
+

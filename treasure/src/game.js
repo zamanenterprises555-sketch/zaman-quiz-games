@@ -141,12 +141,22 @@ function micError(code) {
 function startRead() {
   if (!myTurn() || S.room.g.rd) return; if (!Z.supported()) { S.micMsg = 'nosr'; render(); return; }
   var q = curQ(); if (!q) return; LS.set('zth_micok', 1); S.micMsg = '';
-  var t = localTurn(); t.listen = 'read'; render();
-  Z.listen(langOf([q.q])).then(function (res) {
-    if (!myTurn() || S.t !== t) return; t.listen = '';
+  var t = localTurn(); t.listen = 'read'; t.live = ''; t.fin = 0; render();
+  // live: the heard words show on screen; the moment they already read the whole question the mic stops by itself
+  Z.listen(langOf([q.q]), {
+    onInterim: function (text) { if (S.t !== t || t.listen !== 'read') return; t.live = text; var el = $('#liveHeard'); if (el) el.textContent = text || '…'; },
+    isMatch: function (alts) { return Z.checkReading(q.q, alts).ok; }
+  }).then(function (res) {
+    if (!myTurn() || S.t !== t) return; t.listen = ''; t.fin = 0;
     var c = Z.checkReading(q.q, res.alts); t.miss = c.miss; t.heard = c.heard;
     if (c.ok) dispatch({ type: 'read', pid: S.me }); else { dispatch({ type: 'try', pid: S.me, miss: c.miss.length }, true); render(); }
-  }, function (e) { if (S.t === t) { t.listen = ''; render(); } micError(e && e.code); });
+  }, function (e) { if (S.t === t) { t.listen = ''; t.fin = 0; render(); } micError(e && e.code); });
+}
+// «⏹️ വായിച്ചു കഴിഞ്ഞു»: the mic goes off now and everything heard so far is checked (missed words turn red)
+function finishRead() {
+  var t = S.t; if (!t || t.listen !== 'read' || t.fin) return; t.fin = 1;
+  var b = $('#doneBtn'); if (b) { b.disabled = true; b.textContent = '⏳ പരിശോധിക്കുന്നു…'; }
+  if (!Z.finish()) { t.listen = ''; t.fin = 0; render(); }
 }
 // typed answer (no options, no microphone): checked in the phone by answer.js against the stored right answer
 function submitAnswer() {

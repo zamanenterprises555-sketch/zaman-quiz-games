@@ -7,6 +7,8 @@
  * or two words joined). Different consonants, wrong words and skipped words still fail and are marked red.
  * v1.3.1: NFKC (Unicode bold letters), anusvara ം + consonant = nasal conjunct, Malayalam-written English words heard in
  * English letters, doubled / close consonants in longer words. Wrong or skipped words still fail and are marked red.
+ * v1.3.2: live streaming recognition (interimResults + continuous): onInterim shows the heard text, isMatch ends the mic the
+ * instant the whole question is read, finish() = the «വായിച്ചു കഴിഞ്ഞു» button (never waits longer than 600 ms). No silence timer.
  * Test hook: localStorage zth_mock = "1" -> a fake microphone; ZTH.say('text') gives it what was "heard". */
 (function (root) {
   'use strict';
@@ -165,26 +167,74 @@
     return tie ? -1 : best;
   }
   function hasMl(t) { return /[\u0D00-\u0D7F]/.test(String(t || '')); }
-  // ---- microphone
+  // ---- microphone (v1.3.2: live streaming recognition)
+  // One session at a time (cur). Chrome gives interim results while the player speaks; the session ends when
+  //  - isMatch(alts) says the heard text already reads the whole question (even an interim result): the mic is switched off at once,
+  //  - finish() (the «വായിച്ചു കഴിഞ്ഞു» button): stop, use what was heard so far (never wait longer than 600 ms),
+  //  - stop(): cancelled (rejects 'stopped'), or Chrome ends / fails.
+  // There is NO silence timer: a pause in the middle of the sentence never cuts the player off.
   var mock = false; try { mock = localStorage.getItem('zth_mock') === '1'; } catch (e) {}
   var SR = root.SpeechRecognition || root.webkitSpeechRecognition;
-  var pending = null, cur = null;
+  var cur = null;
+  var FIN_MS = 600;
   function supported() { return mock || !!SR; }
-  function listen(lang) { // -> Promise<{alts:[...]}> ; rejects with {code}
-    stop();
-    if (mock) return new Promise(function (res, rej) { pending = { res: res, rej: rej, lang: lang }; });
+  function joinSeg(prefix, txt) { // prefix + the next segment; Android Chrome sometimes repeats the text so far (cumulative) or the same segment twice
+    prefix = (prefix || '').trim(); txt = (txt || '').trim();
+    if (!prefix) return txt; if (!txt) return prefix;
+    if (txt === prefix || txt.indexOf(prefix) === 0) return txt;
+    if (prefix.length >= txt.length && prefix.slice(-txt.length) === txt) return prefix;
+    return prefix + ' ' + txt;
+  }
+  // all text heard so far from ev.results: best alternative of every earlier result + every alternative of the latest result
+  function collect(results, maxAlt) {
+    var n = results.length, prefix = '', i, j, out = [];
+    if (!n) return out;
+    for (i = 0; i < n - 1; i++) prefix = joinSeg(prefix, results[i][0] && results[i][0].transcript);
+    var last = results[n - 1];
+    for (j = 0; j < last.length && j < (maxAlt || 5); j++) { var t = joinSeg(prefix, last[j].transcript); if (t && out.indexOf(t) < 0) out.push(t); }
+    if (!out.length && prefix) out.push(prefix);
+    return out;
+  }
+  function end(ses) { if (ses.timer) { clearTimeout(ses.timer); ses.timer = 0; } ses.done = true; if (cur === ses) cur = null; if (ses.r) { try { ses.r.abort(); } catch (e) {} } }
+  function resolveWith(ses, alts) { if (ses.done) return; end(ses); ses.res({ alts: alts && alts.length ? alts : ses.latest.slice() }); }
+  function rejectWith(ses, code) { if (ses.done) return; end(ses); ses.rej({ code: code }); }
+  // a result came in (interim or final): show it, and stop right now when it already reads the whole question
+  function feed(ses, alts, final) {
+    if (ses.done || !alts || !alts.length) return;
+    ses.latest = alts.slice(); ses.heard = true;
+    if (ses.opts.onInterim) { try { ses.opts.onInterim(alts[0], alts.slice()); } catch (e) {} }
+    var m = false; if (ses.opts.isMatch) { try { m = !!ses.opts.isMatch(alts.slice()); } catch (e) {} }
+    if (m || (final && ses.finishing)) resolveWith(ses, alts);
+  }
+  function listen(lang, opts) { // -> Promise<{alts:[...]}> ; rejects with {code}
+    stop(); opts = opts || {};
     return new Promise(function (res, rej) {
-      var r = new SR(), done = false; cur = r;
-      r.lang = lang || 'ml-IN'; r.interimResults = false; r.maxAlternatives = 5; r.continuous = false;
-      r.onresult = function (ev) { if (done) return; done = true; var alts = []; var res0 = ev.results[0]; for (var i = 0; i < res0.length; i++) alts.push(res0[i].transcript); res({ alts: alts }); };
-      r.onerror = function (ev) { if (done) return; done = true; rej({ code: ev.error || 'error' }); };
-      r.onend = function () { if (done) return; done = true; rej({ code: 'no-speech' }); };
-      try { r.start(); } catch (e) { done = true; rej({ code: 'start' }); }
+      var ses = cur = { res: res, rej: rej, lang: lang, opts: opts, latest: [], heard: false, done: false, finishing: false, timer: 0, r: null };
+      if (mock) return;
+      var r = new SR(); ses.r = r;
+      r.lang = lang || 'ml-IN'; r.interimResults = true; r.maxAlternatives = 5; r.continuous = true;
+      r.onresult = function (ev) {
+        if (ses.done) return; var rs = ev.results; if (!rs || !rs.length) return;
+        feed(ses, collect(rs, r.maxAlternatives), !!rs[rs.length - 1].isFinal);
+      };
+      r.onerror = function (ev) { if (ses.done) return; var c = (ev && ev.error) || 'error'; if (ses.heard && (c === 'no-speech' || c === 'aborted')) resolveWith(ses); else rejectWith(ses, c); };
+      r.onend = function () { if (ses.done) return; if (ses.heard) resolveWith(ses); else rejectWith(ses, 'no-speech'); };
+      try { r.start(); } catch (e) { rejectWith(ses, 'start'); }
     });
   }
-  function stop() { if (pending) { var p = pending; pending = null; p.rej({ code: 'stopped' }); } if (cur) { try { cur.abort(); } catch (e) {} cur = null; } }
-  function listening() { return !!pending || !!cur; }
-  function say(text) { if (!pending) return false; var p = pending; pending = null; p.res({ alts: [].concat(text) }); return true; }
-  root.ZSpeech = { norm: norm, words: words, roman: roman, key: key, same: same, checkReading: checkReading, displayWords: displayWords, matchOption: matchOption, hasMl: hasMl, supported: supported, listen: listen, stop: stop, listening: listening, mock: mock, say: say,
-    waiting: function () { return pending ? pending.lang : null; } };
+  // the player says "I finished reading": mic off now, use what was heard (a final result or onend within 600 ms, else at 600 ms)
+  function finish() {
+    var ses = cur; if (!ses || ses.done) return false;
+    if (ses.finishing) return true; ses.finishing = true;
+    if (mock || !ses.r) { if (ses.heard) resolveWith(ses); else rejectWith(ses, 'no-speech'); return true; }
+    try { ses.r.stop(); } catch (e) {}
+    ses.timer = setTimeout(function () { ses.timer = 0; if (ses.heard) resolveWith(ses); else rejectWith(ses, 'no-speech'); }, FIN_MS);
+    return true;
+  }
+  function stop() { var ses = cur; if (ses && !ses.done) rejectWith(ses, 'stopped'); cur = null; }
+  function listening() { return !!cur && !cur.done; }
+  function say(text) { var ses = cur; if (!ses || ses.done) return false; ses.latest = [].concat(text); ses.heard = true; if (ses.opts.onInterim) { try { ses.opts.onInterim(ses.latest[0], ses.latest.slice()); } catch (e) {} } resolveWith(ses, ses.latest); return true; } // test mic: what was "heard", final
+  function interim(text) { var ses = cur; if (!ses || ses.done) return false; feed(ses, [].concat(text), false); return true; } // test mic: an interim result
+  root.ZSpeech = { norm: norm, words: words, roman: roman, key: key, same: same, checkReading: checkReading, displayWords: displayWords, matchOption: matchOption, hasMl: hasMl, supported: supported, listen: listen, stop: stop, listening: listening, mock: mock, say: say, interim: interim, finish: finish, collect: collect,
+    waiting: function () { return cur && !cur.done ? cur.lang : null; } };
 })(this);

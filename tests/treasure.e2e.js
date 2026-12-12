@@ -26,6 +26,7 @@ const until = async (p, fn, ms = 20000) => { const t = Date.now(); while (Date.n
 const curQ = p => p.evaluate(() => { const x = ZTH.T.questionFor(ZTH.S.room, ZTH.S.me, ZTH.qs()); return x && x.q; });
 const waitMic = p => p.waitForFunction(() => !!ZTH.Z.waiting(), null, { timeout: 8000 });
 const say = (p, t) => p.evaluate(t => ZTH.say(t), t);
+const interim = (p, t) => p.evaluate(t => ZTH.interim(t), t);
 const noOpts = p => p.$$eval('.opts li, [data-act=ansNow]', a => a.length === 0);
 async function readOk(p) { await p.click('[data-act=readNow]'); await waitMic(p); await say(p, (await curQ(p)).q); await p.waitForSelector('#ansIn', { timeout: 8000 }); }
 async function answer(p, right, variant) { const q = await curQ(p); let txt = right ? (variant || q.o[q.a]) : null; if (!right) txt = await p.evaluate(q => { const c = [0, 1, 2, 3].filter(i => i !== q.a).map(i => q.o[i]).concat(['ക്ഷ്മ്പ്ല zzqx']); return c.find(x => !window.ZAnswer.judge(x, q)); }, q); await p.fill('#ansIn', txt); await p.press('#ansIn', 'Enter'); }
@@ -37,7 +38,7 @@ async function answer(p, right, variant) { const q = await curQ(p); let txt = ri
   const H = await phone(b); await H.goto(BASE); await H.waitForTimeout(800);
   const tiles = await H.$$eval('.game', a => a.map(x => x.getAttribute('href')));
   ok(tiles.length === 4 && tiles[3] === 'treasure/', 'hub: 4 games, the 4th is Treasure Hunt: ' + tiles.join(','));
-  ok(/v1\.3\.1/.test(await H.textContent('.foot')), 'hub version v1.3.1');
+  ok(/v1\.3\.2/.test(await H.textContent('.foot')), 'hub version v1.3.2');
   await shot(H, '1-hub-tile.png');
   await H.click('.game.treasure'); await H.waitForURL('**/treasure/'); await H.waitForTimeout(1200);
   ok(!!(await H.$('#hubBar')) && !!(await H.$('[data-act=solo]')), 'treasure opens from the hub (back bar + solo button)');
@@ -65,6 +66,18 @@ async function answer(p, right, variant) { const q = await curQ(p); let txt = ri
   // wrong reading -> red words
   const q = await curQ(first); const ws = q.q.split(/\s+/);
   await first.waitForTimeout(1500);
+  // v1.3.2 live listening: «⏹️ വായിച്ചു കഴിഞ്ഞു» button + live heard text; the button after partial speech marks the missed words red
+  await first.click('[data-act=readNow]'); await waitMic(first);
+  const part = ws.slice(0, Math.max(1, Math.min(2, ws.length - 1))).join(' ');
+  await interim(first, part); await first.waitForTimeout(300);
+  ok(/വായിച്ചു കഴിഞ്ഞു/.test(await first.textContent('#doneBtn')) && /⏹️/.test(await first.textContent('#doneBtn')) && await first.isVisible('#doneBtn'), 'listening: the «⏹️ വായിച്ചു കഴിഞ്ഞു» button is visible');
+  ok((await first.textContent('#liveHeard')) === part && /കേൾക്കുന്നു/.test(await first.textContent('#game .listening')), 'listening: the live heard text is shown: «' + part + '»');
+  ok(!(await first.$('#ansIn')) && await first.evaluate(() => ZTH.Z.listening()), 'a partial interim does not unlock the box; the mic is still on');
+  await shot(first, '2b-listening-done-button.png');
+  await first.click('#doneBtn'); await first.waitForSelector('#game .qread .redw', { timeout: 5000 });
+  const red0 = await first.$$eval('#game .qread .redw', a => a.map(x => x.textContent));
+  ok(!(await first.evaluate(() => ZTH.Z.listening())) && !(await first.$('#doneBtn')) && !(await first.$('#ansIn')), '«⏹️ വായിച്ചു കഴിഞ്ഞു» after partial speech: the mic is off at once');
+  ok(red0.includes(ws[ws.length - 1]) && !red0.includes(ws[0]) && /കേട്ടത്/.test(await first.textContent('#game .readbad')), 'the missed words turn red (' + red0.join(', ') + ') and «കേട്ടത്: …» is shown');
   await first.click('[data-act=readNow]'); await waitMic(first);
   await say(first, ['തെറ്റായ'].concat(ws.slice(1, -1)).join(' ')); await first.waitForSelector('#game .qread .redw', { timeout: 5000 });
   const red = await first.$$eval('#game .qread .redw', a => a.map(x => x.textContent));
@@ -72,7 +85,10 @@ async function answer(p, right, variant) { const q = await curQ(p); let txt = ri
   ok(/വീണ്ടും വായിക്കൂ/.test(await first.textContent('[data-act=readNow]')), 'button says «🔁 വീണ്ടും വായിക്കൂ»');
   await shot(first, '2-question-no-options-red-words.png');
   // correct reading -> typed answer box (no options)
-  await readOk(first);
+  await first.click('[data-act=readNow]'); await waitMic(first); await interim(first, ws.slice(0, -1).join(' ')); await first.waitForTimeout(250);
+  ok(!(await first.$('#ansIn')) && await first.evaluate(() => ZTH.Z.listening()), 'interim text that misses the last word does NOT unlock yet');
+  await interim(first, q.q); await first.waitForSelector('#ansIn', { timeout: 5000 });
+  ok(!(await first.evaluate(() => ZTH.Z.listening())) && !(await first.$('#doneBtn')), 'interim text that matches every word: the mic stops by itself and the answer box opens (no button tap)');
   ok(await noOpts(first) && !!(await first.$('#ansIn')) && !!(await first.$('#ansBtn')) && (await first.getAttribute('#ansIn', 'placeholder')) === 'ഉത്തരം ടൈപ്പ് ചെയ്യുക...', 'typed answer box unlocked after the correct reading: NO options, NO mic button');
   ok(await first.evaluate(() => document.activeElement && document.activeElement.id === 'ansIn') && !(await first.evaluate(() => ZTH.Z.listening())), 'the answer box is focused and the microphone is not listening');
   const t1 = (await G(A)).rt[s.turn]; ok(typeof t1 === 'number' && t1 > 1500, 'reading time recorded: ' + t1 + ' ms (includes the retry)');

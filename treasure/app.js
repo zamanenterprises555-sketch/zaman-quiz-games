@@ -18,7 +18,7 @@ var firebaseConfig = {
 };
 var ACADEMY = 'https://zamanenterprises555-sketch.github.io/zaman-smartphone-repair-academy/';
 var ROOMS = 'treasureRooms/', PF = 't'; // admin proofs for a room: rallyProof/t{CODE}, rallySProof/t{CODE}
-var APP_V = '1.3.1';
+var APP_V = '1.3.2';
 var E = window.Engine, T = window.TH, Z = window.ZSpeech, BASE_QS = (typeof questionSets !== 'undefined') ? questionSets : {}, QS = BASE_QS;
 var db = null;
 try { if (window.firebase) { firebase.initializeApp(firebaseConfig); db = firebase.database(); var emu = null; try { emu = JSON.parse(localStorage.getItem('zrr_emu') || 'null'); } catch (e) {} if (emu && emu.h) db.useEmulator(emu.h, emu.p); } } catch (e) { db = null; } // zrr_emu: local testing only
@@ -32,7 +32,7 @@ var LS = {
 };
 var S = { cq: null, qErr: false, img: {}, imgWait: {}, ed: { set: 0, editId: null, img: null, imgChanged: false, a: -1 }, view: 'home', room: null, me: null, solo: false, ref: null, code: null, offset: 0,
   homeSet: null, pend: null, slots: null, makers: null, mkInfo: null, won: null, rulesOld: false, mkTab: '', rules42: false, admins: null, tryAt: {}, t: null, bot: {}, panelKey: '', chat: [], micMsg: '' };
-window.ZTH = { S: S, T: T, E: E, Z: Z, V: APP_V, qs: function () { return QS; }, say: function (t) { return Z.say(t); }, dispatch: function (a, s) { return dispatch(a, s); } };
+window.ZTH = { S: S, T: T, E: E, Z: Z, V: APP_V, qs: function () { return QS; }, say: function (t) { return Z.say(t); }, interim: function (t) { return Z.interim(t); }, dispatch: function (a, s) { return dispatch(a, s); } };
 
 function deviceId() { var id = LS.get('zrr_pid'); if (!id) { id = 'p' + Math.random().toString(36).slice(2, 10); LS.set('zrr_pid', id); } return id; }
 function serverNow() { return Date.now() + (S.solo ? 0 : S.offset); }
@@ -864,12 +864,22 @@ function micError(code) {
 function startRead() {
   if (!myTurn() || S.room.g.rd) return; if (!Z.supported()) { S.micMsg = 'nosr'; render(); return; }
   var q = curQ(); if (!q) return; LS.set('zth_micok', 1); S.micMsg = '';
-  var t = localTurn(); t.listen = 'read'; render();
-  Z.listen(langOf([q.q])).then(function (res) {
-    if (!myTurn() || S.t !== t) return; t.listen = '';
+  var t = localTurn(); t.listen = 'read'; t.live = ''; t.fin = 0; render();
+  // live: the heard words show on screen; the moment they already read the whole question the mic stops by itself
+  Z.listen(langOf([q.q]), {
+    onInterim: function (text) { if (S.t !== t || t.listen !== 'read') return; t.live = text; var el = $('#liveHeard'); if (el) el.textContent = text || '…'; },
+    isMatch: function (alts) { return Z.checkReading(q.q, alts).ok; }
+  }).then(function (res) {
+    if (!myTurn() || S.t !== t) return; t.listen = ''; t.fin = 0;
     var c = Z.checkReading(q.q, res.alts); t.miss = c.miss; t.heard = c.heard;
     if (c.ok) dispatch({ type: 'read', pid: S.me }); else { dispatch({ type: 'try', pid: S.me, miss: c.miss.length }, true); render(); }
-  }, function (e) { if (S.t === t) { t.listen = ''; render(); } micError(e && e.code); });
+  }, function (e) { if (S.t === t) { t.listen = ''; t.fin = 0; render(); } micError(e && e.code); });
+}
+// «⏹️ വായിച്ചു കഴിഞ്ഞു»: the mic goes off now and everything heard so far is checked (missed words turn red)
+function finishRead() {
+  var t = S.t; if (!t || t.listen !== 'read' || t.fin) return; t.fin = 1;
+  var b = $('#doneBtn'); if (b) { b.disabled = true; b.textContent = '⏳ പരിശോധിക്കുന്നു…'; }
+  if (!Z.finish()) { t.listen = ''; t.fin = 0; render(); }
 }
 // typed answer (no options, no microphone): checked in the phone by answer.js against the stored right answer
 function submitAnswer() {
@@ -1044,7 +1054,7 @@ function renderGame() {
       if (t.miss && t.miss.length) h += '<div class="readbad">🔁 വീണ്ടും വായിക്കൂ. <b>' + t.miss.length + '</b> വാക്ക് ശരിയായില്ല (ചുവപ്പിൽ).' + (t.heard ? '<div class="small heard">കേട്ടത്: «' + esc(t.heard) + '»</div>' : '') + '</div>';
       if (g.wa && q) h += '<div class="readbad wrongans">❌ ഉത്തരം തെറ്റി. ശരിയുത്തരം: «<b class="rightans">' + esc(q.o[q.a]) + '</b>». ചോദ്യം വീണ്ടും വായിച്ച് ഈ ശരിയുത്തരം ടൈപ്പ് ചെയ്യൂ.</div>';
       if (!LS.get('zth_micok', 0) && !t.listen) h += '<p class="small micask">🎤 ഈ കളിക്ക് മൈക്ക് വേണം: നിങ്ങൾ ചോദ്യം ശരിയായി വായിച്ചോ എന്ന് നോക്കാൻ മാത്രം. (ഉത്തരം ടൈപ്പ് ചെയ്താൽ മതി.) ചോദിക്കുമ്പോൾ «Allow» അമർത്തുക. ശബ്ദം ഈ ആപ്പ് സൂക്ഷിക്കില്ല.</p>';
-      h += t.listen === 'read' ? '<div class="listening">🎙️ കേൾക്കുന്നു… ചോദ്യം ഉറക്കെ വായിക്കൂ</div>' : '<button class="btn gold big" data-act="readNow">' + (t.miss || g.wa ? '🔁 വീണ്ടും വായിക്കൂ' : '🎤 ചോദ്യം ഉറക്കെ വായിക്കാൻ തൊടുക') + '</button>';
+      h += t.listen === 'read' ? '<div class="listening on"><span class="micdot" aria-hidden="true"></span><span>🎙️ കേൾക്കുന്നു: <span id="liveHeard">' + esc(t.live || '…') + '</span></span></div><button class="btn stopread big" id="doneBtn" data-act="readDone"' + (t.fin ? ' disabled' : '') + '>' + (t.fin ? '⏳ പരിശോധിക്കുന്നു…' : '⏹️ വായിച്ചു കഴിഞ്ഞു') + '</button><p class="small">ചോദ്യം മുഴുവൻ ശരിയായി വായിച്ചാൽ ഇത് തനിയെ നിൽക്കും. ഇടയ്ക്ക് നിർത്തിയാലും കുഴപ്പമില്ല.</p>' : '<button class="btn gold big" data-act="readNow">' + (t.miss || g.wa ? '🔁 വീണ്ടും വായിക്കൂ' : '🎤 ചോദ്യം ഉറക്കെ വായിക്കാൻ തൊടുക') + '</button>';
     } else {
       h += '<div class="readok">✅ ശരിയായി വായിച്ചു. ഇനി ശരിയുത്തരം <b>ടൈപ്പ് ചെയ്യൂ</b>.</div>' + (g.wa && q ? '<div class="readbad wrongans">ശരിയുത്തരം: «<b class="rightans">' + esc(q.o[q.a]) + '</b>»</div>' : '') +
         '<form class="ansform" id="ansForm" autocomplete="off"><input id="ansIn" type="text" enterkeyhint="send" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="120" placeholder="ഉത്തരം ടൈപ്പ് ചെയ്യുക..." aria-label="ഉത്തരം"><button class="btn gold big" type="submit" id="ansBtn">അയക്കുക ➜</button></form>';
@@ -1100,6 +1110,7 @@ document.addEventListener('click', function (ev) {
   else if (a === 'reset') { if (S.room && S.room.status === 'racing' && !confirm('ഈ കളി നിർത്തണോ?')) return; dispatch({ type: 'reset' }); }
   else if (a === 'skip') { if (S.room && S.room.g && confirm(nm(S.room.g.turn) + '-ന്റെ ഊഴം ഒഴിവാക്കണോ?')) dispatch({ type: 'skip', turn: S.room.g.turn }); }
   else if (a === 'readNow') startRead();
+  else if (a === 'readDone') finishRead();
   else if (a === 'addqRace') openRaceEditor();
   else if (a === 'sheetClose') closeSheet();
   else if (a === 'claimRoom') { S.claimFailed = false; if (S.room && S.room.status !== 'lobby' && !confirm('ഈ റൂം ഏറ്റെടുക്കണോ?')) return; claimRoom(); }
