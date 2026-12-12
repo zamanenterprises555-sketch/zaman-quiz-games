@@ -5,6 +5,8 @@
  * those words only, the Malayalam letters are turned into English sounds and must give the same sound key.
  * v1.1.1: small Google Malayalam STT spelling slips are tolerated (vowel marks, trailing ്/ു, a word split in two
  * or two words joined). Different consonants, wrong words and skipped words still fail and are marked red.
+ * v1.3.1: NFKC (Unicode bold letters), anusvara ം + consonant = nasal conjunct, Malayalam-written English words heard in
+ * English letters, doubled / close consonants in longer words. Wrong or skipped words still fail and are marked red.
  * Test hook: localStorage zth_mock = "1" -> a fake microphone; ZTH.say('text') gives it what was "heard". */
 (function (root) {
   'use strict';
@@ -12,7 +14,7 @@
   var NUMW = { 'പൂജ്യം': '0', 'ഒന്ന്': '1', 'രണ്ട്': '2', 'മൂന്ന്': '3', 'നാല്': '4', 'അഞ്ച്': '5', 'ആറ്': '6', 'ഏഴ്': '7', 'എട്ട്': '8', 'ഒമ്പത്': '9', 'ഒൻപത്': '9', 'പത്ത്': '10', 'നൂറ്': '100',
     'zero': '0', 'one': '1', 'two': '2', 'three': '3', 'four': '4', 'five': '5', 'six': '6', 'seven': '7', 'eight': '8', 'nine': '9', 'ten': '10', 'hundred': '100' };
   function norm(s) {
-    s = String(s || '').normalize('NFC').replace(/[\u200B-\u200D\uFEFF]/g, '');
+    s = String(s || '').normalize('NFKC').normalize('NFC').replace(/[\u200B-\u200D\uFEFF]/g, '');
     s = s.replace(/[\u0D7A-\u0D7F\u0D54-\u0D56\u0D4E]/g, function (c) { return CHILLU[c]; });
     s = s.replace(/[\u0D66-\u0D6F]/g, function (c) { return String(c.charCodeAt(0) - 0x0D66); });
     s = s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
@@ -46,7 +48,30 @@
     if (want === heard) return true;
     if (mlSame(want, heard)) return true;
     if (isLatin(want) && !isLatin(heard) && /[\u0D00-\u0D7F]/.test(heard)) { var k = key(want); return k.length >= 1 && (k === key(roman(heard)) || k === key(roman(heard, 1))); }
+    if (!isLatin(want) && isLatin(heard) && /[\u0D00-\u0D7F]/.test(want)) return mlEnSame(want, heard); // v1.3.1: English word written in Malayalam letters, heard in English letters
     return false;
+  }
+  // ---- v1.3.1: Malayalam-written English word <-> English word (കപ്പാസിറ്റർ = capacitor, ഡയോഡ് = diode). Same sound key AND the full sounds close.
+  var ACR = { '\u0D10\u0D38\u0D3F': ['ic', 'i', 'ise'], '\u0D0E\u0D38\u0D3F': ['ac', 'a', 'ese'], '\u0D21\u0D3F\u0D38\u0D3F': ['dc', 'd', 'dise'] }; // ഐസി, എസി, ഡിസി
+  function enFold(x) { return String(x).toLowerCase().replace(/y(?=[aeiou])/g, '').replace(/w/g, 'v').replace(/ph/g, 'f').replace(/ck|q/g, 'k').replace(/c(?=[eiy])/g, 's').replace(/c/g, 'k').replace(/(.)\1+/g, '$1'); }
+  function mlEnSame(want, heard) {
+    if (ACR[want]) return ACR[want].indexOf(heard) >= 0;
+    var r1 = roman(want), r2 = roman(want, 1), kh = key(heard);
+    if (!kh || !(key(r1) === kh || key(r2) === kh)) return false;
+    var f1 = enFold(r1), f2 = enFold(r2), fe = enFold(heard), L = Math.max(f1.length, f2.length, fe.length);
+    return Math.min(ed(f1, fe), ed(f2, fe)) <= 0.45 * L;
+  }
+  // ---- v1.3.1: anusvara ം before a consonant = the nasal of that consonant + ് (കംപോണന്റ് = കമ്പോണന്റ്, സംതോഷം = സന്തോഷം)
+  var NASAL = {};
+  [['\u0D2E', '\u0D2A\u0D2B\u0D2C\u0D2D\u0D2E'], ['\u0D19', '\u0D15\u0D16\u0D17\u0D18'], ['\u0D1E', '\u0D1A\u0D1B\u0D1C\u0D1D'], ['\u0D23', '\u0D1F\u0D20\u0D21\u0D22'], ['\u0D28', '\u0D24\u0D25\u0D26\u0D27']].forEach(function (g) { Array.from(g[1]).forEach(function (c) { NASAL[c] = g[0]; }); });
+  function anusvara(w) { return w.replace(/\u0D02([\u0D15-\u0D39])/g, function (m, c) { return NASAL[c] ? NASAL[c] + '\u0D4D' + c : m; }); }
+  // ---- v1.3.1: Google STT slips in longer words: doubled consonants, close consonants (ന/ണ, ല/ള/ഴ, ര/റ, ...)
+  var CLOSE = {};
+  [['\u0D28', '\u0D23'], ['\u0D32', '\u0D33\u0D34'], ['\u0D30', '\u0D31'], ['\u0D2A', '\u0D2B\u0D2C\u0D2D'], ['\u0D15', '\u0D16\u0D17\u0D18'], ['\u0D1F', '\u0D20\u0D21\u0D22'], ['\u0D24', '\u0D25\u0D26\u0D27'], ['\u0D1A', '\u0D1B\u0D1C\u0D1D'], ['\u0D38', '\u0D36\u0D37']].forEach(function (g) { Array.from(g[1]).forEach(function (c) { CLOSE[c] = g[0]; }); });
+  function loose(sk) {
+    var ch = Array.from(sk.replace(/\u0D31\u0D31/g, '\u0D1F')), out = '';
+    for (var i = 0; i < ch.length; i++) { var c = CLOSE[ch[i]] || ch[i]; if (c !== out.slice(-1)) out += c; }
+    return out;
   }
   // ---- v1.1.1: small Google Malayalam STT spelling slips in a Malayalam word (never a different consonant)
   // Vowel marks / virama: ാ ി ീ ു ൂ ൃ െ േ ൈ ൊ ോ ൌ ൗ ് ; independent vowels അ ആ … ഔ
@@ -83,10 +108,17 @@
     // trailing ് / ു / ൂ (എന്ത് = എന്തു)
     var t = function (x) { return x.replace(/[\u0D4D\u0D41\u0D42]$/, ''); };
     if (t(want) === t(heard)) return true;
+    want = anusvara(want); heard = anusvara(heard);
+    if (t(want) === t(heard)) return true;
     var sw = skel(want), sh = skel(heard), n = Math.max(W.length, H.length);
+    var vok = function () { return ed(vowelPart(want), vowelPart(heard)) <= (n >= 5 ? 2 : 1); };
     if (sw === sh) { // same consonants: only vowel marks differ
       if (n <= 3) return false; // short words: a vowel change is usually another word
-      return ed(vowelPart(want), vowelPart(heard)) <= (n >= 5 ? 2 : 1);
+      return vok();
+    }
+    if (n >= 4 && loose(sw) === loose(sh)) { // v1.3.1 longer words: doubled / close consonants may differ (short words stay strict)
+      var lw = loose(sw); if (lw.length < 3) return false; // too few consonants left to be sure
+      return vok();
     }
     return false; // different consonants = a different word
   }

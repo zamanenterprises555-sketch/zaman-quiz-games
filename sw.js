@@ -1,5 +1,5 @@
 // Zaman Quiz Games: the ONE service worker for the home screen and the four games. Bump VERSION on every release.
-const VERSION = 'zqg-v1.3.0';
+const VERSION = 'zqg-v1.3.1';
 const GAMES = ['cricket', 'football', 'rally'];
 const ASSETS = ['./', './index.html', './hub.css', './shell.css', './shell.js', './manifest.json', './icon.svg', './icon-192.png', './icon-512.png', './fonts/noto-sans-malayalam.woff2', './fonts/noto-sans-latin.woff2']
   .concat(...GAMES.map(g => ['./' + g + '/', './' + g + '/index.html', './' + g + '/style.css', './' + g + '/engine.js', './' + g + '/app.js', './' + g + '/questions.js', './' + g + '/icon.svg']))

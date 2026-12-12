@@ -37,7 +37,7 @@ async function answer(p, right, variant) { const q = await curQ(p); let txt = ri
   const H = await phone(b); await H.goto(BASE); await H.waitForTimeout(800);
   const tiles = await H.$$eval('.game', a => a.map(x => x.getAttribute('href')));
   ok(tiles.length === 4 && tiles[3] === 'treasure/', 'hub: 4 games, the 4th is Treasure Hunt: ' + tiles.join(','));
-  ok(/v1\.3\.0/.test(await H.textContent('.foot')), 'hub version v1.3.0');
+  ok(/v1\.3\.1/.test(await H.textContent('.foot')), 'hub version v1.3.1');
   await shot(H, '1-hub-tile.png');
   await H.click('.game.treasure'); await H.waitForURL('**/treasure/'); await H.waitForTimeout(1200);
   ok(!!(await H.$('#hubBar')) && !!(await H.$('[data-act=solo]')), 'treasure opens from the hub (back bar + solo button)');

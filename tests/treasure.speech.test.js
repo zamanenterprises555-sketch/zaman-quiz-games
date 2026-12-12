@@ -33,4 +33,52 @@ ok(!Z.same('പവർ', 'പേര്'), 'പവർ/പേര് stays different
 ok(!Z.same('വരയുള്ള', 'വരച്ചുള്ള'), 'different consonant inside വരയുള്ള/വരച്ചുള്ള');
 ok(Z.same('വരയുള്ള', 'വരെയുള്ള'), 'same(): വരയുള്ള ~ വരെയുള്ള');
 ok(Z.same('എന്ത്', 'എന്തു'), 'same(): എന്ത് ~ എന്തു');
+
+// ======================= v1.3.1 =======================
+const S = (a, b, why) => ok(Z.same(Z.norm(a), Z.norm(b)), why + ': ' + a + ' ~ ' + b);
+const N = (a, b, why) => ok(!Z.same(Z.norm(a), Z.norm(b)), why + ': ' + a + ' !~ ' + b);
+P('ഈ കാണുന്നത് എന്ത് കംപോണന്റ് ആണ്?', 'ഈ കാണുന്നത് എന്ത് കമ്പോണന്റാണ്', 'Anwar live screenshot case (ംപ + ആണ് joined = മ്പാണ്)');
+P('ഈ കാണുന്നത് എന്ത് കംപോണന്റ് ആണ്?', 'ഈ കാണുന്നത് എന്ത് കംപോണന്റ് ആണ്', 'screenshot question exact');
+S('കംപോണന്റ്', 'കമ്പോണന്റ്', 'anusvara labial');
+S('സംതോഷം', 'സന്തോഷം', 'anusvara dental');
+S('പംകജ്', 'പങ്കജ്', 'anusvara velar');
+S('സംഖ്യ', 'സങ്ഖ്യ', 'anusvara velar ഖ');
+S('സംജയ്', 'സഞ്ജയ്', 'anusvara palatal');
+S('കംടകം', 'കണ്ടകം', 'anusvara retroflex');
+S('അംബിക', 'അമ്പിക', 'anusvara + ബ');
+S('കംപോണന്റ്', 'കമ്പോണന്റ്', 'again');
+P('സംതോഷം ഉണ്ടോ?', 'സന്തോഷം ഉണ്ടോ', 'anusvara in a sentence');
+S('കപ്പാസിറ്റർ', 'capacitor', 'Malayalam-written English heard in English');
+S('ഡയോഡ്', 'diode', 'diode');
+S('വോൾട്ടേജ്', 'voltage', 'voltage');
+S('ബാറ്ററി', 'battery', 'battery');
+S('ഐസി', 'ic', 'acronym ic'); S('എസി', 'ac', 'acronym ac'); S('ഡിസി', 'dc', 'acronym dc');
+P('കപ്പാസിറ്റർ ഏതാണ്?', 'capacitor ഏതാണ്', 'sentence with English heard word');
+P('ഡയോഡ് വോൾട്ടേജ് എത്ര?', 'diode voltage എത്ര', 'two English heard words');
+N('ഡയോഡ്', 'audio', 'diode is not audio'); N('ഡയോഡ്', 'data', 'diode is not data');
+N('ചിപ്പ്', 'usb', 'chip is not usb'); N('കറന്റ്', 'ground', 'current is not ground');
+N('റെസിസ്റ്റർ', 'transistor', 'resistor is not transistor'); N('കപ്പാസിറ്റർ', 'resistor', 'capacitor is not resistor');
+N('ഐസി', 'ac', 'ic is not ac');
+S('𝗡𝗲𝘁𝘄𝗼𝗿𝗸', 'network', 'Unicode bold letters');
+P('𝗡𝗲𝘁𝘄𝗼𝗿𝗸 ഏത്?', 'network ഏത്', 'Unicode bold in the question');
+P('𝗡𝗲𝘁𝘄𝗼𝗿𝗸 ഏത്?', 'നെറ്റ്‌വർക്ക് ഏത്', 'Unicode bold heard in Malayalam letters');
+// STT consonant / geminate slips in longer words
+P('കണക്ടർ ഏതാണ്?', 'കനക്ടർ ഏതാണ്', 'ണ / ന');
+P('വോൾട്ടേജ് എത്രയാണ്?', 'വോല്ട്ടേജ് എത്രയാണ്', 'ള / ല');
+P('ചാർജർ ഏതാണ്?', 'ചാർജ്ജർ ഏതാണ്', 'geminate');
+P('ബാറ്ററി എവിടെ?', 'ബട്ടറി എവിടെ', 'റ്റ / ട്ട');
+P('റെസിസ്റ്റർ ഏതാണ്?', 'രെസിസ്ടർ ഏതാണ്', 'റ / ര and geminate');
+P('മൊബൈൽ ഫോൺ ഏത്?', 'മോബൈൽ ഫോൺ ഏത്', 'vowel marks');
+// still strict: wrong words, skipped words, short words
+F('ഇതിൽ വരയുള്ള ഭാഗമാണ്', 'ഇതിൽ വരച്ച ഭാഗമാണ്', [1], 'different word');
+F('ഡയോഡ് എവിടെയാണ്', 'ഡയോഡ് എവിടെ', [1], 'skipped word');
+F('ഈ കാണുന്നത് എന്ത് കംപോണന്റ് ആണ്?', 'ഈ കാണുന്നത് കമ്പോണന്റാണ്', [2], 'skipped എന്ത്');
+F('ഈ കാണുന്നത് എന്ത് കംപോണന്റ് ആണ്?', 'ഈ കാണുന്നത് എന്ത് റെസിസ്റ്ററാണ്', [3, 4], 'different component');
+F('കണക്ടർ ഏതാണ്?', 'കപ്പാസിറ്റർ ഏതാണ്', [0], 'different word');
+F('ബാറ്ററി എവിടെ?', 'ബട്ടൺ എവിടെ', [0], 'battery is not button');
+F('ചാർജർ ഏതാണ്?', 'ചാർട്ട് ഏതാണ്', [0], 'charger is not chart');
+F('ഇത് പവർ ആണ്', 'ഇത് പേര് ആണ്', [1], 'short words stay strict (പവർ / പേര്)');
+N('കണ്ണ്', 'കന്ന്', 'short words stay strict (ണ / ന)');
+N('കലം', 'കളം', 'short words stay strict (ല / ള)');
+N('പണം', 'പനം', 'short words stay strict');
 console.log(fails ? fails + ' FAILED' : 'ALL PASSED'); process.exit(fails ? 1 : 0);
