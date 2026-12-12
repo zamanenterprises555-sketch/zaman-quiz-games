@@ -10,7 +10,7 @@ Live: https://zamanenterprises555-sketch.github.io/zaman-quiz-games/
 | `cricket/` | Zaman Cricket Quiz | zaman-cricket-quiz |
 | `football/` | Zaman Football Quiz | zaman-football-quiz |
 | `rally/` | Zaman Repair Rally | zaman-repair-rally |
-| `treasure/` | Zaman Treasure Hunt (v1.1.0) | built here: `treasure/src/` + shared admin/question code of `rally/app.js` (`tools/build_treasure.py`) |
+| `treasure/` | Zaman Treasure Hunt (v1.2.0) | built here: `treasure/src/` + shared admin/question code of `rally/app.js` (`tools/build_treasure.py`) |
 
 * Each game is copied unchanged (rooms, admin / sub-admin logic, verify queue, takeover, score cards …). Only the page head
   (manifest link) and a "🏠 Home" bar were added, and the game's own service-worker registration was removed (`tools/sync_games.py`).
@@ -30,6 +30,6 @@ Firebase Console → Realtime Database → Rules. Rebuild with `python3 tools/bu
 
 ## Treasure Hunt
 * Same question store as Repair Rally (rallyQ/, rallyImg/, rallySlot/, rallyPend/, admins rallyAdmin/, rallyAd/…), both ways. Rooms in `treasureRooms/`.
-* Read aloud (Web Speech API, ml-IN / en-IN) until every word matches → 4 options → say the answer. 5 doors, treasure behind door 5. Turn order by reading speed.
+* Read aloud (Web Speech API, ml-IN / en-IN) until every word matches → a typed answer box (no options; checked in the phone by `treasure/answer.js`: English ↔ Malayalam sound, synonyms, numbers/units, small typos; the right answer is shown after a wrong one) → 5 doors, treasure behind door 5. Turn order by reading speed.
 * Edit `treasure/src/*.js`, then `python3 tools/build_treasure.py` (also after rally/app.js changes).
-* Tests: `node tests/treasure.engine.test.js`; `tests/treasure.e2e.js` (emulator + fake mic `localStorage.zth_mock=1`, `ZTH.say(text)`).
+* Tests: `node tests/treasure.engine.test.js`; `node tests/treasure.speech.test.js`; `node tests/treasure.answer.test.js`; `tests/treasure.e2e.js` (emulator + fake mic `localStorage.zth_mock=1`, `ZTH.say(text)`).

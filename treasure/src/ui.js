@@ -41,7 +41,7 @@ function rulesHtml() {
   return '<details class="card rules"><summary><b>🗝️ കളിക്കുന്ന വിധം</b></summary><ul>' +
     '<li>🚪 ഓരോ കളിയിലും <b>5 വാതിൽ</b>. അഞ്ചാമത്തെ വാതിലിന് പിന്നിൽ <b>നിധി 💰</b>. ഓരോ കളിക്കും തിരഞ്ഞെടുത്ത സെറ്റിൽ നിന്ന് 5 ചോദ്യം ക്രമമില്ലാതെ എടുക്കും (റൂമിൽ എല്ലാവർക്കും ഒരേ 5 ചോദ്യം).</li>' +
     '<li>📖 ചോദ്യം മാത്രം കാണിക്കും, ഉത്തരങ്ങൾ കാണില്ല. <b>ചോദ്യം എഴുതിയത് പോലെ ഉറക്കെ വായിക്കണം.</b> ഫോണിന്റെ മൈക്ക് കേൾക്കും. തെറ്റിയ വാക്കുകൾ <span class="redw">ചുവപ്പിൽ</span> കാണിക്കും, ശരിയാകുന്നതു വരെ വീണ്ടും വായിക്കണം.</li>' +
-    '<li>✅ ശരിയായി വായിച്ചാൽ 4 ഉത്തരം തുറക്കും. <b>ശരിയുത്തരം ഉറക്കെ പറയുക</b> (തൊടേണ്ട). ശരിയായാൽ നിങ്ങളുടെ അടുത്ത വാതിൽ തുറക്കും. തെറ്റിയാൽ ഉത്തരങ്ങൾ മറയും, ചോദ്യം വീണ്ടും വായിക്കണം; അതേ 4 ഉത്തരം മറ്റൊരു ക്രമത്തിൽ വരും.</li>' +
+    '<li>✅ ശരിയായി വായിച്ചാൽ <b>ഉത്തരം എഴുതാനുള്ള പെട്ടി</b> തുറക്കും (ഓപ്ഷനുകൾ ഇല്ല). ശരിയുത്തരം ടൈപ്പ് ചെയ്ത് <b>അയക്കുക</b> അമർത്തുക. മലയാളത്തിലോ ഇംഗ്ലീഷിലോ എഴുതാം (ഉദാ: Cathode = കാഥോഡ്). ശരിയായാൽ നിങ്ങളുടെ അടുത്ത വാതിൽ തുറക്കും. തെറ്റിയാൽ പെട്ടി മറയും, ചോദ്യം വീണ്ടും ശരിയായി വായിച്ചാലേ വീണ്ടും വരൂ.</li>' +
     '<li>👥 <b>ഊഴം അനുസരിച്ച്.</b> ഒരു സമയം ഒരാൾ മാത്രം വായിക്കും (അയാളുടെ ഫോണിൽ മാത്രം മൈക്ക്). ആദ്യ ചോദ്യത്തിന് ക്രമം നറുക്കിട്ട്. പിന്നെ ഓരോ റൗണ്ടിലും <b>ഏറ്റവും വേഗം ശരിയായി വായിച്ചയാൾ ആദ്യം</b>. സമയം = ചോദ്യം വന്നതു മുതൽ ആദ്യമായി ശരിയായി വായിക്കുന്നതു വരെ (തെറ്റായ ഉത്തരത്തിന് ശേഷമുള്ള വായന എണ്ണില്ല).</li>' +
     '<li>⏱️ 60 സെക്കൻഡ് ഒന്നും ചെയ്തില്ലെങ്കിൽ ആ ഊഴം തനിയെ അടുത്ത ആൾക്ക്. അഡ്മിനും ഒഴിവാക്കാം.</li>' +
     '<li>🏆 ആദ്യം അഞ്ചാമത്തെ വാതിൽ തുറന്ന് നിധി എടുക്കുന്നയാൾ ജയിക്കും.</li>' +
@@ -60,7 +60,7 @@ function renderHome() {
   var pre = (new URLSearchParams(location.search)).get('room') || '';
   homeSel();
   var keepName = $('#nameIn') ? $('#nameIn').value : null, keepPh = $('#phoneIn') ? $('#phoneIn').value : null, nb = LS.get('zth_bots', 3);
-  var h = '<div class="hero"><div class="heroCar">' + doorsRow(3, true) + '</div><h1>ZAMAN <span>TREASURE HUNT</span></h1><p>ഉറക്കെ വായിക്കൂ, ഉത്തരം പറയൂ, വാതിലുകൾ തുറന്ന് നിധി എടുക്കൂ 💰</p></div>';
+  var h = '<div class="hero"><div class="heroCar">' + doorsRow(3, true) + '</div><h1>ZAMAN <span>TREASURE HUNT</span></h1><p>ഉറക്കെ വായിക്കൂ, ഉത്തരം എഴുതൂ, വാതിലുകൾ തുറന്ന് നിധി എടുക്കൂ 💰</p></div>';
   h += micNote();
   var mks = mkSes();
   h += '<div class="card addq"><h3>📝 ചോദ്യം ചേർക്കുക</h3><p class="mut">റിപ്പയർ റാലിയിലെ അതേ ചോദ്യ ശേഖരം. ഇവിടെ ചേർക്കുന്നത് റാലിയിലും വരും. ' + (isAdmPhone() ? '👑 ഈ ഫോണിൽ സൂപ്പർ അഡ്മിൻ തുറന്നിട്ടുണ്ട്.' : isSub() ? '🛡️ ' + esc(saSes().n) + ': അഡ്മിൻ.' : mks ? '✍️ ' + esc(mks.n) + ': ചോദ്യം ഉണ്ടാക്കുന്ന ആൾ.' : 'അൻവർ തന്ന ഫോൺ + PIN വേണം.') + '</p>' + customProgress(true) +
@@ -138,13 +138,12 @@ function renderGame() {
     h += '<div class="card qbox">' + (q && q.img ? imgHtml(q.img) : '') + '<div class="qread">' + (q ? qWordsHtml(q, t.miss) : '…') + '</div>';
     if (!g.rd) {
       if (t.miss && t.miss.length) h += '<div class="readbad">🔁 വീണ്ടും വായിക്കൂ. <b>' + t.miss.length + '</b> വാക്ക് ശരിയായില്ല (ചുവപ്പിൽ).' + (t.heard ? '<div class="small heard">കേട്ടത്: «' + esc(t.heard) + '»</div>' : '') + '</div>';
-      if (g.wa && !t.miss) h += '<div class="readbad">❌ ഉത്തരം തെറ്റി. ചോദ്യം വീണ്ടും ശരിയായി വായിച്ചാൽ ഉത്തരങ്ങൾ മറ്റൊരു ക്രമത്തിൽ വരും.</div>';
-      if (!LS.get('zth_micok', 0) && !t.listen) h += '<p class="small micask">🎤 ഈ കളിക്ക് മൈക്ക് വേണം: നിങ്ങൾ ചോദ്യം ശരിയായി വായിച്ചോ എന്നും ഏത് ഉത്തരം പറഞ്ഞു എന്നും നോക്കാൻ മാത്രം. ചോദിക്കുമ്പോൾ «Allow» അമർത്തുക. ശബ്ദം ഈ ആപ്പ് സൂക്ഷിക്കില്ല.</p>';
+      if (g.wa && q) h += '<div class="readbad wrongans">❌ ഉത്തരം തെറ്റി. ശരിയുത്തരം: «<b class="rightans">' + esc(q.o[q.a]) + '</b>». ചോദ്യം വീണ്ടും വായിച്ച് ഈ ശരിയുത്തരം ടൈപ്പ് ചെയ്യൂ.</div>';
+      if (!LS.get('zth_micok', 0) && !t.listen) h += '<p class="small micask">🎤 ഈ കളിക്ക് മൈക്ക് വേണം: നിങ്ങൾ ചോദ്യം ശരിയായി വായിച്ചോ എന്ന് നോക്കാൻ മാത്രം. (ഉത്തരം ടൈപ്പ് ചെയ്താൽ മതി.) ചോദിക്കുമ്പോൾ «Allow» അമർത്തുക. ശബ്ദം ഈ ആപ്പ് സൂക്ഷിക്കില്ല.</p>';
       h += t.listen === 'read' ? '<div class="listening">🎙️ കേൾക്കുന്നു… ചോദ്യം ഉറക്കെ വായിക്കൂ</div>' : '<button class="btn gold big" data-act="readNow">' + (t.miss || g.wa ? '🔁 വീണ്ടും വായിക്കൂ' : '🎤 ചോദ്യം ഉറക്കെ വായിക്കാൻ തൊടുക') + '</button>';
     } else {
-      h += '<div class="readok">✅ ശരിയായി വായിച്ചു. ഇനി ശരിയുത്തരം <b>ഉറക്കെ പറയൂ</b>.</div><ol class="opts">' + optsShown().map(function (x, i) { return '<li><span class="k">' + (i + 1) + '</span>' + esc(x.o) + '</li>'; }).join('') + '</ol>';
-      if (t.note) h += '<div class="readbad">' + esc(t.note) + '</div>';
-      h += t.listen === 'ans' ? '<div class="listening">🎙️ കേൾക്കുന്നു… ഉത്തരം പറയൂ</div>' : '<button class="btn gold big" data-act="ansNow">🎤 ഉത്തരം പറയാൻ തൊടുക</button>';
+      h += '<div class="readok">✅ ശരിയായി വായിച്ചു. ഇനി ശരിയുത്തരം <b>ടൈപ്പ് ചെയ്യൂ</b>.</div>' + (g.wa && q ? '<div class="readbad wrongans">ശരിയുത്തരം: «<b class="rightans">' + esc(q.o[q.a]) + '</b>»</div>' : '') +
+        '<form class="ansform" id="ansForm" autocomplete="off"><input id="ansIn" type="text" enterkeyhint="send" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="120" placeholder="ഉത്തരം ടൈപ്പ് ചെയ്യുക..." aria-label="ഉത്തരം"><button class="btn gold big" type="submit" id="ansBtn">അയക്കുക ➜</button></form>';
     }
     h += '<p class="small">ഒന്നും ചെയ്യാതെ 60 സെക്കൻഡ് ആയാൽ ഊഴം പോകും (ബാക്കി <span id="idleLeft">' + Math.max(0, Math.ceil((T.SKIP_MS - (serverNow() - (g.act || 0))) / 1000)) + '</span> സെ).</p></div>';
     h += orderHtml(r);
@@ -152,7 +151,7 @@ function renderGame() {
     h += lastHtml(r);
     var who = g.turn, wq = admin || S.solo ? T.questionFor(r, who, QS) : null;
     h += '<div class="card waitturn"><div class="tmh">⏳ ഇപ്പോൾ ഊഴം: <b>' + esc(nm(who)) + '</b><span class="clock">⏱️ <span id="turnClock">' + secTxt(serverNow() - (g.ts || 0)) + '</span></span></div>' +
-      '<p class="small">' + (g.rd ? '✅ ശരിയായി വായിച്ചു, ഉത്തരം പറയുന്നു…' : '📖 ചോദ്യം വായിക്കുന്നു' + (g.tries ? ' (' + g.tries + ' തവണ ശ്രമിച്ചു)' : '') + '…') + (g.wa ? ' · ❌ ' + g.wa + ' തെറ്റായ ഉത്തരം' : '') + '</p>' +
+      '<p class="small">' + (g.rd ? '✅ ശരിയായി വായിച്ചു, ഉത്തരം ടൈപ്പ് ചെയ്യുന്നു…' : '📖 ചോദ്യം വായിക്കുന്നു' + (g.tries ? ' (' + g.tries + ' തവണ ശ്രമിച്ചു)' : '') + '…') + (g.wa ? ' · ❌ ' + g.wa + ' തെറ്റായ ഉത്തരം' : '') + '</p>' +
       (r.players[S.me] && r.players[S.me].role === 'r' && T.inGame(r, S.me) && !admin ? '<p class="mut">നിങ്ങളുടെ ഊഴം വരുമ്പോൾ ഇവിടെ ചോദ്യം വരും. കാത്തിരിക്കൂ.</p>' : '') +
       (wq && wq.q && !S.solo ? '<div class="admq"><div class="small">' + esc(nm(who)) + ' വായിക്കുന്ന ചോദ്യം (വാതിൽ ' + ((g.dr[who] || 0) + 1) + '):</div><b>' + esc(wq.q.q) + '</b><div class="small">ശരി: ' + esc(wq.q.o[wq.q.a]) + '</div></div>' : '') +
       '<p class="small">60 സെക്കൻഡ് ഒന്നും ചെയ്തില്ലെങ്കിൽ ഊഴം തനിയെ മാറും (ബാക്കി <span id="idleLeft">' + Math.max(0, Math.ceil((T.SKIP_MS - (serverNow() - (g.act || 0))) / 1000)) + '</span> സെ).</p>' +
@@ -161,7 +160,10 @@ function renderGame() {
     if (admin && !S.solo) h += takeoverHtml() + '<div class="card"><button class="btn sec" data-act="reset">⏹️ കളി നിർത്തി ലോബിയിലേക്ക്</button></div>';
   }
   h += '<button class="btn sec" data-act="leave">' + (S.solo ? 'സോളോ നിർത്തുക' : 'റൂം വിടുക') + '</button>';
+  var ae = document.activeElement, had = !!(ae && ae.id === 'ansIn'), cs = had ? ae.selectionStart : 0;
   $('#game').innerHTML = h;
+  var ai = $('#ansIn');
+  if (ai && S.t) { ai.value = S.t.typed || ''; if (had || S.t.afocus !== S.t.pk) { S.t.afocus = S.t.pk; try { ai.focus(); var cp = had ? cs : ai.value.length; ai.setSelectionRange(cp, cp); } catch (e) {} } }
 }
 function renderResult() {
   var r = S.room, g = r.g || {}, admin = amAdmin(), w = g.win, rank = g.rank || [];

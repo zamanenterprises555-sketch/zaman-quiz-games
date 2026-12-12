@@ -28,6 +28,10 @@ body{background:radial-gradient(120% 60% at 50% -10%,#3a2a12 0%,var(--bg) 60%)}
 .readbad{background:rgba(229,72,77,.12);border:1px solid rgba(229,72,77,.45);border-radius:12px;padding:10px 12px;margin:8px 0;font-size:.95rem}
 .readbad .heard{margin-top:4px}
 .readok{background:rgba(25,180,107,.14);border:1px solid rgba(25,180,107,.5);border-radius:12px;padding:10px 12px;margin:8px 0}
+.wrongans b{color:#ffd166;font-size:1.05rem}
+.ansform{display:flex;flex-direction:column;gap:10px;margin:10px 0 4px}
+.ansform input{width:100%;min-height:56px;padding:12px 14px;border-radius:14px;border:2px solid var(--blue);background:#0e1730;color:var(--txt);font:inherit;font-size:1.1rem}
+.ansform input:focus{outline:none;border-color:var(--gold,#f5b301);box-shadow:0 0 0 3px rgba(245,179,1,.25)}
 .opts{list-style:none;margin:8px 0}
 .opts li{display:flex;align-items:center;gap:12px;min-height:54px;padding:10px 14px;margin:8px 0;border-radius:14px;border:2px solid var(--line);background:#0e1730;font-size:1.05rem}
 .opts .k{width:28px;height:28px;border-radius:50%;background:var(--card2);display:inline-flex;align-items:center;justify-content:center;font-weight:800;flex:none}

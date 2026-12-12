@@ -26,9 +26,9 @@ const until = async (p, fn, ms = 20000) => { const t = Date.now(); while (Date.n
 const curQ = p => p.evaluate(() => { const x = ZTH.T.questionFor(ZTH.S.room, ZTH.S.me, ZTH.qs()); return x && x.q; });
 const waitMic = p => p.waitForFunction(() => !!ZTH.Z.waiting(), null, { timeout: 8000 });
 const say = (p, t) => p.evaluate(t => ZTH.say(t), t);
-const shown = p => p.$$eval('.opts li', a => a.map(li => li.textContent.replace(/^\d/, '')));
-async function readOk(p) { await p.click('[data-act=readNow]'); await waitMic(p); await say(p, (await curQ(p)).q); await p.waitForSelector('.opts li', { timeout: 8000 }); }
-async function answer(p, right) { const q = await curQ(p); await waitMic(p); const txt = right ? q.o[q.a] : q.o[(q.a + 1) % 4]; await say(p, txt); }
+const noOpts = p => p.$$eval('.opts li, [data-act=ansNow]', a => a.length === 0);
+async function readOk(p) { await p.click('[data-act=readNow]'); await waitMic(p); await say(p, (await curQ(p)).q); await p.waitForSelector('#ansIn', { timeout: 8000 }); }
+async function answer(p, right, variant) { const q = await curQ(p); const txt = right ? (variant || q.o[q.a]) : q.o[(q.a + 1) % 4]; await p.fill('#ansIn', txt); await p.press('#ansIn', 'Enter'); }
 
 (async () => {
   await rest('DELETE', ''); await rest('PUT', 'rallyAdmin/h', hash(TEST_PIN));
@@ -37,7 +37,7 @@ async function answer(p, right) { const q = await curQ(p); await waitMic(p); con
   const H = await phone(b); await H.goto(BASE); await H.waitForTimeout(800);
   const tiles = await H.$$eval('.game', a => a.map(x => x.getAttribute('href')));
   ok(tiles.length === 4 && tiles[3] === 'treasure/', 'hub: 4 games, the 4th is Treasure Hunt: ' + tiles.join(','));
-  ok(/v1\.1\.1/.test(await H.textContent('.foot')), 'hub version v1.1.1');
+  ok(/v1\.2\.0/.test(await H.textContent('.foot')), 'hub version v1.2.0');
   await shot(H, '1-hub-tile.png');
   await H.click('.game.treasure'); await H.waitForURL('**/treasure/'); await H.waitForTimeout(1200);
   ok(!!(await H.$('#hubBar')) && !!(await H.$('[data-act=solo]')), 'treasure opens from the hub (back bar + solo button)');
@@ -71,25 +71,24 @@ async function answer(p, right) { const q = await curQ(p); await waitMic(p); con
   ok(red.length >= 1 && red.includes(ws[0]) && (await first.$$('.opts li')).length === 0, 'wrong reading: words in red (' + red.join(', ') + '), still no options');
   ok(/വീണ്ടും വായിക്കൂ/.test(await first.textContent('[data-act=readNow]')), 'button says «🔁 വീണ്ടും വായിക്കൂ»');
   await shot(first, '2-question-no-options-red-words.png');
-  // correct reading -> 4 options
-  await readOk(first); let o1 = await shown(first);
-  ok(o1.length === 4 && o1.slice().sort().join() === q.o.slice().sort().join(), '4 options unlocked after the correct reading');
+  // correct reading -> typed answer box (no options)
+  await readOk(first);
+  ok(await noOpts(first) && !!(await first.$('#ansIn')) && !!(await first.$('#ansBtn')) && (await first.getAttribute('#ansIn', 'placeholder')) === 'ഉത്തരം ടൈപ്പ് ചെയ്യുക...', 'typed answer box unlocked after the correct reading: NO options, NO mic button');
+  ok(await first.evaluate(() => document.activeElement && document.activeElement.id === 'ansIn') && !(await first.evaluate(() => ZTH.Z.listening())), 'the answer box is focused and the microphone is not listening');
   const t1 = (await G(A)).rt[s.turn]; ok(typeof t1 === 'number' && t1 > 1500, 'reading time recorded: ' + t1 + ' ms (includes the retry)');
-  await shot(first, '3-four-options-unlocked.png');
-  // wrong answer -> options hide, read again, reshuffled
+  await first.fill('#ansIn', 'ഡയോ'); await first.waitForTimeout(300); await shot(first, '3-typed-answer-unlocked.png');
+  // wrong typed answer -> box hides, the RIGHT ANSWER is shown in writing, read again (no wait), box comes back empty
+  const rightTxt = q.o[q.a];
   await answer(first, false); s = await until(A, s => s.wa === 1 && !s.rd, 8000);
-  ok(s.wa === 1 && !s.rd, 'wrong answer: back to reading (no wait penalty)');
+  ok(s.wa === 1 && !s.rd, 'wrong typed answer: back to reading (no wait penalty)');
   await first.waitForTimeout(500);
-  ok((await first.$$('.opts li')).length === 0 && /ഉത്തരം തെറ്റി/.test(await first.textContent('#game')), 'options hidden, «read again» message');
-  let reshuffled = false, tries = 0, o2;
-  for (; tries < 4 && !reshuffled; tries++) {
-    await readOk(first); o2 = await shown(first);
-    reshuffled = o2.join() !== o1.join() && o2.slice().sort().join() === o1.slice().sort().join();
-    if (!reshuffled) { o1 = o2; await answer(first, false); await until(A, s => !s.rd, 8000); await first.waitForTimeout(300); }
-  }
-  ok(reshuffled, 'after the re-read the SAME 4 options come back in a new order');
+  ok(!(await first.$('#ansIn')) && /ഉത്തരം തെറ്റി/.test(await first.textContent('#game')), 'answer box hidden + «read again» message');
+  ok(/ശരിയുത്തരം:/.test(await first.textContent('#game .wrongans')) && (await first.textContent('#game .rightans')) === rightTxt, 'wrong typed answer: the RIGHT answer is shown in writing: «' + rightTxt + '»');
+  await shot(first, '3b-wrong-answer-shows-right-answer.png');
+  await readOk(first); ok(await noOpts(first) && (await first.inputValue('#ansIn')) === '', 'after the re-read the box is back, empty, still no options');
+  ok((await first.textContent('#game .rightans')) === rightTxt, 'the right answer stays on screen while typing it');
   ok((await G(A)).rt[s.turn] === t1, 're-reading after a wrong answer does not change the reading time');
-  await answer(first, true);
+  await answer(first, true, '  ' + rightTxt.toLowerCase() + ' . ');
   s = await until(A, s => s.dr && s.dr[(first === P1 ? id1 : id2)] === 1, 8000);
   ok(s.dr[first === P1 ? id1 : id2] === 1 && s.turn === s.order[1], 'right answer: door 1 opens, turn passes to the next player');
   // second player reads fast
@@ -99,7 +98,7 @@ async function answer(p, right) { const q = await curQ(p); await waitMic(p); con
   ok(s.rnd === 2 && s.order[0] === fastId && s.turn === fastId, 'round 2 order: fastest reader first (' + s.order.map(i => i === id1 ? 'P1' : 'P2').join(',') + ')');
   const waiter = pg(s.order[1]); await waiter.waitForTimeout(500);
   ok(/വാതിൽ 1 തുറന്നു/.test(await waiter.textContent('#game')) && (await waiter.$$('.order .orow')).length === 2, 'others see «door 1 opened» + the order list with times');
-  await shot(waiter, '4-door-opened-turn-order.png', true);
+  await shot(waiter, '4-door-opened-typed.png', true);
   await shot(A, '7-admin-room-view.png', true);
   ok(/ശരി:/.test(await A.textContent('#game')) && !!(await A.$('[data-act=skip]')), 'admin sees the question + right answer and a skip button');
   // admin skips one turn

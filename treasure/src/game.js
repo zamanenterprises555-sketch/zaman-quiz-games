@@ -121,14 +121,13 @@ function amAdmin() { return !!S.room && T.isAdmin(S.room, S.solo ? 'solo' : S.me
 function myTurn() { var r = S.room, g = r && r.g; return !!(g && g.phase === 'play' && g.turn === S.me && r.status === 'racing'); }
 function langOf(texts) { return texts.some(function (x) { return Z.hasMl(x); }) ? 'ml-IN' : 'en-IN'; }
 function curQ() { var x = T.questionFor(S.room, S.me, QS); return x && x.q; }
-function localTurn() { // local state of my turn (red words, option order); new for every turn, new option order after every wrong answer
+function localTurn() { // local state of my turn (red words, typed text); new for every turn, cleared after every wrong answer
   var r = S.room, g = r.g, k = turnKey(r);
-  if (!S.t || S.t.key !== k) { Z.stop(); S.t = { key: k, miss: null, heard: '', listen: '', pk: '', perm: null, note: '' }; }
+  if (!S.t || S.t.key !== k) { Z.stop(); S.t = { key: k, miss: null, heard: '', listen: '', pk: '', typed: '', note: '' }; }
   var pk = (g.rd ? 'a' : 'r') + '|' + (g.wa || 0);
   if (S.t.pk !== pk) {
     S.t.pk = pk; S.t.note = '';
-    if (g.rd) { S.t.perm = T.shuffle([0, 1, 2, 3], T.rnd((Math.random() * 4294967295) >>> 0)); S.t.autoAns = true; }
-    else { S.t.perm = null; if (g.wa) { S.t.miss = null; S.t.heard = ''; } }
+    S.t.typed = ''; if (!g.rd && g.wa) { S.t.miss = null; S.t.heard = ''; } // a clean box for every unlock; the reading starts clean after a wrong answer
   }
   return S.t;
 }
@@ -149,19 +148,14 @@ function startRead() {
     if (c.ok) dispatch({ type: 'read', pid: S.me }); else { dispatch({ type: 'try', pid: S.me, miss: c.miss.length }, true); render(); }
   }, function (e) { if (S.t === t) { t.listen = ''; render(); } micError(e && e.code); });
 }
-function optsShown() { var q = curQ(), t = S.t; if (!q || !t || !t.perm) return []; return t.perm.map(function (k) { return { k: k, o: q.o[k] }; }); }
-function startAnswer() {
-  var g = S.room && S.room.g; if (!myTurn() || !g.rd) return; if (!Z.supported()) { S.micMsg = 'nosr'; render(); return; }
-  var q = curQ(), t = localTurn(), shown = optsShown(); if (!q || !shown.length) return;
-  t.listen = 'ans'; t.note = ''; render();
-  Z.listen(langOf(shown.map(function (x) { return x.o; }))).then(function (res) {
-    if (!myTurn() || S.t !== t) return; t.listen = '';
-    var i = Z.matchOption(shown.map(function (x) { return x.o; }), res.alts);
-    if (i < 0) { t.note = '🤔 «' + (res.alts[0] || '') + '» എന്ന് കേട്ടു. ഇത് 4 ഉത്തരങ്ങളിൽ ഒന്നായി തോന്നിയില്ല. ഉത്തരം വീണ്ടും ഉറക്കെ പറയൂ.'; render(); return; }
-    var ok = shown[i].k === q.a; t.said = shown[i].o;
-    if (!ok) { toast('❌ «' + shown[i].o + '» തെറ്റാണ്. ചോദ്യം വീണ്ടും വായിക്കൂ'); }
-    dispatch({ type: 'ans', pid: S.me, ok: ok });
-  }, function (e) { if (S.t === t) { t.listen = ''; render(); } micError(e && e.code); });
+// typed answer (no options, no microphone): checked in the phone by answer.js against the stored right answer
+function submitAnswer() {
+  var g = S.room && S.room.g; if (!myTurn() || !g.rd) return;
+  var q = curQ(), t = localTurn(), el = $('#ansIn'), v = (el ? el.value : t.typed || '').trim(); if (!q) return;
+  if (!v) { toast('ഉത്തരം ടൈപ്പ് ചെയ്യുക'); if (el) el.focus(); return; }
+  var ok = window.ZAnswer.judge(v, q); t.said = v; t.typed = '';
+  if (!ok) toast('❌ ഉത്തരം തെറ്റി. ചോദ്യം വീണ്ടും വായിക്കൂ');
+  dispatch({ type: 'ans', pid: S.me, ok: ok });
 }
 // ------------------------------------------------------------ ticking: auto skip after 60 s without activity, computer players
 function tick() {
@@ -169,7 +163,6 @@ function tick() {
   var g = r.g, now = serverNow();
   var el = $('#turnClock'); if (el) el.textContent = secTxt(now - (g.ts || now)).replace('ഒഴിവാക്കി', '0');
   var il = $('#idleLeft'); if (il) { var left = Math.max(0, Math.ceil((T.SKIP_MS - (now - (g.act || now))) / 1000)); il.textContent = left; }
-  if (myTurn() && g.rd && S.t && S.t.autoAns && !S.t.listen && !Z.listening()) { S.t.autoAns = false; if (LS.get('zth_micok', 0)) startAnswer(); } // the mic opens for the answer by itself after a correct reading (Solo and rooms)
   if (S.solo) { botTick(now); if (T.idle(r, now)) dispatch({ type: 'skip', turn: g.turn }, true); return; }
   if (T.idle(r, now)) { // admin phone first, then anybody (a phone that left must not stop the game)
     var key = 'skip:' + turnKey(r), others = Object.keys(r.players).sort(), idx = others.indexOf(S.me), wait = r.adm === S.me ? 0 : 3000 + Math.max(0, idx) * 700;
