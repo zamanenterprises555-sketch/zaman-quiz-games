@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Copy the three games from their own repos into this hub and apply the few shell patches.
-Usage: python3 tools/sync_games.py [--src /workspace]   (repos: zaman-cricket-quiz, zaman-football-quiz, zaman-repair-rally)
+Usage: python3 tools/sync_games.py [--src /workspace]   (repos: zaman-cricket-quiz, zaman-football-quiz, zaman-repair-rally) (cricket/ is built here since v2.0.0: tools/build_cricket.py)
 Only these things differ from the source repos (nothing in the game logic):
   index.html : manifest/apple-touch-icon -> hub files, shell.css + shell.js, one 'back to home' bar
   app.js     : the game's own service worker registration is removed (the hub has ONE service worker: ../sw.js)
@@ -9,7 +9,7 @@ Data paths (Firebase), localStorage keys and rules are untouched, so existing ro
 import os, re, shutil, sys
 SRC = sys.argv[sys.argv.index('--src') + 1] if '--src' in sys.argv else '/workspace'
 HUB = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GAMES = {'cricket': 'zaman-cricket-quiz', 'football': 'zaman-football-quiz', 'rally': 'zaman-repair-rally'}
+GAMES = {'football': 'zaman-football-quiz', 'rally': 'zaman-repair-rally'}
 FILES = ['index.html', 'app.js', 'engine.js', 'questions.js', 'style.css', 'icon.svg']
 BAR = '<a class="hubbar" id="hubBar" href="../"><span>🏠 ഹോം · എല്ലാ ഗെയിമുകളും</span></a>\n'
 def sub(s, pat, rep, count=1, regex=False):
