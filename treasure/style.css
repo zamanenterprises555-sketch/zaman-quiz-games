@@ -47,3 +47,8 @@ body{background:radial-gradient(120% 60% at 50% -10%,#3a2a12 0%,var(--bg) 60%)}
 .treasure h2{color:var(--gold);font-size:1.35rem}
 .warn.mic .btn{margin-top:8px}
 .setbtn small{color:var(--mut);font-weight:400}
+.finalrd{border-color:var(--gold);background:rgba(245,179,1,.1)}
+.finalme{border-color:var(--gold);background:rgba(245,179,1,.14)}
+.finban{margin-top:8px;padding:9px 10px;border-radius:10px;background:rgba(245,179,1,.18);font-size:.9rem;line-height:1.5}
+.wrongfin{border-color:#e5484d;background:rgba(229,72,77,.12)}
+.fchip.r{color:var(--grn);font-weight:700}.fchip.w{color:#e5484d;font-weight:700}.fchip.s{color:var(--mut)}

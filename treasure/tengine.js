@@ -6,7 +6,11 @@
  * first. A turn = read the question aloud until it matches (time counted from the question shown to the FIRST correct
  * reading), then say the answer: right = the player's next door opens and the turn passes; wrong = read again (not
  * counted in the time) and answer again. No activity for 60 s: the turn is skipped (the admin can skip at any time).
- * The first player to open door 5 takes the treasure and wins. */
+ * v1.3.0 FINAL ROUND (door 5 = treasure door): every player standing at door 5 gets his OWN question (not one of the 4 shared
+ * ones, not another player's). One try per turn: wrong = no right answer shown, door stays shut, the turn passes at once.
+ * Right = door 5 opens for him with his answer time (turn start -> typed answer), but the game goes on until every player of
+ * the round had his turn. Then the FASTEST right answer takes the treasure. Nobody right -> the final round repeats with new
+ * questions. Players still at doors 1-4 play those doors normally meanwhile. */
 (function (root) {
   'use strict';
   var R = root.Engine || (typeof module !== 'undefined' && module.exports ? require('../rally/engine.js') : null); // rally engine: sets, phone checks, colors
@@ -43,12 +47,13 @@
     room.players = room.players || {}; room.ban = room.ban || {};
     Object.keys(room.players).forEach(function (id) { var p = room.players[id]; if (!p || !p.name) { delete room.players[id]; return; } if (!p.role) p.role = 's'; if (p.col == null) p.col = 0; });
     var g = room.g;
-    if (g) { g.qs = g.qs || []; g.order = g.order || []; g.all = g.all || []; g.dr = g.dr || {}; g.rt = g.rt || {}; g.tt = g.tt || {}; g.wr = g.wr || {}; g.nm = g.nm || {}; g.all.forEach(function (id) { g.dr[id] = +g.dr[id] || 0; g.tt[id] = +g.tt[id] || 0; g.wr[id] = +g.wr[id] || 0; }); }
+    if (g) { g.qs = g.qs || []; g.order = g.order || []; g.all = g.all || []; g.dr = g.dr || {}; g.rt = g.rt || {}; g.tt = g.tt || {}; g.wr = g.wr || {}; g.nm = g.nm || {}; g.fq = g.fq || {}; g.fr = g.fr || {}; g.fu = g.fu || []; g.all.forEach(function (id) { g.dr[id] = +g.dr[id] || 0; g.tt[id] = +g.tt[id] || 0; g.wr[id] = +g.wr[id] || 0; }); }
     return room;
   }
   function isAdmin(room, by) { return by === 'solo' || (!!room.adm && by === room.adm); }
   // the question a player reads now: their own next door
-  function questionFor(room, id, qs) { var g = room.g; if (!g) return null; var d = +g.dr[id] || 0; if (d >= DOORS) return null; return R.qOf(qs, g.qs[d]); }
+  function questionFor(room, id, qs) { var g = room.g; if (!g) return null; var d = +g.dr[id] || 0; if (d >= DOORS) return null; if (d === DOORS - 1 && g.fq && g.fq[id]) return R.qOf(qs, g.fq[id]); return R.qOf(qs, g.qs[d]); }
+  function atFinal(g, id) { return (+g.dr[id] || 0) === DOORS - 1; }
   // order for the next round: fastest last reading first; skipped (-1) or no time at the end (then the old order)
   function nextOrder(g, ids) {
     var prev = g.order.slice();
@@ -58,25 +63,51 @@
     });
   }
   function inGame(room, id) { var g = room.g; return g.all.indexOf(id) >= 0 && !(g.out && g.out[id]); }
-  function beginTurn(room, now) { var g = room.g; g.turn = g.order[g.ti] || ''; g.ts = now; g.act = now; g.rd = 0; g.rc = 0; g.tries = 0; g.wa = 0; }
-  function advance(room, now) {
+  // the player's own door-5 question: not one of the 4 shared ones, not used by anybody in this or an earlier final round (when a small set
+  // runs out, the used list starts again but this round's questions stay taken; if there are more players than questions, questions repeat)
+  function assignFinal(room, id, qs) {
+    var g = room.g; g.fq = g.fq || {}; g.fu = g.fu || []; if (g.fq[id]) return;
+    var base = pool(qs, g.set).filter(function (x) { return g.qs.slice(0, DOORS - 1).indexOf(x) < 0; });
+    var cur = Object.keys(g.fq).map(function (k) { return g.fq[k]; });
+    var avail = base.filter(function (x) { return g.fu.indexOf(x) < 0 && cur.indexOf(x) < 0; });
+    if (!avail.length) { g.fu = []; avail = base.filter(function (x) { return cur.indexOf(x) < 0; }); }
+    if (!avail.length) avail = base.length ? base : g.qs.slice();
+    var h = 0; String(id).split('').forEach(function (c) { h = (h * 31 + c.charCodeAt(0)) >>> 0; });
+    var pick = shuffle(avail, rnd(((g.seed || 1) + h + (+room.gn || 0) * 7919 + g.fu.length * 104729 + cur.length * 13) >>> 0))[0];
+    g.fq[id] = pick; g.fu.push(pick);
+  }
+  function beginTurn(room, now, qs) { var g = room.g; g.turn = g.order[g.ti] || ''; g.ts = now; g.act = now; g.rd = 0; g.rc = 0; g.tries = 0; g.wa = 0; g.miss = 0; if (g.turn && atFinal(g, g.turn)) assignFinal(room, g.turn, qs); }
+  // end of a round: the fastest right door-5 answer takes the treasure; only wrong / skipped answers: the final round starts again
+  function endRound(room) {
+    var g = room.g, fr = g.fr || {}, ids = Object.keys(fr).filter(function (id) { return fr[id].k === 'r' && inGame(room, id); });
+    if (ids.length) {
+      ids.sort(function (a, b) { return (fr[a].t - fr[b].t) || ((g.tt[a] || 0) - (g.tt[b] || 0)) || (g.order.indexOf(a) - g.order.indexOf(b)) || (a < b ? -1 : 1); });
+      finish(room, ids[0]); return true;
+    }
+    if (Object.keys(fr).length) { g.fr = {}; g.fq = {}; g.frep = (+g.frep || 0) + 1; }
+    return false;
+  }
+  function advance(room, now, qs) {
     var g = room.g;
     for (var guard = 0; guard < 50; guard++) {
       g.ti++;
       if (g.ti >= g.order.length) { // new round: fastest reader first
+        if (endRound(room)) return;
         var ids = g.all.filter(function (id) { return inGame(room, id); });
         if (!ids.length) { finish(room, null); return; }
         g.order = nextOrder(g, ids); g.ti = 0; g.rnd = (g.rnd || 1) + 1;
       }
       if (inGame(room, g.order[g.ti])) break;
     }
-    beginTurn(room, now);
+    beginTurn(room, now, qs);
   }
   function ranking(room) {
     var g = room.g;
     return g.all.slice().sort(function (a, b) {
       if (g.win === a) return -1; if (g.win === b) return 1;
       var oa = g.out && g.out[a] ? 1 : 0, ob = g.out && g.out[b] ? 1 : 0;
+      var fa = g.fr && g.fr[a] && g.fr[a].k === 'r' ? g.fr[a].t : Infinity, fb = g.fr && g.fr[b] && g.fr[b].k === 'r' ? g.fr[b].t : Infinity;
+      if (fa !== fb) return fa < fb ? -1 : 1;
       return oa - ob || (g.dr[b] || 0) - (g.dr[a] || 0) || (g.tt[a] || 0) - (g.tt[b] || 0) || (a < b ? -1 : 1);
     });
   }
@@ -131,7 +162,7 @@
       if (g && g.phase === 'play' && g.all.indexOf(a.pid) >= 0) {
         g.out = g.out || {}; g.out[a.pid] = 1;
         if (!g.all.some(function (id) { return inGame(room, id); })) finish(room, null);
-        else if (g.turn === a.pid) advance(room, now);
+        else if (g.turn === a.pid) advance(room, now, qs);
       }
       return { room: room };
     }
@@ -140,10 +171,10 @@
       var ids = racerIds(room); if (ids.length < (room.solo ? 1 : MIN_RACERS)) return err('കുറഞ്ഞത് 2 കളിക്കാർ വേണം');
       if (!playable(qs, room.set)) return err('ഈ സെറ്റ് ഉടൻ വരുന്നു');
       var r = rnd(a.seed || 1), q5 = pick(qs, room.set, a.seed || 1, room.last);
-      g = room.g = { set: room.set, qs: q5, all: ids, order: shuffle(ids, r), ti: 0, rnd: 1, dr: {}, rt: {}, tt: {}, wr: {}, nm: {}, phase: 'play', startAt: now };
+      g = room.g = { set: room.set, qs: q5, all: ids, order: shuffle(ids, r), ti: 0, rnd: 1, dr: {}, rt: {}, tt: {}, wr: {}, nm: {}, fq: {}, fr: {}, fu: [], seed: (a.seed || 1) >>> 0, phase: 'play', startAt: now };
       ids.forEach(function (id) { g.dr[id] = 0; g.tt[id] = 0; g.wr[id] = 0; g.nm[id] = String(P[id].name || '').slice(0, 20); });
       room.last = q5; room.status = 'racing'; room.gn = (+room.gn || 0) + 1;
-      beginTurn(room, now); return { room: room };
+      beginTurn(room, now, qs); return { room: room };
     }
     if (t === 'try') { // a reading that did not match yet (keeps the turn alive)
       if (!canAct(room, a)) return err('ഇപ്പോൾ നിങ്ങളുടെ ഊഴം അല്ല');
@@ -160,17 +191,23 @@
       if (!canAct(room, a)) return err('ഇപ്പോൾ നിങ്ങളുടെ ഊഴം അല്ല');
       if (!g.rd) return err('ആദ്യം ചോദ്യം ഉറക്കെ വായിക്കൂ');
       g.act = now;
+      if (atFinal(g, a.pid)) { // door 5: ONE try. Wrong: no hint, the door stays shut, the turn passes. Right: door opens, time counted, the round goes on.
+        g.fr = g.fr || {};
+        if (!a.ok) { g.fr[a.pid] = { k: 'w' }; g.wr[a.pid] = (+g.wr[a.pid] || 0) + 1; g.last = { id: a.pid, k: 'f', at: now }; }
+        else { var fms = Math.max(0, now - (g.ts || now)); g.dr[a.pid] = DOORS; g.fr[a.pid] = { k: 'r', t: fms }; g.last = { id: a.pid, k: 'd', n: DOORS, t: fms, at: now }; }
+        advance(room, now, qs); return { room: room };
+      }
       if (!a.ok) { g.rd = 0; g.wa = (+g.wa || 0) + 1; g.wr[a.pid] = (+g.wr[a.pid] || 0) + 1; g.last = { id: a.pid, k: 'w', at: now }; return { room: room }; }
       g.dr[a.pid] = (+g.dr[a.pid] || 0) + 1; g.last = { id: a.pid, k: 'd', n: g.dr[a.pid], at: now };
-      if (g.dr[a.pid] >= DOORS) { finish(room, a.pid); return { room: room }; }
-      advance(room, now); return { room: room };
+      advance(room, now, qs); return { room: room };
     }
     if (t === 'skip') { // the admin, or anybody after 60 s without activity
       if (!g || g.phase !== 'play') return err('?');
       if (a.turn && a.turn !== g.turn) return err('?');
       if (!isAdmin(room, a.by) && !idle(room, now)) return err('അഡ്മിന് മാത്രം');
       var sk = g.turn; if (sk && !g.rc) g.rt[sk] = -1; g.last = { id: sk, k: 's', at: now };
-      advance(room, now); return { room: room };
+      if (sk && atFinal(g, sk)) { g.fr = g.fr || {}; g.fr[sk] = { k: 's' }; }
+      advance(room, now, qs); return { room: room };
     }
     if (t === 'reset') {
       if (!isAdmin(room, a.by)) return err('അഡ്മിന് മാത്രം');

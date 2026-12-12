@@ -18,7 +18,7 @@ var firebaseConfig = {
 };
 var ACADEMY = 'https://zamanenterprises555-sketch.github.io/zaman-smartphone-repair-academy/';
 var ROOMS = 'treasureRooms/', PF = 't'; // admin proofs for a room: rallyProof/t{CODE}, rallySProof/t{CODE}
-var APP_V = '1.2.0';
+var APP_V = '1.3.0';
 var E = window.Engine, T = window.TH, Z = window.ZSpeech, BASE_QS = (typeof questionSets !== 'undefined') ? questionSets : {}, QS = BASE_QS;
 var db = null;
 try { if (window.firebase) { firebase.initializeApp(firebaseConfig); db = firebase.database(); var emu = null; try { emu = JSON.parse(localStorage.getItem('zrr_emu') || 'null'); } catch (e) {} if (emu && emu.h) db.useEmulator(emu.h, emu.p); } } catch (e) { db = null; } // zrr_emu: local testing only
@@ -877,7 +877,7 @@ function submitAnswer() {
   var q = curQ(), t = localTurn(), el = $('#ansIn'), v = (el ? el.value : t.typed || '').trim(); if (!q) return;
   if (!v) { toast('ഉത്തരം ടൈപ്പ് ചെയ്യുക'); if (el) el.focus(); return; }
   var ok = window.ZAnswer.judge(v, q); t.said = v; t.typed = '';
-  if (!ok) toast('❌ ഉത്തരം തെറ്റി. ചോദ്യം വീണ്ടും വായിക്കൂ');
+  if (!ok) toast((g.dr[S.me] || 0) === T.DOORS - 1 ? '❌ ഉത്തരം തെറ്റി! അടുത്ത കളിക്കാരന് അവസരം.' : '❌ ഉത്തരം തെറ്റി. ചോദ്യം വീണ്ടും വായിക്കൂ');
   dispatch({ type: 'ans', pid: S.me, ok: ok });
 }
 // ------------------------------------------------------------ ticking: auto skip after 60 s without activity, computer players
@@ -1007,11 +1007,19 @@ function orderHtml(r) {
     g.order.map(function (id, i) {
       var out = g.out && g.out[id], cur = id === g.turn, done = i < g.ti;
       return '<div class="orow' + (cur ? ' cur' : '') + (done ? ' done' : '') + (out ? ' out' : '') + '"><span class="on">' + (i + 1) + '</span><span class="dot" style="background:' + col(pcol(id)) + '"></span><span class="pn">' + esc(nm(id)) + (id === S.me ? ' (ഞാൻ)' : '') + (cur ? ' <em>· ഇപ്പോൾ ഊഴം</em>' : '') + '</span>' +
-        doorsRow(g.dr[id] || 0) + '<span class="rt" title="അവസാന വായനാ സമയം">⏱️ ' + esc(secTxt(g.rt[id])) + '</span></div>';
+        doorsRow(g.dr[id] || 0) + (g.fr && g.fr[id] ? '<span class="rt fchip ' + g.fr[id].k + '">' + finChip(g, id) + '</span>' : '<span class="rt" title="അവസാന വായനാ സമയം">⏱️ ' + esc(secTxt(g.rt[id])) + '</span>') + '</div>';
     }).join('') + '</div>';
+}
+// final round (door 5) result of one player: right with his time / wrong / skipped
+function finChip(g, id) { var f = g.fr && g.fr[id]; if (!f) return ''; return f.k === 'r' ? '✅ ' + (f.t / 1000).toFixed(1) + ' സെ' : f.k === 'w' ? '❌ തെറ്റി' : '⏭️ സ്കിപ്പ്'; }
+function finalNote(r) { // everybody sees who stands at the treasure door and how this round goes
+  var g = r.g, at = g.order.filter(function (id) { return T.inGame(r, id) && (g.dr[id] || 0) === T.DOORS - 1; }); if (!at.length) return '';
+  return '<div class="card finalrd"><b>💰 നിധി റൗണ്ട്</b>' + (g.frep ? ' · വീണ്ടും (' + g.frep + ')' : '') + '<div class="small">അഞ്ചാം വാതിലിൽ എത്തിയവർക്കെല്ലാം <b>വ്യത്യസ്ത ചോദ്യം</b>. തെറ്റിയാൽ ശരിയുത്തരം കാണിക്കില്ല, ഊഴം അടുത്ത ആൾക്ക് പോകും. എല്ലാവർക്കും അവസരം കിട്ടിയ ശേഷം <b>ഏറ്റവും വേഗം ശരിയാക്കിയ ആൾക്ക് നിധി</b>. 💰</div></div>';
 }
 function lastHtml(r) {
   var g = r.g, l = g.last; if (!l || !l.id) return '';
+  if (l.k === 'f') return '<div class="card wrongfin" id="finWrong">❌ <b>' + esc(l.id === S.me ? 'നിങ്ങളുടെ' : nm(l.id) + '-ന്റെ') + '</b> ഉത്തരം തെറ്റി! അടുത്ത കളിക്കാരന് അവസരം.</div>';
+  if (l.k === 'd' && l.n === T.DOORS) return '<div class="card doorok' + (l.id === S.me ? ' mine' : '') + '">' + doorSvg(true, 30) + ' <b>' + esc(l.id === S.me ? 'നിങ്ങൾ' : nm(l.id)) + '</b> ശരിയുത്തരം പറഞ്ഞു, 5-ാം വാതിൽ തുറന്നു! ⏱️ ' + (l.t / 1000).toFixed(1) + ' സെ. എല്ലാവർക്കും അവസരം കിട്ടിയ ശേഷം വേഗത്തിൽ വിജയി. 💰</div>';
   if (l.k === 'd') return '<div class="card doorok' + (l.id === S.me ? ' mine' : '') + '">' + doorSvg(true, 30) + ' <b>' + esc(l.id === S.me ? 'നിങ്ങൾ' : nm(l.id)) + '</b> വാതിൽ ' + l.n + ' തുറന്നു! 🚪</div>';
   if (l.k === 's') return '<div class="card skipn">⏭️ ' + esc(nm(l.id)) + ': ഊഴം ഒഴിവാക്കി</div>';
   return '';
@@ -1028,7 +1036,8 @@ function renderGame() {
   var r = S.room, g = r.g, admin = amAdmin(), h = '';
   if (myTurn()) {
     var t = localTurn(), q = curQ(), d = (g.dr[S.me] || 0) + 1;
-    h += '<div class="card turnme"><div class="tmh">🎯 <b>നിങ്ങളുടെ ഊഴം</b> · വാതിൽ ' + d + ' / ' + T.DOORS + '<span class="clock">⏱️ <span id="turnClock">' + secTxt(serverNow() - (g.ts || 0)) + '</span></span></div>' + doorsRow(g.dr[S.me] || 0, true) + '</div>';
+    var fin = d === T.DOORS;
+    h += '<div class="card turnme' + (fin ? ' finalme' : '') + '"><div class="tmh">' + (fin ? '💰 <b>നിധി വാതിൽ</b> · നിങ്ങളുടെ ഊഴം' : '🎯 <b>നിങ്ങളുടെ ഊഴം</b> · വാതിൽ ' + d + ' / ' + T.DOORS) + '<span class="clock">⏱️ <span id="turnClock">' + secTxt(serverNow() - (g.ts || 0)) + '</span></span></div>' + doorsRow(g.dr[S.me] || 0, true) + (fin ? '<div class="finban" id="finBanner">⭐ ഇത് <b>നിങ്ങൾക്ക് മാത്രമുള്ള</b> പ്രത്യേക ചോദ്യം. ഒറ്റ അവസരം: തെറ്റിയാൽ ശരിയുത്തരം കാണിക്കില്ല, ഊഴം അടുത്ത ആൾക്ക് പോകും. എല്ലാവർക്കും അവസരം കിട്ടിയ ശേഷം <b>ഏറ്റവും വേഗം ശരിയാക്കിയ ആൾക്ക് നിധി</b>. 💰</div>' : '') + '</div>' + (g.last && g.last.k === 'f' && g.last.id !== S.me ? lastHtml(r) : '');
     h += micNote();
     h += '<div class="card qbox">' + (q && q.img ? imgHtml(q.img) : '') + '<div class="qread">' + (q ? qWordsHtml(q, t.miss) : '…') + '</div>';
     if (!g.rd) {
@@ -1043,7 +1052,7 @@ function renderGame() {
     h += '<p class="small">ഒന്നും ചെയ്യാതെ 60 സെക്കൻഡ് ആയാൽ ഊഴം പോകും (ബാക്കി <span id="idleLeft">' + Math.max(0, Math.ceil((T.SKIP_MS - (serverNow() - (g.act || 0))) / 1000)) + '</span> സെ).</p></div>';
     h += orderHtml(r);
   } else {
-    h += lastHtml(r);
+    h += lastHtml(r) + finalNote(r);
     var who = g.turn, wq = admin || S.solo ? T.questionFor(r, who, QS) : null;
     h += '<div class="card waitturn"><div class="tmh">⏳ ഇപ്പോൾ ഊഴം: <b>' + esc(nm(who)) + '</b><span class="clock">⏱️ <span id="turnClock">' + secTxt(serverNow() - (g.ts || 0)) + '</span></span></div>' +
       '<p class="small">' + (g.rd ? '✅ ശരിയായി വായിച്ചു, ഉത്തരം ടൈപ്പ് ചെയ്യുന്നു…' : '📖 ചോദ്യം വായിക്കുന്നു' + (g.tries ? ' (' + g.tries + ' തവണ ശ്രമിച്ചു)' : '') + '…') + (g.wa ? ' · ❌ ' + g.wa + ' തെറ്റായ ഉത്തരം' : '') + '</p>' +
@@ -1062,8 +1071,8 @@ function renderGame() {
 }
 function renderResult() {
   var r = S.room, g = r.g || {}, admin = amAdmin(), w = g.win, rank = g.rank || [];
-  var h = '<div class="card center treasure"><div class="chestbig">' + chestSvg(120, true) + '</div>' + (w ? '<h2>💰 ' + esc(w === S.me ? 'നിങ്ങൾക്ക് നിധി കിട്ടി!' : nm(w) + '-ന് നിധി കിട്ടി!') + '</h2><p>അഞ്ചാമത്തെ വാതിൽ ആദ്യം തുറന്നു. 🏆</p>' : '<h2>കളി കഴിഞ്ഞു</h2>') + '</div>';
-  h += '<div class="card"><h3>🏆 സ്ഥാനങ്ങൾ</h3>' + rank.map(function (id, i) { return '<div class="orow' + (id === w ? ' cur' : '') + '"><span class="on">' + (i + 1) + '</span><span class="dot" style="background:' + col(pcol(id)) + '"></span><span class="pn">' + esc(nm(id)) + (id === S.me ? ' (ഞാൻ)' : '') + '</span>' + doorsRow(g.dr[id] || 0) + '<span class="rt">⏱️ ആകെ ' + esc(secTxt(g.tt[id] || 0)) + '</span></div>'; }).join('') + '<p class="small">ഒരേ വാതിലുകൾ ആണെങ്കിൽ ആകെ വായനാ സമയം കുറഞ്ഞവർ മുന്നിൽ.</p></div>';
+  var h = '<div class="card center treasure"><div class="chestbig">' + chestSvg(120, true) + '</div>' + (w ? '<h2>💰 ' + esc(w === S.me ? 'നിങ്ങൾക്ക് നിധി കിട്ടി!' : nm(w) + '-ന് നിധി കിട്ടി!') + '</h2><p>നിധി റൗണ്ടിൽ ഏറ്റവും വേഗം ശരിയുത്തരം പറഞ്ഞു' + (g.fr && g.fr[w] && g.fr[w].k === 'r' ? ' · ⏱️ ' + (g.fr[w].t / 1000).toFixed(1) + ' സെ' : '') + '. 🏆</p>' : '<h2>കളി കഴിഞ്ഞു</h2>') + '</div>';
+  h += '<div class="card"><h3>🏆 സ്ഥാനങ്ങൾ</h3>' + rank.map(function (id, i) { return '<div class="orow' + (id === w ? ' cur' : '') + '"><span class="on">' + (i + 1) + '</span><span class="dot" style="background:' + col(pcol(id)) + '"></span><span class="pn">' + esc(nm(id)) + (id === S.me ? ' (ഞാൻ)' : '') + '</span>' + doorsRow(g.dr[id] || 0) + '<span class="rt fchip ' + ((g.fr && g.fr[id] && g.fr[id].k) || 'n') + '" title="നിധി റൗണ്ട്">' + (finChip(g, id) || '— നിധി റൗണ്ടിൽ ഇല്ല') + '</span><span class="rt">⏱️ ആകെ വായന ' + esc(secTxt(g.tt[id] || 0)) + '</span></div>'; }).join('') + '<p class="small">നിധി റൗണ്ടിൽ ശരിയുത്തരം ഏറ്റവും വേഗം പറഞ്ഞയാൾ ഒന്നാമത്. സമയം ഒരുപോലെയെങ്കിൽ ആകെ വായനാ സമയം കുറഞ്ഞവർ മുന്നിൽ.</p></div>';
   if (S.solo) h += '<button class="btn gold" data-act="soloAgain">▶ വീണ്ടും കളിക്കുക (പുതിയ 5 ചോദ്യം)</button>';
   else if (admin) h += '<button class="btn gold" data-act="reset">▶ അടുത്ത കളി (ലോബിയിലേക്ക്)</button>';
   else h += '<div class="card wait">⏳ അഡ്മിൻ അടുത്ത കളി തുടങ്ങുമ്പോൾ ഇവിടെ കാണാം.</div>';

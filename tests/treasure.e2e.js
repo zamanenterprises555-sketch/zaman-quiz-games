@@ -21,14 +21,14 @@ async function phone(b, o = {}) {
   return p;
 }
 const shot = async (p, name, full) => { await p.evaluate(() => { scrollTo(0, 0); const t = document.querySelector('#toast'); if (t) t.hidden = true; }); await p.screenshot({ path: SH + name, fullPage: !!full }); };
-const G = p => p.evaluate(() => { const r = ZTH.S.room; if (!r) return null; const g = r.g || {}; return { status: r.status, phase: g.phase, turn: g.turn, rd: g.rd, wa: g.wa, rnd: g.rnd, ti: g.ti, order: g.order, dr: g.dr, rt: g.rt, win: g.win, me: ZTH.S.me, qs: g.qs }; });
+const G = p => p.evaluate(() => { const r = ZTH.S.room; if (!r) return null; const g = r.g || {}; return { status: r.status, phase: g.phase, turn: g.turn, rd: g.rd, wa: g.wa, rnd: g.rnd, ti: g.ti, order: g.order, dr: g.dr, rt: g.rt, fr: g.fr || {}, fq: g.fq || {}, last: g.last, win: g.win, me: ZTH.S.me, qs: g.qs }; });
 const until = async (p, fn, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { const s = await G(p).catch(() => null); if (s && fn(s)) return s; await p.waitForTimeout(120); } return G(p); };
 const curQ = p => p.evaluate(() => { const x = ZTH.T.questionFor(ZTH.S.room, ZTH.S.me, ZTH.qs()); return x && x.q; });
 const waitMic = p => p.waitForFunction(() => !!ZTH.Z.waiting(), null, { timeout: 8000 });
 const say = (p, t) => p.evaluate(t => ZTH.say(t), t);
 const noOpts = p => p.$$eval('.opts li, [data-act=ansNow]', a => a.length === 0);
 async function readOk(p) { await p.click('[data-act=readNow]'); await waitMic(p); await say(p, (await curQ(p)).q); await p.waitForSelector('#ansIn', { timeout: 8000 }); }
-async function answer(p, right, variant) { const q = await curQ(p); const txt = right ? (variant || q.o[q.a]) : q.o[(q.a + 1) % 4]; await p.fill('#ansIn', txt); await p.press('#ansIn', 'Enter'); }
+async function answer(p, right, variant) { const q = await curQ(p); let txt = right ? (variant || q.o[q.a]) : null; if (!right) txt = await p.evaluate(q => { const c = [0, 1, 2, 3].filter(i => i !== q.a).map(i => q.o[i]).concat(['ക്ഷ്മ്പ്ല zzqx']); return c.find(x => !window.ZAnswer.judge(x, q)); }, q); await p.fill('#ansIn', txt); await p.press('#ansIn', 'Enter'); }
 
 (async () => {
   await rest('DELETE', ''); await rest('PUT', 'rallyAdmin/h', hash(TEST_PIN));
@@ -37,7 +37,7 @@ async function answer(p, right, variant) { const q = await curQ(p); const txt = 
   const H = await phone(b); await H.goto(BASE); await H.waitForTimeout(800);
   const tiles = await H.$$eval('.game', a => a.map(x => x.getAttribute('href')));
   ok(tiles.length === 4 && tiles[3] === 'treasure/', 'hub: 4 games, the 4th is Treasure Hunt: ' + tiles.join(','));
-  ok(/v1\.2\.0/.test(await H.textContent('.foot')), 'hub version v1.2.0');
+  ok(/v1\.3\.0/.test(await H.textContent('.foot')), 'hub version v1.3.0');
   await shot(H, '1-hub-tile.png');
   await H.click('.game.treasure'); await H.waitForURL('**/treasure/'); await H.waitForTimeout(1200);
   ok(!!(await H.$('#hubBar')) && !!(await H.$('[data-act=solo]')), 'treasure opens from the hub (back bar + solo button)');
@@ -104,17 +104,57 @@ async function answer(p, right, variant) { const q = await curQ(p); const txt = 
   // admin skips one turn
   const before = s.turn; await A.click('[data-act=skip]'); s = await until(A, s => s.turn !== before, 6000);
   ok(s.turn !== before, 'admin skipped a turn');
-  // play to the end
-  for (let i = 0; i < 20; i++) {
+  // play doors 1-4 until both players stand at door 5 (a lone door-5 player is skipped by the admin so the other can catch up)
+  for (let i = 0; i < 40; i++) {
     s = await G(A); if (s.phase !== 'play') break;
-    const p = pg(s.turn); await p.waitForSelector('[data-act=readNow]', { timeout: 8000 }); await readOk(p); await answer(p, true);
+    if (s.dr[id1] === 4 && s.dr[id2] === 4 && s.ti === 0 && !Object.keys(s.fr).length) break;
+    const p = pg(s.turn);
+    if (s.dr[s.turn] === 4) { const t0 = s.turn; await A.click('[data-act=skip]'); await until(A, x => x.turn !== t0, 6000); continue; }
+    await p.waitForSelector('[data-act=readNow]', { timeout: 8000 }); await readOk(p); await answer(p, true);
     await until(A, x => x.phase !== 'play' || x.turn !== s.turn || (x.dr[s.turn] || 0) > (s.dr[s.turn] || 0), 8000);
   }
+  s = await G(A); ok(s.phase === 'play' && s.dr[id1] === 4 && s.dr[id2] === 4, 'both players stand at door 5 (4 doors opened each), nobody has won yet');
+  // ---- FINAL ROUND, attempt A: everybody wrong
+  const fq0 = {}; const fqOf = async p => (await G(p)).fq;
+  let cur = s.turn, curP = pg(cur), other = cur === id1 ? id2 : id1, otherP = pg(other);
+  await curP.waitForSelector('[data-act=readNow]', { timeout: 8000 });
+  ok(/നിധി വാതിൽ/.test(await curP.textContent('#game')) && !!(await curP.$('#finBanner')), 'door 5: banner «💰 നിധി വാതിൽ» with the rules for the player');
+  ok(/നിങ്ങൾക്ക് മാത്രമുള്ള/.test(await curP.textContent('#finBanner')) && /ശരിയുത്തരം കാണിക്കില്ല/.test(await curP.textContent('#finBanner')) && /ഏറ്റവും വേഗം/.test(await curP.textContent('#finBanner')), 'banner says: own question, no hint on a wrong answer, fastest wins');
+  const f1 = (await fqOf(A)); fq0[cur] = f1[cur];
+  const shared = s.qs.slice(0, 4); ok(!!f1[cur] && shared.indexOf(f1[cur]) < 0, 'door 5 question is not one of the 4 shared questions');
+  await readOk(curP); const rq = await curQ(curP); const rightTxt5 = rq.o[rq.a];
+  await answer(curP, false);
+  s = await until(A, x => x.turn === other, 8000);
+  ok(s.turn === other && s.dr[cur] === 4 && s.fr[cur] && s.fr[cur].k === 'w', 'door 5 wrong answer: door stays shut, the turn passes to the next player at once ' + JSON.stringify({ t: s.turn === other, cur, other, dr: s.dr, fr: s.fr, last: s.last, rd: s.rd }));
+  await curP.waitForTimeout(600); const wtxt = await curP.textContent('#game');
+  ok(!(await curP.$('.rightans')) && !(await curP.$('.wrongans')) && (rightTxt5.length < 6 || wtxt.indexOf(rightTxt5) < 0), 'door 5 wrong answer: the correct answer is NOT shown anywhere (hint «' + rightTxt5 + '» hidden)');
+  ok(/ഉത്തരം തെറ്റി! അടുത്ത കളിക്കാരന് അവസരം/.test(await curP.textContent('#finWrong')), 'door 5 wrong answer: notice «ഉത്തരം തെറ്റി! അടുത്ത കളിക്കാരന് അവസരം.»');
+  await shot(curP, '5a-final-round-wrong-no-hint.png', true);
+  await otherP.waitForSelector('#finWrong', { timeout: 8000 }).catch(() => {}); ok(/തെറ്റി/.test(await otherP.textContent('#game')) && /നിധി വാതിൽ/.test(await otherP.textContent('#game')), 'the other player sees the wrong-answer notice and the treasure-round note');
+  await otherP.waitForSelector('[data-act=readNow]', { timeout: 8000 }); const f2 = await fqOf(A); fq0[other] = f2[other];
+  ok(!!f2[other] && f2[other] !== f1[cur] && shared.indexOf(f2[other]) < 0, 'door 5: the other player got a DIFFERENT question');
+  await readOk(otherP); await answer(otherP, false);
+  s = await until(A, x => x.rnd > s.rnd, 8000);
+  ok(s.phase === 'play' && s.dr[id1] === 4 && s.dr[id2] === 4 && !Object.keys(s.fr).length, 'everybody wrong: the final round repeats (results reset, nobody won)');
+  // ---- attempt B: the first player answers right but slowly, the second right and fast -> the second wins
+  cur = s.turn; curP = pg(cur); other = cur === id1 ? id2 : id1; otherP = pg(other);
+  await curP.waitForSelector('[data-act=readNow]', { timeout: 8000 });
+  const f3 = await fqOf(A); ok(f3[cur] && f3[cur] !== fq0[cur] && f3[cur] !== fq0[other], 'repeat round: a fresh question (' + (f3[cur] !== fq0[cur]) + ')');
+  await curP.waitForTimeout(2500); await readOk(curP); await answer(curP, true);
+  s = await until(A, x => x.turn === other, 8000);
+  ok(s.phase === 'play' && s.dr[cur] === 5 && s.fr[cur].k === 'r' && s.fr[cur].t >= 2500, 'first right answer opens door 5 (' + (s.fr[cur] && s.fr[cur].t) + ' ms) but the game is NOT over: the other player still gets his turn');
+  await otherP.waitForSelector('[data-act=readNow]', { timeout: 8000 });
+  const f4 = await fqOf(A); ok(f4[other] && f4[other] !== f3[cur], 'the second player has his own question');
+  await readOk(otherP); await answer(otherP, true);
   s = await until(A, s => s.phase === 'done', 8000);
-  ok(s.phase === 'done' && s.win && s.dr[s.win] === 5, 'first to open door 5 takes the treasure: winner has 5 doors');
-  const wp = pg(s.win); await wp.waitForSelector('#result:not([hidden])'); await wp.waitForTimeout(400);
-  ok(/നിധി കിട്ടി/.test(await wp.textContent('#result')), 'treasure win screen');
-  await shot(wp, '5-treasure-win.png');
+  ok(s.phase === 'done' && s.win === other && s.dr[other] === 5, 'the FASTER right answer wins the treasure even though the other answered first');
+  const wp = otherP, lp = curP; await wp.waitForSelector('#result:not([hidden])'); await wp.waitForTimeout(500);
+  const rtxt = await wp.textContent('#result'); ok(/നിധി കിട്ടി/.test(rtxt) && /നിധി റൗണ്ടിൽ ഏറ്റവും വേഗം/.test(rtxt), 'treasure win screen (winner)');
+  const chips = await wp.$$eval('#result .fchip', a => a.map(x => x.textContent.trim()));
+  ok(chips.length === 2 && chips.every(c => /^✅ \d+\.\d സെ$/.test(c)), 'win screen shows both final-round results with times: ' + chips.join(' | '));
+  const tw = parseFloat(chips[0].replace(/[^\d.]/g, '')), tl = parseFloat(chips[1].replace(/[^\d.]/g, '')); ok(tw < tl, 'winner time ' + tw + ' s < slower player ' + tl + ' s');
+  ok(/നിധി കിട്ടിയില്ല|ഒന്നാമത്|നിധി/.test(await lp.textContent('#result')), 'the other player sees the result screen too');
+  await shot(wp, '5-treasure-win.png', true);
 
   // ---------------- two-way question store (emulator)
   await A.evaluate(() => localStorage.removeItem('zth_session')); await A.goto(BASE + 'treasure/'); await A.waitForTimeout(1500);
@@ -140,12 +180,12 @@ async function answer(p, right, variant) { const q = await curQ(p); const txt = 
   ok(s.order.every((id, i) => i === 0 || (s.rt[s.order[i - 1]] < 0 ? 1e12 : s.rt[s.order[i - 1]]) <= (s.rt[id] < 0 ? 1e12 : s.rt[id])), 'solo round 2 is sorted by reading time');
   await D.waitForTimeout(300); await shot(D, '6-solo-computer-players.png', true);
   await D.evaluate(() => { window.__fast = setInterval(() => { Object.values(ZTH.S.bot || {}).forEach(x => { x.at = 0; }); }, 100); });
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 400; i++) {
     s = await G(D); if (s.phase !== 'play') break;
     if (s.turn === s.me) { await D.waitForSelector('[data-act=readNow]'); await readOk(D); await answer(D, true); }
     await D.waitForTimeout(400);
   }
-  s = await until(D, s => s.phase === 'done', 30000); ok(s.phase === 'done' && s.dr[s.win] === 5, 'solo finished: ' + (s.win === s.me ? 'I' : 'a computer player') + ' took the treasure');
+  s = await until(D, s => s.phase === 'done', 60000); ok(s.phase === 'done' && s.dr[s.win] === 5, 'solo finished: ' + (s.win === s.me ? 'I' : 'a computer player') + ' took the treasure');
 
   // ---------------- no speech recognition -> open in Chrome message
   const N = await phone(b, { mock: false, nosr: true }); await N.goto(BASE + 'treasure/'); await N.waitForTimeout(1000);

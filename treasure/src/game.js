@@ -154,7 +154,7 @@ function submitAnswer() {
   var q = curQ(), t = localTurn(), el = $('#ansIn'), v = (el ? el.value : t.typed || '').trim(); if (!q) return;
   if (!v) { toast('ഉത്തരം ടൈപ്പ് ചെയ്യുക'); if (el) el.focus(); return; }
   var ok = window.ZAnswer.judge(v, q); t.said = v; t.typed = '';
-  if (!ok) toast('❌ ഉത്തരം തെറ്റി. ചോദ്യം വീണ്ടും വായിക്കൂ');
+  if (!ok) toast((g.dr[S.me] || 0) === T.DOORS - 1 ? '❌ ഉത്തരം തെറ്റി! അടുത്ത കളിക്കാരന് അവസരം.' : '❌ ഉത്തരം തെറ്റി. ചോദ്യം വീണ്ടും വായിക്കൂ');
   dispatch({ type: 'ans', pid: S.me, ok: ok });
 }
 // ------------------------------------------------------------ ticking: auto skip after 60 s without activity, computer players
