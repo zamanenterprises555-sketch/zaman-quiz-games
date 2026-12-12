@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Build the Firebase rules for ALL THREE games from their own repos:
-  database.rules.json  (readable, merged)   rules-min.json (one line, expression whitespace removed, < 19,000 chars)
+"""Build the Firebase rules for ALL FOUR games (three from their own repos + Treasure Hunt from tools/treasure.rules.json):
+  database.rules.json  (readable, merged)   rules-min.json (one line, expression whitespace removed, < 21,000 chars)
 Cricket 'rooms'/'chat' + Repair Rally v4.2 (everything) + Football 'footballRooms'/'footballChat' (copied verbatim).
 Usage: python3 tools/build_rules.py [--src /workspace]"""
 import json, os, re, sys
@@ -15,6 +15,8 @@ for k in ('rooms', 'chat'):  # cricket paths: rally repo already carries the sam
 merged = {}
 for k, v in R.items(): merged[k] = v
 for k in ('footballRooms', 'footballChat'): merged[k] = foot['rules'][k]
+# Treasure Hunt: its own rooms only; questions, admins and makers are the rally paths above (shared, unchanged)
+for k, v in json.load(open(os.path.join(HUB, 'tools/treasure.rules.json'), encoding='utf-8')).items(): assert k not in merged, k; merged[k] = v
 out = {'rules': merged}
 def squeeze(e):  # remove spaces outside 'string' and /regex/ literals (never inside); semantics unchanged
     lits = []
@@ -38,4 +40,4 @@ open(os.path.join(HUB, 'database.rules.json'), 'w', encoding='utf-8').write(json
 s = json.dumps(mini, separators=(',', ':'), ensure_ascii=False)
 open(os.path.join(HUB, 'rules-min.json'), 'w', encoding='utf-8').write(s)
 print('database.rules.json lines:', len(json.dumps(out, indent=2).splitlines()), '| rules-min.json chars:', len(s), 'bytes:', len(s.encode()))
-assert len(s) < 19000
+assert len(s) < 21000

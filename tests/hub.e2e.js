@@ -11,7 +11,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
   p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/favicon|net::|fonts|permission_denied/i.test(m.text())) errs.push(m.text()); });
   await p.goto(BASE); await p.waitForTimeout(800);
   const links = await p.$$eval('.game', a => a.map(x => ({ h: x.getAttribute('href'), t: x.querySelector('b').textContent, w: x.getBoundingClientRect().width, hh: x.getBoundingClientRect().height })));
-  ok(links.length === 3, 'home has exactly 3 game buttons: ' + links.map(l => l.t).join(' | '));
+  ok(links.length === 4, 'home has exactly 4 game buttons: ' + links.map(l => l.t).join(' | '));
   ok(links.every(l => l.w > 300 && l.hh >= 70), 'buttons are big (full width, ≥70px high)');
   ok(await p.$$eval('img', a => a.every(i => i.complete && i.naturalWidth > 0)), 'all home images loaded');
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no horizontal scroll on home');
@@ -27,7 +27,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), g + ': no horizontal scroll');
     await p.screenshot({ path: SH + shot });
     await p.click('#hubBar'); await p.waitForURL(u => !/(cricket|football|rally)\/$/.test(u.pathname)); 
-    ok(await p.$$eval('.game', a => a.length) === 3, g + ': back bar returns to the home with 3 buttons');
+    ok(await p.$$eval('.game', a => a.length) === 4, g + ': back bar returns to the home with 4 buttons');
   }
   // each game still works as a room host (emulator): create room from the hub copy
   for (const [g] of games) {

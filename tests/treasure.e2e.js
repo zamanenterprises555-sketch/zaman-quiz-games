@@ -1,0 +1,160 @@
+// Treasure Hunt e2e on a 390x844 phone. Local server + Firebase EMULATOR only (never the live DB). Fake microphone (zth_mock).
+// NODE_PATH=<playwright> PWX=<chrome> BASE=http://127.0.0.1:8766/ SH=/workspace/treasure-shots/ node tests/treasure.e2e.js
+const { chromium } = require('playwright'); const crypto = require('crypto');
+const BASE = process.env.BASE || 'http://127.0.0.1:8766/', SH = process.env.SH || '/workspace/treasure-shots/';
+const DB = 'http://127.0.0.1:9000', NS = '?ns=zaman-6587f-default-rtdb', TEST_PIN = 'test-pin-123'; // emulator only
+const hash = pin => crypto.createHash('sha256').update('zrr-admin-v3|' + pin).digest('hex');
+let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
+const rest = async (method, path, body) => { const r = await fetch(DB + '/' + path + '.json' + NS, { method, headers: { Authorization: 'Bearer owner' }, body: body === undefined ? undefined : JSON.stringify(body) }); return { ok: r.ok, v: await r.json().catch(() => null) }; };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function phone(b, o = {}) {
+  const c = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await c.addInitScript(([adm, mock, nosr]) => {
+    localStorage.setItem('zrr_emu', JSON.stringify({ h: '127.0.0.1', p: 9000 })); localStorage.setItem('zrr_voice', 'false');
+    if (mock) { localStorage.setItem('zth_mock', '1'); localStorage.setItem('zth_micok', '1'); }
+    if (adm) localStorage.setItem('zrr_adm', JSON.stringify(adm));
+    if (nosr) { delete window.SpeechRecognition; delete window.webkitSpeechRecognition; window.webkitSpeechRecognition = undefined; }
+  }, [o.admin ? hash(TEST_PIN) : null, o.mock !== false, !!o.nosr]);
+  const p = await c.newPage(); p.errs = [];
+  p.on('pageerror', e => p.errs.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/favicon|net::|fonts|permission_denied/i.test(m.text())) p.errs.push(m.text()); });
+  p.on('dialog', d => d.accept());
+  return p;
+}
+const shot = async (p, name, full) => { await p.evaluate(() => { scrollTo(0, 0); const t = document.querySelector('#toast'); if (t) t.hidden = true; }); await p.screenshot({ path: SH + name, fullPage: !!full }); };
+const G = p => p.evaluate(() => { const r = ZTH.S.room; if (!r) return null; const g = r.g || {}; return { status: r.status, phase: g.phase, turn: g.turn, rd: g.rd, wa: g.wa, rnd: g.rnd, ti: g.ti, order: g.order, dr: g.dr, rt: g.rt, win: g.win, me: ZTH.S.me, qs: g.qs }; });
+const until = async (p, fn, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { const s = await G(p).catch(() => null); if (s && fn(s)) return s; await p.waitForTimeout(120); } return G(p); };
+const curQ = p => p.evaluate(() => { const x = ZTH.T.questionFor(ZTH.S.room, ZTH.S.me, ZTH.qs()); return x && x.q; });
+const waitMic = p => p.waitForFunction(() => !!ZTH.Z.waiting(), null, { timeout: 8000 });
+const say = (p, t) => p.evaluate(t => ZTH.say(t), t);
+const shown = p => p.$$eval('.opts li', a => a.map(li => li.textContent.replace(/^\d/, '')));
+async function readOk(p) { await p.click('[data-act=readNow]'); await waitMic(p); await say(p, (await curQ(p)).q); await p.waitForSelector('.opts li', { timeout: 8000 }); }
+async function answer(p, right) { const q = await curQ(p); await waitMic(p); const txt = right ? q.o[q.a] : q.o[(q.a + 1) % 4]; await say(p, txt); }
+
+(async () => {
+  await rest('DELETE', ''); await rest('PUT', 'rallyAdmin/h', hash(TEST_PIN));
+  const b = await chromium.launch({ executablePath: process.env.PWX, args: ['--no-sandbox'] });
+  // ---------------- hub tile
+  const H = await phone(b); await H.goto(BASE); await H.waitForTimeout(800);
+  const tiles = await H.$$eval('.game', a => a.map(x => x.getAttribute('href')));
+  ok(tiles.length === 4 && tiles[3] === 'treasure/', 'hub: 4 games, the 4th is Treasure Hunt: ' + tiles.join(','));
+  ok(/v1\.1\.0/.test(await H.textContent('.foot')), 'hub version v1.1.0');
+  await shot(H, '1-hub-tile.png');
+  await H.click('.game.treasure'); await H.waitForURL('**/treasure/'); await H.waitForTimeout(1200);
+  ok(!!(await H.$('#hubBar')) && !!(await H.$('[data-act=solo]')), 'treasure opens from the hub (back bar + solo button)');
+  ok(await H.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'treasure home: no horizontal scroll');
+  const sets = await H.evaluate(() => ZTH.E.listSets(ZTH.qs()).map(g => g.sets.map(s => s.name + (ZTH.T.playable(ZTH.qs(), s.name) ? '' : '*'))).flat());
+  const rsets = await (async () => { const R = await phone(b); await R.goto(BASE + 'rally/'); await R.waitForTimeout(1500); const v = await R.evaluate(() => ZRR.E.listSets(ZRR.qs()).map(g => g.sets.map(s => s.name + (ZRR.E.setPlayable(ZRR.qs(), s.name) ? '' : '*'))).flat()); await R.context().close(); return v; })();
+  ok(JSON.stringify(sets) === JSON.stringify(rsets), 'same sets (names + playable) as Repair Rally: ' + sets.join(' | '));
+
+  // ---------------- room: super admin + 2 players
+  const A = await phone(b, { admin: true }), P1 = await phone(b), P2 = await phone(b);
+  await A.goto(BASE + 'treasure/'); await A.waitForTimeout(1500);
+  await A.fill('#nameIn', 'അൻവർ'); if (await A.$('#phoneIn')) await A.fill('#phoneIn', '');
+  await A.click('[data-act=create]'); await A.waitForSelector('.code', { timeout: 15000 });
+  const code = (await A.textContent('.code')).trim().slice(-6);
+  const room0 = (await rest('GET', 'treasureRooms/' + code)).v; ok(room0 && room0.adm === (await A.evaluate(() => ZTH.S.me)), 'super admin created room ' + code + ' (treasureRooms/, he is its admin)');
+  const join = async (p, n, ph) => { await p.goto(BASE + 'treasure/?room=' + code); await p.waitForTimeout(800); await p.fill('#nameIn', n); await p.fill('#phoneIn', ph); await p.click('[data-act=join]'); await p.waitForSelector('.code', { timeout: 10000 }); };
+  await join(P1, 'റമീസ്', '9847011111'); await join(P2, 'സലീം', '9847022222');
+  await A.waitForTimeout(800); await A.click('[data-act=start]');
+  let s = await until(A, s => s.phase === 'play'); ok(s.phase === 'play' && s.order.length === 2 && s.qs.length === 5 && new Set(s.qs).size === 5, 'started: 5 different questions, random order of 2 players');
+  const s1 = await G(P1), s2 = await G(P2); ok(JSON.stringify(s1.qs) === JSON.stringify(s2.qs), 'the same 5 questions for everyone in the room');
+  const id1 = s1.me, id2 = s2.me, pg = id => id === id1 ? P1 : P2;
+  const first = pg(s.turn), second = pg(s.order[1]);
+  ok(!!(await first.$('[data-act=readNow]')) && !(await second.$('[data-act=readNow]')) && /ഇപ്പോൾ ഊഴം/.test(await second.textContent('#game')), 'only the turn player can read; the other sees whose turn it is');
+  ok((await first.$$('.opts li')).length === 0, 'question shown WITHOUT options');
+  // wrong reading -> red words
+  const q = await curQ(first); const ws = q.q.split(/\s+/);
+  await first.waitForTimeout(1500);
+  await first.click('[data-act=readNow]'); await waitMic(first);
+  await say(first, ['തെറ്റായ'].concat(ws.slice(1, -1)).join(' ')); await first.waitForSelector('#game .qread .redw', { timeout: 5000 });
+  const red = await first.$$eval('#game .qread .redw', a => a.map(x => x.textContent));
+  ok(red.length >= 1 && red.includes(ws[0]) && (await first.$$('.opts li')).length === 0, 'wrong reading: words in red (' + red.join(', ') + '), still no options');
+  ok(/വീണ്ടും വായിക്കൂ/.test(await first.textContent('[data-act=readNow]')), 'button says «🔁 വീണ്ടും വായിക്കൂ»');
+  await shot(first, '2-question-no-options-red-words.png');
+  // correct reading -> 4 options
+  await readOk(first); let o1 = await shown(first);
+  ok(o1.length === 4 && o1.slice().sort().join() === q.o.slice().sort().join(), '4 options unlocked after the correct reading');
+  const t1 = (await G(A)).rt[s.turn]; ok(typeof t1 === 'number' && t1 > 1500, 'reading time recorded: ' + t1 + ' ms (includes the retry)');
+  await shot(first, '3-four-options-unlocked.png');
+  // wrong answer -> options hide, read again, reshuffled
+  await answer(first, false); s = await until(A, s => s.wa === 1 && !s.rd, 8000);
+  ok(s.wa === 1 && !s.rd, 'wrong answer: back to reading (no wait penalty)');
+  await first.waitForTimeout(500);
+  ok((await first.$$('.opts li')).length === 0 && /ഉത്തരം തെറ്റി/.test(await first.textContent('#game')), 'options hidden, «read again» message');
+  let reshuffled = false, tries = 0, o2;
+  for (; tries < 4 && !reshuffled; tries++) {
+    await readOk(first); o2 = await shown(first);
+    reshuffled = o2.join() !== o1.join() && o2.slice().sort().join() === o1.slice().sort().join();
+    if (!reshuffled) { o1 = o2; await answer(first, false); await until(A, s => !s.rd, 8000); await first.waitForTimeout(300); }
+  }
+  ok(reshuffled, 'after the re-read the SAME 4 options come back in a new order');
+  ok((await G(A)).rt[s.turn] === t1, 're-reading after a wrong answer does not change the reading time');
+  await answer(first, true);
+  s = await until(A, s => s.dr && s.dr[(first === P1 ? id1 : id2)] === 1, 8000);
+  ok(s.dr[first === P1 ? id1 : id2] === 1 && s.turn === s.order[1], 'right answer: door 1 opens, turn passes to the next player');
+  // second player reads fast
+  await readOk(second); await answer(second, true);
+  s = await until(A, s => s.rnd === 2, 8000);
+  const fastId = s.rt[id1] < s.rt[id2] ? id1 : id2;
+  ok(s.rnd === 2 && s.order[0] === fastId && s.turn === fastId, 'round 2 order: fastest reader first (' + s.order.map(i => i === id1 ? 'P1' : 'P2').join(',') + ')');
+  const waiter = pg(s.order[1]); await waiter.waitForTimeout(500);
+  ok(/വാതിൽ 1 തുറന്നു/.test(await waiter.textContent('#game')) && (await waiter.$$('.order .orow')).length === 2, 'others see «door 1 opened» + the order list with times');
+  await shot(waiter, '4-door-opened-turn-order.png', true);
+  await shot(A, '7-admin-room-view.png', true);
+  ok(/ശരി:/.test(await A.textContent('#game')) && !!(await A.$('[data-act=skip]')), 'admin sees the question + right answer and a skip button');
+  // admin skips one turn
+  const before = s.turn; await A.click('[data-act=skip]'); s = await until(A, s => s.turn !== before, 6000);
+  ok(s.turn !== before, 'admin skipped a turn');
+  // play to the end
+  for (let i = 0; i < 20; i++) {
+    s = await G(A); if (s.phase !== 'play') break;
+    const p = pg(s.turn); await p.waitForSelector('[data-act=readNow]', { timeout: 8000 }); await readOk(p); await answer(p, true);
+    await until(A, x => x.phase !== 'play' || x.turn !== s.turn || (x.dr[s.turn] || 0) > (s.dr[s.turn] || 0), 8000);
+  }
+  s = await until(A, s => s.phase === 'done', 8000);
+  ok(s.phase === 'done' && s.win && s.dr[s.win] === 5, 'first to open door 5 takes the treasure: winner has 5 doors');
+  const wp = pg(s.win); await wp.waitForSelector('#result:not([hidden])'); await wp.waitForTimeout(400);
+  ok(/നിധി കിട്ടി/.test(await wp.textContent('#result')), 'treasure win screen');
+  await shot(wp, '5-treasure-win.png');
+
+  // ---------------- two-way question store (emulator)
+  await A.evaluate(() => localStorage.removeItem('zth_session')); await A.goto(BASE + 'treasure/'); await A.waitForTimeout(1500);
+  await A.click('[data-act=editor]'); await A.waitForSelector('.tiles', { timeout: 8000 });
+  await A.click('[data-act=view][data-v=qs]'); await A.waitForSelector('#edQ', { timeout: 8000 });
+  await A.fill('#edQ', 'ട്രഷർ ഹണ്ടിൽ ചേർത്ത ചോദ്യം?'); for (const [k, v] of ['ഒന്ന്', 'രണ്ട്', 'മൂന്ന്', 'നാല്'].entries()) await A.fill('#edO' + k, v);
+  await A.check('input[name=edA][value="1"]'); await A.click('[data-act=edSave]'); await A.waitForTimeout(1500);
+  const allQ = JSON.stringify((await rest('GET', 'rallyQ')).v || {});
+  ok(allQ.includes('ട്രഷർ ഹണ്ടിൽ ചേർത്ത ചോദ്യം?'), 'question added in Treasure Hunt is stored in rallyQ/ (the rally store)');
+  const R = await phone(b, { admin: true }); await R.goto(BASE + 'rally/'); await R.waitForTimeout(2000);
+  ok(await R.evaluate(() => JSON.stringify(ZRR.qs()).includes('ട്രഷർ ഹണ്ടിൽ ചേർത്ത ചോദ്യം?')), 'Repair Rally shows the question added in Treasure Hunt');
+  await R.click('[data-act=editor]'); await R.waitForSelector('.tiles', { timeout: 8000 }); await R.click('[data-act=view][data-v=qs]'); await R.waitForSelector('#edQ', { timeout: 8000 });
+  await R.fill('#edQ', 'റാലിയിൽ ചേർത്ത ചോദ്യം?'); for (const [k, v] of ['എ', 'ബി', 'സി', 'ഡി'].entries()) await R.fill('#edO' + k, v);
+  await R.check('input[name=edA][value="2"]'); await R.click('[data-act=edSave]');
+  await A.waitForFunction(() => JSON.stringify(ZTH.qs()).includes('റാലിയിൽ ചേർത്ത ചോദ്യം?'), null, { timeout: 8000 }).then(() => ok(true, 'Treasure Hunt shows the question added in Repair Rally (live, no reload)'), () => ok(false, 'Treasure Hunt shows the rally question'));
+
+  // ---------------- solo with computer players
+  const D = await phone(b); await D.goto(BASE + 'treasure/'); await D.waitForTimeout(1200);
+  await D.fill('#nameIn', 'അൻവർ'); if (await D.$('#soloBots')) await D.selectOption('#soloBots', '3').catch(() => D.fill('#soloBots', '3'));
+  await D.click('[data-act=solo]'); s = await until(D, s => s.phase === 'play', 5000);
+  ok(s.order.length === 4, 'solo: me + 3 computer players in the turn order');
+  for (let i = 0; i < 300; i++) { s = await G(D); if (s.rnd === 2 || s.phase !== 'play') break; if (s.turn === s.me && !s.rd && (await D.$('[data-act=readNow]'))) { await D.waitForTimeout(2500); await readOk(D); await answer(D, true); } await D.waitForTimeout(400); } ok(s.rnd === 2, 'solo: computer players took their turns (round 2)');
+  ok(s.order.every((id, i) => i === 0 || (s.rt[s.order[i - 1]] < 0 ? 1e12 : s.rt[s.order[i - 1]]) <= (s.rt[id] < 0 ? 1e12 : s.rt[id])), 'solo round 2 is sorted by reading time');
+  await D.waitForTimeout(300); await shot(D, '6-solo-computer-players.png', true);
+  await D.evaluate(() => { window.__fast = setInterval(() => { Object.values(ZTH.S.bot || {}).forEach(x => { x.at = 0; }); }, 100); });
+  for (let i = 0; i < 60; i++) {
+    s = await G(D); if (s.phase !== 'play') break;
+    if (s.turn === s.me) { await D.waitForSelector('[data-act=readNow]'); await readOk(D); await answer(D, true); }
+    await D.waitForTimeout(400);
+  }
+  s = await until(D, s => s.phase === 'done', 30000); ok(s.phase === 'done' && s.dr[s.win] === 5, 'solo finished: ' + (s.win === s.me ? 'I' : 'a computer player') + ' took the treasure');
+
+  // ---------------- no speech recognition -> open in Chrome message
+  const N = await phone(b, { mock: false, nosr: true }); await N.goto(BASE + 'treasure/'); await N.waitForTimeout(1000);
+  await N.fill('#nameIn', 'ടെസ്റ്റ്'); if (await N.$('#soloBots')) await N.selectOption('#soloBots', '1').catch(() => {});
+  await N.click('[data-act=solo]'); await N.evaluate(() => { setInterval(() => { Object.values(ZTH.S.bot || {}).forEach(x => { x.at = 0; }); }, 100); });
+  await until(N, s => s.turn === s.me, 30000); await N.waitForTimeout(400);
+  ok(/Chrome/.test(await N.textContent('#game')), 'no Web Speech API: Malayalam message to open in Chrome');
+
+  for (const p of [H, A, P1, P2, R, D, N]) if (p.errs.length) ok(false, 'page errors: ' + p.errs.join(' || '));
+  await b.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASSED'); process.exit(fails ? 1 : 0);
+})().catch(e => { console.log('CRASH', e && e.stack); process.exit(2); });

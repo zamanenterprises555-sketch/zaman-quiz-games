@@ -1,0 +1,13 @@
+{
+  "treasureRooms": {
+    ".indexOn": ["createdAt"],
+    ".read": "query.orderByChild === 'createdAt' && query.endAt != null && query.limitToFirst <= 25",
+    "$code": {
+      ".read": true,
+      ".write": "newData.exists() || !data.child('createdAt').exists() || data.child('createdAt').val() < now - 86400000",
+      ".validate": "$code.matches(/^[A-Z0-9]{6}$/) && newData.child('v').val() === 1 && newData.child('createdAt').isNumber() && newData.child('createdAt').val() <= now + 600000 && newData.child('host').isString() && newData.child('status').isString() && newData.child('players').hasChildren() && !newData.child('g/order/11').exists() && (!data.exists() || newData.child('createdAt').val() === data.child('createdAt').val()) && (newData.child('adm').val() === data.child('adm').val() || (newData.child('adm').isString() && (newData.parent().parent().child('rallyProof/t' + $code + '/t').val() === now || (newData.parent().parent().child('rallySProof/t' + $code + '/t').val() === now && newData.parent().parent().child('rallySProof/t' + $code + '/d').val() === newData.child('adm').val() && data.child('sa').val() !== 1)))) && (newData.child('sa').val() === data.child('sa').val() || (newData.child('sa').val() === 1 && newData.parent().parent().child('rallyProof/t' + $code + '/t').val() === now))",
+      "players": { "$pid": { "ph": { ".validate": "newData.isString() && newData.val().matches(/^[6-9][0-9]{9}$/)" } } },
+      "g": { "dr": { "$id": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 5 && (!data.exists() || newData.val() === data.val() || newData.val() === data.val() + 1)" } } }
+    }
+  }
+}

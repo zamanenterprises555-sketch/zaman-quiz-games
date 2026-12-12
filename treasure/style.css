@@ -1,0 +1,45 @@
+/* Zaman Treasure Hunt: only what the rally style does not have. Calm: no moving things while a question is shown. */
+body{background:radial-gradient(120% 60% at 50% -10%,#3a2a12 0%,var(--bg) 60%)}
+.doors{display:inline-flex;align-items:flex-end;gap:2px;flex:none}
+.doors .dr{position:relative;display:inline-flex;flex-direction:column;align-items:center;font-style:normal;opacity:.55}
+.doors .dr.on{opacity:1}
+.doors .dr b{font-size:.58rem;color:var(--mut);line-height:1}
+.doors .dr.on b{color:var(--grn)}
+.doors .chest{margin-left:3px;opacity:.4}.doors .chest.on{opacity:1}
+.doors.big{gap:5px}.doors.big .dr b{font-size:.72rem}
+.hero .doors{justify-content:center}
+.dot{display:inline-block;width:14px;height:14px;border-radius:50%;border:2px solid rgba(0,0,0,.4);flex:none}
+.order .orow,.card .orow{display:flex;align-items:center;gap:8px;padding:9px 6px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.orow:last-child{border-bottom:none}
+.orow .on{width:24px;height:24px;border-radius:50%;background:var(--card2);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:.85rem;flex:none}
+.orow .pn{flex:1;min-width:110px;font-weight:600}
+.orow .pn em{font-style:normal;color:var(--gold);font-size:.8rem}
+.orow .rt{font-size:.78rem;color:var(--mut);white-space:nowrap}
+.orow.cur{background:rgba(245,179,1,.12);border-radius:12px}
+.orow.cur .on{background:var(--gold);color:#1b1300}
+.orow.done{opacity:.75}.orow.out{opacity:.4;text-decoration:line-through}
+.turnme{border-color:var(--gold)}
+.tmh{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.tmh .clock{margin-left:auto;font-weight:800;color:var(--gold);font-variant-numeric:tabular-nums}
+.qbox{border-color:#3b4f80}
+.qread{font-size:1.32rem;line-height:1.9;font-weight:600;margin:4px 0 12px;word-break:normal;overflow-wrap:break-word}
+.qread .w{border-radius:6px;padding:0 2px}
+.redw{color:#ff6b6b;background:rgba(229,72,77,.16);text-decoration:underline wavy #e5484d 1px;text-underline-offset:5px}
+.readbad{background:rgba(229,72,77,.12);border:1px solid rgba(229,72,77,.45);border-radius:12px;padding:10px 12px;margin:8px 0;font-size:.95rem}
+.readbad .heard{margin-top:4px}
+.readok{background:rgba(25,180,107,.14);border:1px solid rgba(25,180,107,.5);border-radius:12px;padding:10px 12px;margin:8px 0}
+.opts{list-style:none;margin:8px 0}
+.opts li{display:flex;align-items:center;gap:12px;min-height:54px;padding:10px 14px;margin:8px 0;border-radius:14px;border:2px solid var(--line);background:#0e1730;font-size:1.05rem}
+.opts .k{width:28px;height:28px;border-radius:50%;background:var(--card2);display:inline-flex;align-items:center;justify-content:center;font-weight:800;flex:none}
+.listening{margin-top:10px;padding:14px;border-radius:14px;text-align:center;font-weight:800;background:rgba(59,130,246,.15);border:2px solid var(--blue)}
+.btn.big{min-height:60px;font-size:1.08rem}
+.micask{margin-top:8px}
+.waitturn{border-color:#3b4f80}
+.admq{background:var(--card2);border-radius:12px;padding:10px;margin:8px 0}
+.doorok{display:flex;align-items:center;gap:8px;border-color:var(--grn);background:rgba(25,180,107,.1)}
+.doorok.mine{font-size:1.05rem}
+.skipn{border-color:var(--line);color:var(--mut)}
+.treasure .chestbig{display:flex;justify-content:center;margin:6px 0 10px}
+.treasure h2{color:var(--gold);font-size:1.35rem}
+.warn.mic .btn{margin-top:8px}
+.setbtn small{color:var(--mut);font-weight:400}
