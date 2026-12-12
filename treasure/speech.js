@@ -3,6 +3,8 @@
  * and compared WORD BY WORD. Every written word must be heard (in order); there is no "close enough" pass for a word.
  * An English word written in English letters may come back from the Malayalam recogniser in Malayalam letters, so for
  * those words only, the Malayalam letters are turned into English sounds and must give the same sound key.
+ * v1.1.1: small Google Malayalam STT spelling slips are tolerated (vowel marks, trailing ്/ു, a word split in two
+ * or two words joined). Different consonants, wrong words and skipped words still fail and are marked red.
  * Test hook: localStorage zth_mock = "1" -> a fake microphone; ZTH.say('text') gives it what was "heard". */
 (function (root) {
   'use strict';
@@ -42,8 +44,51 @@
   }
   function same(want, heard) {
     if (want === heard) return true;
+    if (mlSame(want, heard)) return true;
     if (isLatin(want) && !isLatin(heard) && /[\u0D00-\u0D7F]/.test(heard)) { var k = key(want); return k.length >= 1 && (k === key(roman(heard)) || k === key(roman(heard, 1))); }
     return false;
+  }
+  // ---- v1.1.1: small Google Malayalam STT spelling slips in a Malayalam word (never a different consonant)
+  // Vowel marks / virama: ാ ി ീ ു ൂ ൃ െ േ ൈ ൊ ോ ൌ ൗ ് ; independent vowels അ ആ … ഔ
+  var VM = /[\u0D3E-\u0D4D\u0D57\u0D62\u0D63]/, IV = /[\u0D05-\u0D14]/, MLW = /^[\u0D00-\u0D7F]+$/;
+  function isMlWord(w) { return MLW.test(w) && !isLatin(w); }
+  // consonant skeleton: vowel marks dropped, independent vowels dropped unless they start the word (അവൻ keeps അ)
+  function skel(w, keepAllVowels) {
+    var ch = Array.from(w), out = '';
+    for (var i = 0; i < ch.length; i++) { var c = ch[i]; if (VM.test(c)) continue; if (IV.test(c) && (i > 0 && !keepAllVowels)) continue; out += c; }
+    return out;
+  }
+  function vowelPart(w) { return Array.from(w).filter(function (c) { return VM.test(c) || IV.test(c); }).join(''); }
+  function ed(a, b) { // Levenshtein distance on characters
+    var A = Array.from(a), B = Array.from(b), prev = [], i, j;
+    for (j = 0; j <= B.length; j++) prev[j] = j;
+    for (i = 1; i <= A.length; i++) { var cur = [i]; for (j = 1; j <= B.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (A[i - 1] === B[j - 1] ? 0 : 1)); prev = cur; }
+    return prev[B.length];
+  }
+  // two heard words joined again, with the usual Malayalam joins: വര + ഉള്ള, എവിടെ + ആണ്, ഭാഗം + ആണ്
+  var VS = { '\u0D05': '', '\u0D06': '\u0D3E', '\u0D07': '\u0D3F', '\u0D08': '\u0D40', '\u0D09': '\u0D41', '\u0D0A': '\u0D42', '\u0D0B': '\u0D43', '\u0D0E': '\u0D46', '\u0D0F': '\u0D47', '\u0D10': '\u0D48', '\u0D12': '\u0D4A', '\u0D13': '\u0D4B', '\u0D14': '\u0D57' };
+  function joins(a, b) {
+    var out = [a + b], B = Array.from(b), v = VS[B[0]];
+    if (v != null) {
+      var rest = B.slice(1).join(''), A = Array.from(a);
+      if (A[A.length - 1] === '\u0D02') { var base = A.slice(0, -1).join('') + '\u0D2E'; out.push(base + v + rest, base + '\u0D2F' + v + rest); }
+      else { var st = a.replace(/\u0D4D$/, ''); out.push(st + v + rest, st + '\u0D2F' + v + rest, st + '\u0D35' + v + rest); }
+    }
+    return out;
+  }
+  function joinSame(want, a, b) { return joins(a, b).some(function (x) { return same(want, x); }); }
+  function mlSame(want, heard) {
+    if (!isMlWord(want) || !isMlWord(heard)) return false;
+    var W = Array.from(want), H = Array.from(heard);
+    // trailing ് / ു / ൂ (എന്ത് = എന്തു)
+    var t = function (x) { return x.replace(/[\u0D4D\u0D41\u0D42]$/, ''); };
+    if (t(want) === t(heard)) return true;
+    var sw = skel(want), sh = skel(heard), n = Math.max(W.length, H.length);
+    if (sw === sh) { // same consonants: only vowel marks differ
+      if (n <= 3) return false; // short words: a vowel change is usually another word
+      return ed(vowelPart(want), vowelPart(heard)) <= (n >= 5 ? 2 : 1);
+    }
+    return false; // different consonants = a different word
   }
   // word-by-word check; returns {ok, miss:[index of written words not heard]} using the best of the alternatives
   function checkReading(text, alts) {
@@ -51,8 +96,17 @@
     (alts || []).forEach(function (h) {
       var got = words(h), j = 0, miss = [];
       for (var i = 0; i < want.length; i++) {
-        var k = j; while (k < got.length && !same(want[i], got[k])) k++;
-        if (k < got.length && k - j <= 2) j = k + 1; else miss.push(i); // at most 2 extra (filler) words before a word
+        var k = j, hit = 0;
+        while (k < got.length) {
+          if (same(want[i], got[k])) { hit = 1; break; }
+          // Google STT split one written word into two: both halves together are the word, and neither half alone is
+          if (got[k + 1] != null && isMlWord(want[i]) && joinSame(want[i], got[k], got[k + 1]) && !same(want[i], got[k + 1])) { hit = 2; break; }
+          // Google STT joined two written words into one
+          if (want[i + 1] != null && isMlWord(got[k]) && joinSame(got[k], want[i], want[i + 1]) && !same(want[i], got[k]) && !same(want[i + 1], got[k])) { hit = -1; break; }
+          k++;
+        }
+        if (hit && k - j <= 2) { if (hit === -1) { i++; j = k + 1; } else j = k + hit; } // at most 2 extra (filler) words before a word
+        else miss.push(i);
       }
       if (!best || miss.length < best.miss.length) best = { ok: !miss.length && want.length > 0, miss: miss, heard: h };
     });

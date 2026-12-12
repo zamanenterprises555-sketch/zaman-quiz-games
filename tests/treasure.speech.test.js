@@ -1,0 +1,36 @@
+// speech.js unit tests: Malayalam reading check (v1.1.1 tolerates small Google STT spelling slips). node tests/treasure.speech.test.js
+const Z = require('./_speech_load.js');
+let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
+const chk = (q, h) => Z.checkReading(q, [h]);
+const P = (q, h, why) => { const r = chk(q, h); ok(r.ok, why + ': «' + q + '» heard «' + h + '» -> ' + (r.ok ? 'pass' : 'fail miss=' + JSON.stringify(r.miss))); };
+const F = (q, h, miss, why) => { const r = chk(q, h); ok(!r.ok && JSON.stringify(r.miss) === JSON.stringify(miss), why + ': «' + q + '» heard «' + h + '» -> ' + (r.ok ? 'PASS (should fail)' : 'fail miss=' + JSON.stringify(r.miss)) + ' expected miss ' + JSON.stringify(miss)); };
+const Q = 'ഇതിൽ വരയുള്ള ഭാഗമാണ് _______?';
+P(Q, 'ഇതിൽ വരെയുള്ള ഭാഗമാണ്', 'Anwar live case (െ inserted)');
+P(Q, 'ഇതിൽ വരയുള്ള ഭാഗമാണ്?', 'exact');
+P('ഇത് എന്ത് ആണ്?', 'ഇത് എന്തു ആണ്', 'trailing ് / ു');
+P('ഇത് എന്തു ആണ്?', 'ഇത് എന്ത് ആണ്', 'trailing ു / ്');
+P('കണ്ടൻസർ എവിടെയാണ്?', 'കണ്ടൻസർ എവിടെ ആണ്', 'STT split a word in two');
+P('കണ്ടൻസർ എവിടെയാണ്?', 'കണ്ടൻ സർ എവിടെയാണ്', 'STT split a compound');
+P(Q, 'ഇതിൽ വര ഉള്ള ഭാഗമാണ്', 'STT split വരയുള്ള');
+P(Q, 'ഇതിൽവരെയുള്ള ഭാഗമാണ്', 'STT joined two words');
+P('ഇത് ഏത് ഭാഗമാണ്?', 'ഇത് ഏത് ഭാഗം ആണ്', 'STT split ഭാഗമാണ്');
+F(Q, 'ഇതിൽ വര ഉണ്ട് ഭാഗമാണ്', [1], 'split halves that are not the word');
+F('കണ്ടൻസർ എവിടെയാണ്?', 'കണ്ടൻസർ എവിടെ പോയി', [1], 'split with a different second half');
+P(Q, 'ഇതിൽ വരയുള്ള ഭാഗമാണ്', 'chillu / spacing');
+P('ഡയോഡിന്റെ ആനോഡ് ഏതാണ്?', 'ഡയോഡിന്റെ ആനോഡ് ഏതാണു', 'trailing ്');
+P('റെസിസ്റ്ററിന്റെ വില എത്രയാണ്?', 'റെസിസ്റ്ററിന്റെ വില എത്രയാണു', 'trailing');
+P('ഇതിൽ കാണുന്ന ഭാഗം ഏതാണ്?', 'ഇതില് കാണുന്ന ഭാഗം ഏതാണ്', 'trailing ൽ');
+F(Q, 'ഇതിൽ വരച്ച ഭാഗമാണ്', [1], 'different word');
+F(Q, 'ഇതിൽ ഭാഗമാണ്', [1], 'skipped word');
+F(Q, 'ഇതിൽ വരെയുള്ള', [2], 'last word skipped');
+F('ഇത് എന്ത് ആണ്?', 'ഇത് എങ്ങനെ ആണ്', [1], 'different question word');
+F('കറുത്ത കേബിൾ ഏതാണ്?', 'ചുവന്ന കേബിൾ ഏതാണ്', [0], 'different colour word');
+F('പവർ സപ്ലൈ ഓൺ ചെയ്യുക', 'പവർ സപ്ലൈ ഓഫ് ചെയ്യുക', [2], 'on vs off (short Latin-origin words)');
+// different short words with same consonants must not pass
+ok(!Z.same('കട', 'കാട'), 'short word vowel change കട/കാട stays different');
+ok(!Z.same('എന്ത്', 'എന്ന്'), 'different consonant എന്ത്/എന്ന് stays different');
+ok(!Z.same('പവർ', 'പേര്'), 'പവർ/പേര് stays different');
+ok(!Z.same('വരയുള്ള', 'വരച്ചുള്ള'), 'different consonant inside വരയുള്ള/വരച്ചുള്ള');
+ok(Z.same('വരയുള്ള', 'വരെയുള്ള'), 'same(): വരയുള്ള ~ വരെയുള്ള');
+ok(Z.same('എന്ത്', 'എന്തു'), 'same(): എന്ത് ~ എന്തു');
+console.log(fails ? fails + ' FAILED' : 'ALL PASSED'); process.exit(fails ? 1 : 0);
