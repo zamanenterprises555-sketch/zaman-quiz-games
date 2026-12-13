@@ -1,4 +1,4 @@
-/* Zaman Cricket Quiz - LENIENT typed answer checker (v2.1.1). 100% in the phone. Cricket Quiz ONLY (Treasure Hunt keeps treasure/answer.js).
+/* Zaman Cricket Quiz - LENIENT typed answer checker (v2.1.1) + question idea checker judgeQuestion (v2.2.0). 100% in the phone. Cricket Quiz ONLY (Treasure Hunt keeps treasure/answer.js).
  * window.ZCricketAnswer.judge(typed, q):
  *   1. the normal checker window.ZAnswer.judge (treasure/answer.js, unchanged) says yes -> yes.
  *   2. otherwise the Cricket matcher below: Malayalam signs / chillus / doubled letters / punctuation / spacing slips do not make a batsman OUT.
@@ -94,7 +94,82 @@
     try { if (Z && Z.judge && Z.judge(typed, q) === true) return true; } catch (e) { /* the lenient matcher still runs */ }
     return lenient(typed, q);
   }
-  var api = { judge: judge, lenient: lenient, score: score, clean: clean, mlLoose: mlLoose, mlSkel: mlSkel, expand: expand, numsEqual: numsEqual, ed: ed };
+  // ======================================================================== the QUESTION box (v2.2.0): the idea is enough
+  // judgeQuestion(typedQ, q): the batsman says / types the question in his own words. Passes when enough of the core words of q.q are there
+  // (stop words like എന്താണ് / what is the are ignored, inflected forms match: കപ്പാസിറ്ററിന്റെ = കപ്പാസിറ്റർ), numbers must not contradict,
+  // and pasting the answer / another option instead of the question does not count.
+  var STOP_ML = ['എന്താണ്', 'ഏതാണ്', 'എന്ത്', 'എന്തിനാണ്', 'എന്തിന്', 'ആരാണ്', 'ആര്', 'എവിടെ', 'എങ്ങനെ', 'ഉപയോഗിക്കുന്നത്', 'ഉപയോഗിക്കുന്നു', 'പറയുന്നത്', 'കാണുന്നത്', 'ഉണ്ടാകുന്നത്', 'ചെയ്യുന്നത്',
+    'ആണ്', 'ആകുന്നു', 'ഒരു', 'ഈ', 'ആ', 'ഇതിൽ', 'അതിൽ', 'എന്നത്', 'എന്നാൽ', 'എന്ന്', 'ഉള്ള', 'വേണ്ടി', 'നിന്ന്', 'കൊണ്ട്',
+    'ഏത്', 'ഏതു', 'ഏതാണെന്ന്', 'ഏതൊക്കെ', 'ഏതെല്ലാം', 'എത്ര', 'എന്താ', 'എന്തൊക്കെ', 'പറഞ്ഞാൽ', 'എന്നതുകൊണ്ട്', 'ഉദ്ദേശിക്കുന്നത്', 'ചിത്രത്തിൽ', 'ചിത്രം', 'കാണുന്ന', 'ആണോ', 'ആകുന്നത്', 'ആയ', 'ആയി',
+    'അറിയപ്പെടുന്നത്', 'വിളിക്കുന്നത്', 'വിളിക്കുന്നു', 'ഇത്', 'അത്', 'ഇതാണ്', 'അതാണ്', 'ശരിയായ', 'താഴെ', 'ഇവയിൽ', 'ഇതിനെ', 'അതിനെ', 'എന്ന', 'എന്നാണ്', 'എന്നു', 'ഉണ്ട്', 'ഉണ്ടോ', 'ഉപയോഗം', 'പേര്'];
+  var STOP_EN = ['what', 'is', 'are', 'the', 'of', 'in', 'on', 'for', 'to', 'which', 'how', 'why', 'used', 'use', 'a', 'an', 'do', 'does', 'called', 'and', 'or', 'by', 'with', 'from', 'as', 'it', 'this', 'that', 'be', 'can', 'you', 'your', 'who', 'where', 'when', 'name', 'known', 'following', 'shown', 'picture', 'image', 'was', 'were', 'will', 'mean', 'means'];
+  var STOP = null;
+  function stopSet() { if (STOP) return STOP; STOP = {}; STOP_ML.concat(STOP_EN).forEach(function (w) { STOP[mlLoose(w)] = 1; }); return STOP; }
+  function len(s) { return Array.from(s).length; }
+  function speechLib() { var Z = root.ZSpeech; return Z && typeof Z.key === 'function' && typeof Z.roman === 'function' ? Z : null; } // treasure/speech.js (text sound helpers, read only)
+  function tok(w) {
+    var num = /^\d+(\.\d+)?$/.test(w);
+    return { t: w, num: num, n: num ? String(parseFloat(w)) : '', l: num ? w : mlLoose(w), s: num ? w : mlSkel(w), lat: /^[a-z0-9]+$/.test(w), ml: /[\u0D00-\u0D7F]/.test(w) };
+  }
+  function tokens(s) { return clean(s).split(' ').filter(Boolean).map(tok); }
+  function prefixOK(a, b, minShort, maxDiff) { var la = len(a), lb = len(b); if (Math.min(la, lb) < minShort || Math.abs(la - lb) > maxDiff) return false; return a.indexOf(b) === 0 || b.indexOf(a) === 0; }
+  function stemLat(w) { var m = /^(.{3,}?)(ing|ed|es|ly|s)$/.exec(w); return m ? m[1] : w; }
+  function crossMatch(lat, ml) { // English word <-> Malayalam word with the same sound (also inflected: capacitor = കപ്പാസിറ്ററിന്റെ)
+    var Z = speechLib(); if (!Z || lat.length < 3) return false;
+    try {
+      var k = Z.key(lat); if (!k || k.length < 2) return false;
+      return [Z.roman(ml), Z.roman(ml, 1)].some(function (r) { var kk = Z.key(r); return kk === k || (k.length >= 4 && kk.indexOf(k) === 0 && kk.length - k.length <= 5) || (k.length >= 5 && ed(kk, k) <= (k.length >= 7 ? 2 : 1)); });
+    } catch (e) { return false; }
+  }
+  function canon(w) { var Z = root.ZAnswer; try { return Z && Z.CANON && Z.norm ? Z.CANON[Z.norm(w)] || '' : ''; } catch (e) { return ''; } }
+  // typed token a vs keyword b
+  function wmatch(a, b) {
+    if (a.num || b.num) return a.num && b.num && a.n === b.n;
+    if (a.l === b.l || (a.s && a.s === b.s && len(a.s) >= 3)) return true;
+    var ca = canon(a.t); if (ca && ca === canon(b.t)) return true;
+    var m = Math.min(len(a.l), len(b.l));
+    if (a.lat && b.lat) {
+      var x = stemLat(a.l), y = stemLat(b.l);
+      if (x === y && len(x) >= 3) return true;
+      if (prefixOK(x, y, 4, 3)) return true;
+      return m >= 5 && ed(a.l, b.l) <= (m >= 8 ? 2 : 1);
+    }
+    if (a.ml && b.ml) { // inflected forms: ...ിന്റെ ...ിൽ ...ങ്ങൾ ...ിംഗ് : the shorter word is the beginning of the longer one
+      if (prefixOK(a.l, b.l, 3, 5) || prefixOK(a.s, b.s, 4, 5)) return true;
+      return m >= 5 && ed(a.l, b.l) <= maxEd(m);
+    }
+    var lat = a.lat ? a : b.lat ? b : null, ml = a.ml ? a : b.ml ? b : null;
+    return !!(lat && ml && crossMatch(lat.t, ml.t));
+  }
+  function keywords(qText) {
+    var stop = stopSet(), all = tokens(qText), seen = {}, out = [];
+    all.forEach(function (k) { if (!k.num && (len(k.l) < 2 || stop[k.l])) return; if (seen[k.l]) return; seen[k.l] = 1; out.push(k); });
+    if (!out.length) all.forEach(function (k) { if (!seen[k.l]) { seen[k.l] = 1; out.push(k); } }); // a question made of stop words only: use them all
+    return out;
+  }
+  function judgeQuestion(typedQ, q) {
+    if (!q || typeof q.q !== 'string') return false;
+    typedQ = String(typedQ == null ? '' : typedQ);
+    if ((clean(typedQ).replace(/ /g, '').match(/[\p{L}\p{M}\p{N}]/gu) || []).length < 3) return false; // signs count as letters here (തരം = 3)
+    var kws = keywords(q.q), T = tokens(typedQ); if (!kws.length || !T.length) return false;
+    var qNums = {}; tokens(q.q).forEach(function (k) { if (k.num) qNums[k.n] = 1; });
+    if (Object.keys(qNums).length && T.some(function (k) { return k.num && !qNums[k.n]; })) return false; // another number than the question's: not this question
+    var joined = mlLoose(typedQ), hits = kws.map(function (k) { return T.some(function (t) { return wmatch(t, k); }) || (!k.num && len(k.l) >= 5 && joined.indexOf(k.l) >= 0); });
+    for (var j = 0; j + 1 < kws.length; j++) if (!hits[j] || !hits[j + 1]) { // a word the question writes split (Wi-Fi, വൈ ഫൈ) typed joined (wifi, വൈഫൈ)
+      var both = kws[j].l + kws[j + 1].l; if (!kws[j].num && !kws[j + 1].num && len(both) >= 4 && joined.indexOf(both) >= 0) hits[j] = hits[j + 1] = true;
+    }
+    var m = hits.filter(Boolean).length, n = kws.length, need = Math.min(n, n <= 2 ? 1 : n <= 5 ? 2 : 3);
+    if (m < need) return false;
+    if (q.o && score(typedQ, q.q) < 4) { // not the question word for word: it must not just be an option (the answer) pasted into the question box
+      var right = q.o[q.a] != null ? String(q.o[q.a]) : '';
+      for (var i = 0; i < q.o.length; i++) if (q.o[i] != null && score(typedQ, String(q.o[i])) >= 3 && tokens(String(q.o[i])).some(function (t) { return !t.num && !stopSet()[t.l] && len(t.l) >= 2 && !kws.some(function (k) { return wmatch(t, k); }); })) return false; // (an option made only of the question's own words is no paste)
+      var ansOnly = tokens(right).filter(function (t) { return !t.num && !stopSet()[t.l] && len(t.l) >= 3 && !kws.some(function (k) { return wmatch(t, k); }); });
+      var ah = ansOnly.filter(function (t) { return T.some(function (x) { return wmatch(x, t); }); }).length;
+      if (ah >= 2 && ah > m) return false;
+    }
+    return true;
+  }
+  var api = { judge: judge, judgeQuestion: judgeQuestion, keywords: keywords, lenient: lenient, score: score, clean: clean, mlLoose: mlLoose, mlSkel: mlSkel, expand: expand, numsEqual: numsEqual, ed: ed };
   root.ZCricketAnswer = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : this);

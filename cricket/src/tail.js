@@ -20,6 +20,8 @@ document.addEventListener('click', function (ev) {
   else if (a === 'start') dispatch({ type: 'start', seed: (Math.random() * 4294967295) >>> 0 });
   else if (a === 'reset') { if (S.room && S.room.status === 'racing' && !confirm('ഈ കളി നിർത്തണോ?')) return; dispatch({ type: 'reset' }); }
   else if (a === 'skip') { if (S.room && S.room.g && confirm('ഈ ഘട്ടം ഒഴിവാക്കണോ? (പന്ത് ആണെങ്കിൽ റൺ ഇല്ലാത്ത ഡോട്ട് ബോൾ ആകും)')) dispatch({ type: 'skip', phase: S.room.g.phase }); }
+  else if (a === 'qMic') toggleMic('q');
+  else if (a === 'aMic') toggleMic('a');
   else if (a === 'addqRace') openRaceEditor();
   else if (a === 'sheetClose') closeSheet();
   else if (a === 'claimRoom') { S.claimFailed = false; if (S.room && S.room.status !== 'lobby' && !confirm('ഈ റൂം ഏറ്റെടുക്കണോ?')) return; claimRoom(); }
@@ -59,7 +61,8 @@ document.addEventListener('click', function (ev) {
   else if (a === 'myLink') { var u = rejoinUrl(); if (u) copy(u, 'നിങ്ങളുടെ സ്വന്തം റീജോയിൻ ലിങ്ക് കോപ്പി ചെയ്തു. ആർക്കും അയക്കരുത്'); }
 });
 document.addEventListener('submit', function (ev) { if (ev.target && ev.target.id === 'ansForm') { ev.preventDefault(); submitAnswer(); } });
-document.addEventListener('input', function (ev) { if (ev.target && ev.target.id === 'ansIn' && S.t) S.t.typed = ev.target.value; });
+document.addEventListener('input', function (ev) { if (!ev.target || !S.t) return; if (ev.target.id === 'ansIn') S.t.typed = ev.target.value; else if (ev.target.id === 'qIn') S.t.qtyped = ev.target.value; });
+document.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && ev.target && ev.target.id === 'qIn') { ev.preventDefault(); var a = $('#ansIn'); if (a) a.focus(); } }); // Enter in the question box: on to the answer box
 document.addEventListener('change', function (ev) { if (ev.target && /^(selSt|selNs|selNext)$/.test(ev.target.id)) { S.sel = S.sel || {}; S.sel[ev.target.id] = ev.target.value; } });
 document.getElementById('sheet').addEventListener('click', function (ev) { if (ev.target.id === 'sheet') closeSheet(); });
 function copy(t, msg) {

@@ -1,5 +1,5 @@
 /* Zaman Cricket Quiz v2 - UI, rooms (Firebase RTDB: rooms/, the cricket path, marked gm: 'cq2'), Solo against a computer team.
- * Match rules in cengine.js (window.CQ). Typed answers: ./canswer.js (ZCricketAnswer: lenient, runs the normal ../treasure/answer.js ZAnswer first). v2.1.0: no microphone / reading step.
+ * Match rules in cengine.js (window.CQ). Typed answers: ./canswer.js (ZCricketAnswer: lenient, runs the normal ../treasure/answer.js ZAnswer first). v2.2.0: two boxes (question idea + answer), optional voice input (Web Speech API) with typing as the fallback.
  * SHARED WITH REPAIR RALLY AND TREASURE HUNT (one question store, both ways): the same question sets (../rally/questions.js + approved
  * custom sets in rallyQ/, images rallyImg/, slots rallySlot/, pending rallyPend/), the same super admin PIN (rallyAdmin/, rallyProof/),
  * sub-admins (rallyAd/, rallyAdI/, rallySProof/) and question makers (rallyMk/ ...). The admin / question code between the "shared"
@@ -17,7 +17,7 @@ var firebaseConfig = {
 };
 var ACADEMY = 'https://zamanenterprises555-sketch.github.io/zaman-smartphone-repair-academy/';
 var ROOMS = 'rooms/', PF = 'c'; // admin proofs for a room: rallyProof/c{CODE}, rallySProof/c{CODE}
-var APP_V = '2.1.1';
+var APP_V = '2.2.0';
 var E = window.Engine, T = window.CQ, BASE_QS = (typeof questionSets !== 'undefined') ? questionSets : {}, QS = BASE_QS;
 var db = null;
 try { if (window.firebase) { firebase.initializeApp(firebaseConfig); db = firebase.database(); var emu = null; try { emu = JSON.parse(localStorage.getItem('zrr_emu') || 'null'); } catch (e) {} if (emu && emu.h) db.useEmulator(emu.h, emu.p); } } catch (e) { db = null; } // zrr_emu: local testing only
@@ -30,7 +30,7 @@ var LS = {
   del: function (k) { try { localStorage.removeItem(k); } catch (e) {} }
 };
 var S = { cq: null, qErr: false, img: {}, imgWait: {}, ed: { set: 0, editId: null, img: null, imgChanged: false, a: -1 }, view: 'home', room: null, me: null, solo: false, ref: null, code: null, offset: 0,
-  homeSet: null, pend: null, slots: null, makers: null, mkInfo: null, won: null, rulesOld: false, mkTab: '', rules42: false, admins: null, tryAt: {}, t: null, bot: {}, panelKey: '', chat: [], shown: {} };
+  homeSet: null, pend: null, slots: null, makers: null, mkInfo: null, won: null, rulesOld: false, mkTab: '', rules42: false, admins: null, tryAt: {}, t: null, bot: {}, panelKey: '', chat: [], shown: {}, mic: null, micDeny: false };
 window.ZCQ = { S: S, T: T, E: E, V: APP_V, qs: function () { return QS; }, dispatch: function (a, s) { return dispatch(a, s); } };
 
 function deviceId() { var id = LS.get('zrr_pid'); if (!id) { id = 'p' + Math.random().toString(36).slice(2, 10); LS.set('zrr_pid', id); } return id; }
@@ -802,11 +802,13 @@ function connect(code, pid, name, tok, spec, ph) {
   }, function (e) { toast('റൂം തുറക്കാൻ പറ്റിയില്ല'); console.warn(e); });
 }
 function disconnect(gone) {
+  stopMic();
   if (S.ref) { S.ref.off(); try { S.ref.child('players/' + S.me + '/online').onDisconnect().cancel(); if (!gone && S.room && S.room.players[S.me]) S.ref.child('players/' + S.me + '/online').set(false); } catch (e) {} }
   if (db) { db.ref('.info/connected').off(); db.ref('.info/serverTimeOffset').off(); }
   S.ref = null;
 }
 function leave() {
+  stopMic();
   if (S.solo) { S.room = null; S.solo = false; render(); return; }
   var ses = LS.get('zcq2_session'); if (ses) { ses.left = true; LS.set('zcq2_session', ses); }
   disconnect(); S.room = null; render();
@@ -859,7 +861,7 @@ function myTurn() { var g = S.room && S.room.g; return meActor() && (g.phase ===
 function curQ() { var g = S.room && S.room.g; return g && g.cur ? T.qOf(QS, g.cur.ref) : null; }
 function localTurn() {
   var k = stepKey(S.room).replace(/\|[01]$/, '');
-  if (!S.t || S.t.key !== k) S.t = { key: k, typed: '' };
+  if (!S.t || S.t.key !== k) { stopMic(); S.t = { key: k, typed: '', qtyped: '' }; }
   return S.t;
 }
 function mmss(ms) { var s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
@@ -869,15 +871,50 @@ function tapOption(oi) {
   S.shotSent = g.cur.at; var ms = Date.now() - shownAt(g);
   dispatch({ type: 'shot', oi: oi, ms: ms });
 }
+// ---- voice input (Web Speech API, optional): 🎤 fills the question box or the answer box; typing always works
+function micSupported() { return !!(window.SpeechRecognition || window.webkitSpeechRecognition); }
+function micUi() {
+  ['q', 'a'].forEach(function (w) { var b = $('#' + w + 'MicBtn'); if (!b) return; var on = !!(S.mic && S.mic.which === w); b.classList.toggle('rec', on); b.textContent = on ? '⏹ നിർത്തുക' : '🎤'; });
+  var n = $('#micNote'); if (n) n.textContent = micNoteText();
+}
+function stopMic() {
+  var m = S.mic; S.mic = null;
+  if (m && m.rec) { try { m.rec.onresult = m.rec.onerror = m.rec.onend = null; m.rec.stop(); } catch (e) { try { m.rec.abort(); } catch (e2) {} } }
+  micUi();
+}
+function toggleMic(which) {
+  var g = S.room && S.room.g; if (!myTurn() || g.phase !== 'verify' || !micSupported() || S.micDeny) return;
+  if (S.mic && S.mic.which === which) return stopMic();
+  stopMic(); // the other box's microphone (if on) stops first
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec;
+  try { rec = new SR(); rec.lang = 'ml-IN'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1; } catch (e) { S.micDeny = true; render(); return; }
+  var t = localTurn(), m = S.mic = { which: which, rec: rec };
+  rec.onresult = function (ev) {
+    if (S.mic !== m) return;
+    var txt = '', i; for (i = 0; i < ev.results.length; i++) txt += (i ? ' ' : '') + (ev.results[i][0] ? ev.results[i][0].transcript : '');
+    txt = txt.replace(/\s+/g, ' ').trim(); if (which === 'q') t.qtyped = txt; else t.typed = txt;
+    var el = $(which === 'q' ? '#qIn' : '#ansIn'); if (el) el.value = txt;
+  };
+  rec.onerror = function (ev) {
+    if (S.mic !== m) return; var c = ev && ev.error;
+    if (c === 'no-speech' || c === 'aborted') return;
+    S.mic = null; if (c === 'not-allowed' || c === 'service-not-allowed' || c === 'audio-capture' || c === 'network' || c === 'language-not-supported') { S.micDeny = true; render(); } else micUi();
+  };
+  rec.onend = function () { if (S.mic === m) { S.mic = null; micUi(); } };
+  try { rec.start(); } catch (e) { S.mic = null; S.micDeny = true; render(); return; }
+  micUi();
+}
 function submitAnswer() {
   var g = S.room && S.room.g; if (!myTurn() || g.phase !== 'verify') return;
-  var q = curQ(), t = localTurn(), el = $('#ansIn'), v = (el ? el.value : t.typed || '').trim(); if (!q) return;
-  if (!v) { toast('ഉത്തരം ടൈപ്പ് ചെയ്യുക'); if (el) el.focus(); return; }
+  var q = curQ(), t = localTurn(), qe = $('#qIn'), ae = $('#ansIn'), qv = (qe ? qe.value : t.qtyped || '').trim(), av = (ae ? ae.value : t.typed || '').trim(); if (!q) return;
+  if (!qv && !av) { toast('ചോദ്യവും ഉത്തരവും പറയുക / ടൈപ്പ് ചെയ്യുക'); if (qe) qe.focus(); return; }
+  stopMic(); // the microphone is always off when the answer goes
   if (S.ansSent === g.cur.at) return; S.ansSent = g.cur.at;
   if (serverNow() - (g.cur.vat || serverNow()) > T.ANS_MS) { toast('⏱️ രണ്ടര മിനിറ്റ് കഴിഞ്ഞു: ഔട്ട്!'); return; } // the tick sends the timeout
-  var ok = (window.ZCricketAnswer || window.ZAnswer).judge(v, q); // lenient Cricket checker (signs / punctuation / spacing slips are fine) t.typed = '';
-  if (!ok) toast('❌ ഉത്തരം തെറ്റി: ഔട്ട്!');
-  dispatch({ type: 'vans', ok: ok });
+  var ZC = window.ZCricketAnswer, qOk = !!qv && ZC.judgeQuestion(qv, q), aOk = !!av && ZC.judge(av, q), ok = qOk && aOk; // the idea of the question AND the answer
+  t.typed = ''; t.qtyped = '';
+  if (!ok) toast(!qOk && !aOk ? '❌ ചോദ്യവും ഉത്തരവും ശരിയായില്ല: ഔട്ട്!' : !qOk ? '❌ ചോദ്യത്തിന്റെ ആശയം ശരിയായില്ല: ഔട്ട്!' : '❌ ഉത്തരം തെറ്റായി: ഔട്ട്!');
+  dispatch({ type: 'vans', ok: ok, why: ok ? '' : !qOk && !aOk ? 'qa' : !qOk ? 'q' : 'a' });
 }
 // captain / bowler choices
 function cricketAct(a, b) {
@@ -916,7 +953,7 @@ function tick() {
     var ea = Math.max(0, now - (g.cur.vat || now)), lf = Math.max(0, T.ANS_MS - ea);
     var al = $('#ansLeft'); if (al) { al.textContent = mmss(lf); al.parentNode.classList.toggle('low', lf <= 30000); }
     var ab = $('#ansBar'); if (ab) ab.style.width = (100 * Math.min(1, ea / T.ANS_MS)) + '%';
-    if (myTurn() && ea > T.ANS_MS && S.ansSent !== g.cur.at) { S.ansSent = g.cur.at; toast('⏱️ രണ്ടര മിനിറ്റ് കഴിഞ്ഞു: ഔട്ട്!'); }
+    if (myTurn() && ea > T.ANS_MS && S.ansSent !== g.cur.at) { S.ansSent = g.cur.at; stopMic(); toast('⏱️ രണ്ടര മിനിറ്റ് കഴിഞ്ഞു: ഔട്ട്!'); }
     if (T.ansLate(r, now)) {
       var key3 = 'at:' + stepKey(r), wait3 = S.solo || T.actor(r) === S.me ? 0 : (r.adm === S.me ? 500 : 2500);
       if (!S.tryAt[key3]) S.tryAt[key3] = Date.now() + wait3;
@@ -985,7 +1022,7 @@ function rulesHtml() {
     '<li>⚾ ബൗളിംഗ് ക്യാപ്റ്റൻ ഓരോ ഓവറിനും ബൗളറെ തീരുമാനിക്കും. ഒരു ഓവറിൽ 6 ചോദ്യം. ഇതേ ബൗളർ തുടർച്ചയായി അടുത്ത ഓവറും എറിയണമെങ്കിൽ ക്യാപ്റ്റന്റെ അനുമതി വേണം. ബൗളർ ഇഷ്ടമുള്ള ചോദ്യം തിരഞ്ഞെടുത്ത് എറിയും.</li>' +
     '<li>⏱️ <b>ഒന്നാം പടി</b>: ചോദ്യവും 4 ഓപ്ഷനും. 10 സെക്കൻഡിനുള്ളിൽ ശരിയായ ഓപ്ഷൻ തൊടണം. തെറ്റായ ഓപ്ഷനോ 10 സെക്കൻഡ് കഴിഞ്ഞാലോ <b>ക്ലീൻ ബൗൾഡ്</b>.</li>' +
     '<li>🎯 സമയം അനുസരിച്ച് റൺസ്: <b>0–2 സെ: 6</b> (ഉയർത്തി അടി) · <b>2–4 സെ: 4</b> (താഴ്ത്തി അടി) · <b>4–6 സെ: 3</b> · <b>6–8 സെ: 2</b> · <b>8–10 സെ: 1</b>.</li>' +
-    '<li>⌨️ <b>രണ്ടാം പടി</b> (എല്ലാ റൺസിനും): ശരിയായ ഓപ്ഷൻ തൊട്ടാൽ ഷോട്ട് കാണിക്കും. ഉടനെ ഉത്തരം <b>ടൈപ്പ് ചെയ്യണം</b> - <b>2 മിനിറ്റ് 30 സെക്കൻഡ്</b> സമയം. ഒറ്റ അവസരം. ശരിയായാൽ ആ റൺസ് കിട്ടും. <b>തെറ്റിയാലോ സമയം കഴിഞ്ഞാലോ ഔട്ട്</b>: 6 റൺസിന്റെ അടി (ഉയർത്തി അടി) ആണെങ്കിൽ <b>ക്യാച്ച് ഔട്ട്</b>, മറ്റുള്ളവയിൽ (താഴ്ത്തി അടി) <b>റൺ ഔട്ട്</b>.</li>' +
+    '<li>⌨️ <b>രണ്ടാം പടി</b> (എല്ലാ റൺസിനും): ശരിയായ ഓപ്ഷൻ തൊട്ടാൽ ഷോട്ട് കാണിക്കും. ഉടനെ രണ്ട് ബോക്സ്: മുകളിൽ <b>ചോദ്യം</b> (ആശയം ശരിയായാൽ മതി, അതേപടി വേണ്ട), താഴെ <b>ഉത്തരം</b>. പറയുകയോ (🎤) ടൈപ്പ് ചെയ്യുകയോ ആവാം. <b>2 മിനിറ്റ് 30 സെക്കൻഡ്</b> സമയം, ഒറ്റ അവസരം. രണ്ടും ശരിയായാൽ ആ റൺസ് കിട്ടും. <b>ഒന്ന് തെറ്റിയാലോ സമയം കഴിഞ്ഞാലോ ഔട്ട്</b>: 6 റൺസിന്റെ അടി (ഉയർത്തി അടി) ആണെങ്കിൽ <b>ക്യാച്ച് ഔട്ട്</b>, മറ്റുള്ളവയിൽ (താഴ്ത്തി അടി) <b>റൺ ഔട്ട്</b>.</li>' +
     '<li>🔁 1 റൺ, 3 റൺസ്, ഓവർ അവസാനം: സ്ട്രൈക്ക് മാറും.</li>' +
     '<li>🏆 രണ്ടാം ഇന്നിംഗ്സിൽ ടാർഗറ്റ് മറികടക്കുന്ന ആ നിമിഷം ചേസ് ചെയ്യുന്ന ടീം ജയിക്കും. കഴിഞ്ഞില്ലെങ്കിൽ ആദ്യ ടീം ജയിക്കും. റൺസ് തുല്യമായാൽ ടൈ.</li>' +
     '<li>📝 ചോദ്യങ്ങൾ റിപ്പയർ റാലിയിലെ അതേ ചോദ്യങ്ങൾ. ഇവിടെ ചേർക്കുന്നത് റാലിയിലും ട്രഷർ ഹണ്ടിലും വരും.</li>' +
@@ -1118,24 +1155,36 @@ function stepHtml(r) { // what happens now
     var clk = '<span class="clock' + (lf <= 30000 ? ' low' : '') + '">⏱️ <span id="ansLeft">' + mmss(lf) + '</span></span>', bar = '<div class="tbar"><i id="ansBar" style="width:' + (100 * Math.min(1, ela / T.ANS_MS)) + '%"></i></div>';
     if (mine) {
       localTurn();
-      h += '<div class="card turnme verify" id="verifyCard"><div class="tmh">✅ ശരിയായ ഓപ്ഷൻ! <b>' + trTxt(tr) + '</b> കിട്ടാൻ:' + clk + '</div>' + bar + '<div class="small">ഉത്തരം <b>ടൈപ്പ് ചെയ്യൂ</b>. <b>2 മിനിറ്റ് 30 സെക്കൻഡ്</b> സമയം, ഒറ്റ അവസരം. തെറ്റിയാലോ സമയം കഴിഞ്ഞാലോ <b>' + outTxt + '</b>.</div></div>';
-      h += '<div class="card qbox">' + (q.img ? imgHtml(q.img) : '') + '<div class="qread">' + esc(q.q) + '</div><form class="ansform" id="ansForm" autocomplete="off"><input id="ansIn" type="text" enterkeyhint="send" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="120" placeholder="ഉത്തരം ടൈപ്പ് ചെയ്യുക..." aria-label="ഉത്തരം"><button class="btn gold big" type="submit" id="ansBtn">അയക്കുക ➜</button></form></div>';
+      h += '<div class="card turnme verify" id="verifyCard"><div class="tmh">✅ ശരിയായ ഓപ്ഷൻ! <b>' + trTxt(tr) + '</b> കിട്ടാൻ:' + clk + '</div>' + bar + '<div class="small">താഴെ രണ്ട് ബോക്സ് പൂരിപ്പിക്കൂ: <b>ചോദ്യത്തിന്റെ ആശയം</b> (അതേപടി വേണ്ട) + <b>ഉത്തരം</b>. പറയുകയോ (🎤) ടൈപ്പ് ചെയ്യുകയോ ആവാം. <b>2 മിനിറ്റ് 30 സെക്കൻഡ്</b> സമയം, ഒറ്റ അവസരം. രണ്ടും ശരിയായാൽ റൺസ്; ഒന്ന് തെറ്റിയാലോ സമയം കഴിഞ്ഞാലോ <b>' + outTxt + '</b>.</div></div>';
+      h += '<div class="card qbox">' + (q.img ? imgHtml(q.img) : '') + '<div class="qread">' + esc(q.q) + '</div><form class="ansform two" id="ansForm" autocomplete="off">' +
+        '<label class="lbl" for="qIn">ചോദ്യം (ആശയം മതി)</label><div class="inrow"><input id="qIn" type="text" enterkeyhint="next" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="200" placeholder="ചോദ്യം പറയുകയോ ടൈപ്പ് ചെയ്യുകയോ ചെയ്യൂ…" aria-label="ചോദ്യം">' + micBtn('q') + '</div>' +
+        '<label class="lbl" for="ansIn">ഉത്തരം</label><div class="inrow"><input id="ansIn" type="text" enterkeyhint="send" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="120" placeholder="ഉത്തരം പറയുകയോ ടൈപ്പ് ചെയ്യുകയോ ചെയ്യൂ…" aria-label="ഉത്തരം">' + micBtn('a') + '</div>' +
+        '<div class="micnote small" id="micNote">' + micNoteText() + '</div><button class="btn gold big" type="submit" id="ansBtn">ഉറപ്പിക്കുക ✓</button></form></div>';
     } else {
-      h += '<div class="card waitturn" id="verifyWait"><div class="tmh">🏏 <b>' + esc(nm(I.st)) + '</b>: ശരിയായ ഓപ്ഷൻ (' + (g.cur.ms / 1000).toFixed(1) + ' സെ)' + clk + '</div>' + bar + '<p>🎯 ' + trTxt(tr) + ' കിട്ടാൻ ⌨️ ഉത്തരം ടൈപ്പ് ചെയ്യുന്നു…</p><p class="small">2 മിനിറ്റ് 30 സെക്കൻഡ്. തെറ്റിയാലോ സമയം കഴിഞ്ഞാലോ ' + outTxt + '.</p><div class="qread small">' + esc(q.q) + '</div>' + (admin && !S.solo ? '<button class="btn sec sm" data-act="skip">⏭️ ഒഴിവാക്കുക (ഡോട്ട് ബോൾ)</button>' : '') + '</div>';
+      h += '<div class="card waitturn" id="verifyWait"><div class="tmh">🏏 <b>' + esc(nm(I.st)) + '</b>: ശരിയായ ഓപ്ഷൻ (' + (g.cur.ms / 1000).toFixed(1) + ' സെ)' + clk + '</div>' + bar + '<p>🎯 ' + trTxt(tr) + ' കിട്ടാൻ ⌨️ ചോദ്യവും ഉത്തരവും പറയുന്നു / ടൈപ്പ് ചെയ്യുന്നു…</p><p class="small">2 മിനിറ്റ് 30 സെക്കൻഡ്. തെറ്റിയാലോ സമയം കഴിഞ്ഞാലോ ' + outTxt + '.</p><div class="qread small">' + esc(q.q) + '</div>' + (admin && !S.solo ? '<button class="btn sec sm" data-act="skip">⏭️ ഒഴിവാക്കുക (ഡോട്ട് ബോൾ)</button>' : '') + '</div>';
     }
     return h;
   }
   return h;
 }
+function micOn() { return micSupported() && !S.micDeny; }
+function micBtn(w) { return micOn() ? '<button type="button" class="micbtn' + (S.mic && S.mic.which === w ? ' rec' : '') + '" id="' + w + 'MicBtn" data-act="' + w + 'Mic" aria-label="' + (w === 'q' ? 'ചോദ്യം പറയാൻ മൈക്ക്' : 'ഉത്തരം പറയാൻ മൈക്ക്') + '">' + (S.mic && S.mic.which === w ? '⏹ നിർത്തുക' : '🎤') + '</button>' : ''; }
+function micNoteText() { return S.micDeny ? '🎤 മൈക്ക് കിട്ടിയില്ല. ടൈപ്പ് ചെയ്താൽ മതി.' : S.mic ? '🔴 കേൾക്കുന്നു… പറഞ്ഞു കഴിഞ്ഞാൽ ⏹ തൊടുക' : ''; }
 function renderGame() {
   var r = S.room, admin = amAdmin(), h = '';
   h += scoreHtml(r) + lastHtml(r) + stepHtml(r) + commHtml(r);
   if (admin && !S.solo) h += takeoverHtml() + '<div class="card"><button class="btn sec" data-act="reset">⏹️ മാച്ച് നിർത്തി ലോബിയിലേക്ക്</button></div>';
   h += '<button class="btn sec" data-act="leave">' + (S.solo ? 'സോളോ നിർത്തുക' : 'റൂം വിടുക') + '</button>';
-  var ae = document.activeElement, had = !!(ae && ae.id === 'ansIn'), cs = had ? ae.selectionStart : 0, sy = window.scrollY;
+  if (S.mic && !(r.g.phase === 'verify' && myTurn())) stopMic(); // the ball is over: the microphone is off
+  var ae = document.activeElement, aid = ae && (ae.id === 'ansIn' || ae.id === 'qIn') ? ae.id : '', cs = aid ? ae.selectionStart : 0, sy = window.scrollY;
   $('#game').innerHTML = h;
-  var ai = $('#ansIn');
-  if (ai && S.t) { ai.value = S.t.typed || ''; var fk = S.t.key + '|a'; if (had || S.t.afocus !== fk) { S.t.afocus = fk; try { ai.focus(); var cp = had ? cs : ai.value.length; ai.setSelectionRange(cp, cp); } catch (e) {} } }
+  var qi = $('#qIn'), ai = $('#ansIn');
+  if (S.t && (qi || ai)) {
+    if (qi) qi.value = S.t.qtyped || ''; if (ai) ai.value = S.t.typed || '';
+    var fk = S.t.key + '|f', tg = aid ? $('#' + aid) : (S.t.afocus !== fk ? (qi || ai) : null);
+    if (tg) { S.t.afocus = fk; try { tg.focus(); var cp = aid ? cs : tg.value.length; tg.setSelectionRange(cp, cp); } catch (e) {} }
+    micUi();
+  }
   if (r.g.phase === 'shot' && myTurn()) shownAt(r.g);
 }
 function cardHtml(g, n) {
@@ -1145,6 +1194,7 @@ function cardHtml(g, n) {
     Object.keys(I.bw).map(function (id) { var w = I.bw[id]; return '<div class="prow"><span class="pn">⚾ ' + esc(nm(id)) + '</span><span class="small">' + T.oversTxt(w.b) + ' ഓ · ' + w.r + ' റൺ</span><b>' + w.w + ' വി</b></div>'; }).join('') + '</div>';
 }
 function renderResult() {
+  if (S.mic) stopMic();
   var r = S.room, g = r.g || {}, admin = amAdmin(), res = g.res || {}, myT = r.players[S.me] && r.players[S.me].role;
   var h = '<div class="card center treasure" id="resultCard"><div class="chestbig">' + trophySvg(110) + '</div>';
   if (res.by === 'tie') h += '<h2>🤝 മാച്ച് ടൈ!</h2><p>രണ്ട് ടീമിനും ' + (g.I[0] ? g.I[0].runs : 0) + ' റൺസ്.</p>';
@@ -1179,6 +1229,8 @@ document.addEventListener('click', function (ev) {
   else if (a === 'start') dispatch({ type: 'start', seed: (Math.random() * 4294967295) >>> 0 });
   else if (a === 'reset') { if (S.room && S.room.status === 'racing' && !confirm('ഈ കളി നിർത്തണോ?')) return; dispatch({ type: 'reset' }); }
   else if (a === 'skip') { if (S.room && S.room.g && confirm('ഈ ഘട്ടം ഒഴിവാക്കണോ? (പന്ത് ആണെങ്കിൽ റൺ ഇല്ലാത്ത ഡോട്ട് ബോൾ ആകും)')) dispatch({ type: 'skip', phase: S.room.g.phase }); }
+  else if (a === 'qMic') toggleMic('q');
+  else if (a === 'aMic') toggleMic('a');
   else if (a === 'addqRace') openRaceEditor();
   else if (a === 'sheetClose') closeSheet();
   else if (a === 'claimRoom') { S.claimFailed = false; if (S.room && S.room.status !== 'lobby' && !confirm('ഈ റൂം ഏറ്റെടുക്കണോ?')) return; claimRoom(); }
@@ -1218,7 +1270,8 @@ document.addEventListener('click', function (ev) {
   else if (a === 'myLink') { var u = rejoinUrl(); if (u) copy(u, 'നിങ്ങളുടെ സ്വന്തം റീജോയിൻ ലിങ്ക് കോപ്പി ചെയ്തു. ആർക്കും അയക്കരുത്'); }
 });
 document.addEventListener('submit', function (ev) { if (ev.target && ev.target.id === 'ansForm') { ev.preventDefault(); submitAnswer(); } });
-document.addEventListener('input', function (ev) { if (ev.target && ev.target.id === 'ansIn' && S.t) S.t.typed = ev.target.value; });
+document.addEventListener('input', function (ev) { if (!ev.target || !S.t) return; if (ev.target.id === 'ansIn') S.t.typed = ev.target.value; else if (ev.target.id === 'qIn') S.t.qtyped = ev.target.value; });
+document.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' && ev.target && ev.target.id === 'qIn') { ev.preventDefault(); var a = $('#ansIn'); if (a) a.focus(); } }); // Enter in the question box: on to the answer box
 document.addEventListener('change', function (ev) { if (ev.target && /^(selSt|selNs|selNext)$/.test(ev.target.id)) { S.sel = S.sel || {}; S.sel[ev.target.id] = ev.target.value; } });
 document.getElementById('sheet').addEventListener('click', function (ev) { if (ev.target.id === 'sheet') closeSheet(); });
 function copy(t, msg) {

@@ -80,11 +80,13 @@ function connect(code, pid, name, tok, spec, ph) {
   }, function (e) { toast('റൂം തുറക്കാൻ പറ്റിയില്ല'); console.warn(e); });
 }
 function disconnect(gone) {
+  stopMic();
   if (S.ref) { S.ref.off(); try { S.ref.child('players/' + S.me + '/online').onDisconnect().cancel(); if (!gone && S.room && S.room.players[S.me]) S.ref.child('players/' + S.me + '/online').set(false); } catch (e) {} }
   if (db) { db.ref('.info/connected').off(); db.ref('.info/serverTimeOffset').off(); }
   S.ref = null;
 }
 function leave() {
+  stopMic();
   if (S.solo) { S.room = null; S.solo = false; render(); return; }
   var ses = LS.get('zcq2_session'); if (ses) { ses.left = true; LS.set('zcq2_session', ses); }
   disconnect(); S.room = null; render();
@@ -137,7 +139,7 @@ function myTurn() { var g = S.room && S.room.g; return meActor() && (g.phase ===
 function curQ() { var g = S.room && S.room.g; return g && g.cur ? T.qOf(QS, g.cur.ref) : null; }
 function localTurn() {
   var k = stepKey(S.room).replace(/\|[01]$/, '');
-  if (!S.t || S.t.key !== k) S.t = { key: k, typed: '' };
+  if (!S.t || S.t.key !== k) { stopMic(); S.t = { key: k, typed: '', qtyped: '' }; }
   return S.t;
 }
 function mmss(ms) { var s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
@@ -147,15 +149,50 @@ function tapOption(oi) {
   S.shotSent = g.cur.at; var ms = Date.now() - shownAt(g);
   dispatch({ type: 'shot', oi: oi, ms: ms });
 }
+// ---- voice input (Web Speech API, optional): 🎤 fills the question box or the answer box; typing always works
+function micSupported() { return !!(window.SpeechRecognition || window.webkitSpeechRecognition); }
+function micUi() {
+  ['q', 'a'].forEach(function (w) { var b = $('#' + w + 'MicBtn'); if (!b) return; var on = !!(S.mic && S.mic.which === w); b.classList.toggle('rec', on); b.textContent = on ? '⏹ നിർത്തുക' : '🎤'; });
+  var n = $('#micNote'); if (n) n.textContent = micNoteText();
+}
+function stopMic() {
+  var m = S.mic; S.mic = null;
+  if (m && m.rec) { try { m.rec.onresult = m.rec.onerror = m.rec.onend = null; m.rec.stop(); } catch (e) { try { m.rec.abort(); } catch (e2) {} } }
+  micUi();
+}
+function toggleMic(which) {
+  var g = S.room && S.room.g; if (!myTurn() || g.phase !== 'verify' || !micSupported() || S.micDeny) return;
+  if (S.mic && S.mic.which === which) return stopMic();
+  stopMic(); // the other box's microphone (if on) stops first
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec;
+  try { rec = new SR(); rec.lang = 'ml-IN'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1; } catch (e) { S.micDeny = true; render(); return; }
+  var t = localTurn(), m = S.mic = { which: which, rec: rec };
+  rec.onresult = function (ev) {
+    if (S.mic !== m) return;
+    var txt = '', i; for (i = 0; i < ev.results.length; i++) txt += (i ? ' ' : '') + (ev.results[i][0] ? ev.results[i][0].transcript : '');
+    txt = txt.replace(/\s+/g, ' ').trim(); if (which === 'q') t.qtyped = txt; else t.typed = txt;
+    var el = $(which === 'q' ? '#qIn' : '#ansIn'); if (el) el.value = txt;
+  };
+  rec.onerror = function (ev) {
+    if (S.mic !== m) return; var c = ev && ev.error;
+    if (c === 'no-speech' || c === 'aborted') return;
+    S.mic = null; if (c === 'not-allowed' || c === 'service-not-allowed' || c === 'audio-capture' || c === 'network' || c === 'language-not-supported') { S.micDeny = true; render(); } else micUi();
+  };
+  rec.onend = function () { if (S.mic === m) { S.mic = null; micUi(); } };
+  try { rec.start(); } catch (e) { S.mic = null; S.micDeny = true; render(); return; }
+  micUi();
+}
 function submitAnswer() {
   var g = S.room && S.room.g; if (!myTurn() || g.phase !== 'verify') return;
-  var q = curQ(), t = localTurn(), el = $('#ansIn'), v = (el ? el.value : t.typed || '').trim(); if (!q) return;
-  if (!v) { toast('ഉത്തരം ടൈപ്പ് ചെയ്യുക'); if (el) el.focus(); return; }
+  var q = curQ(), t = localTurn(), qe = $('#qIn'), ae = $('#ansIn'), qv = (qe ? qe.value : t.qtyped || '').trim(), av = (ae ? ae.value : t.typed || '').trim(); if (!q) return;
+  if (!qv && !av) { toast('ചോദ്യവും ഉത്തരവും പറയുക / ടൈപ്പ് ചെയ്യുക'); if (qe) qe.focus(); return; }
+  stopMic(); // the microphone is always off when the answer goes
   if (S.ansSent === g.cur.at) return; S.ansSent = g.cur.at;
   if (serverNow() - (g.cur.vat || serverNow()) > T.ANS_MS) { toast('⏱️ രണ്ടര മിനിറ്റ് കഴിഞ്ഞു: ഔട്ട്!'); return; } // the tick sends the timeout
-  var ok = (window.ZCricketAnswer || window.ZAnswer).judge(v, q); // lenient Cricket checker (signs / punctuation / spacing slips are fine) t.typed = '';
-  if (!ok) toast('❌ ഉത്തരം തെറ്റി: ഔട്ട്!');
-  dispatch({ type: 'vans', ok: ok });
+  var ZC = window.ZCricketAnswer, qOk = !!qv && ZC.judgeQuestion(qv, q), aOk = !!av && ZC.judge(av, q), ok = qOk && aOk; // the idea of the question AND the answer
+  t.typed = ''; t.qtyped = '';
+  if (!ok) toast(!qOk && !aOk ? '❌ ചോദ്യവും ഉത്തരവും ശരിയായില്ല: ഔട്ട്!' : !qOk ? '❌ ചോദ്യത്തിന്റെ ആശയം ശരിയായില്ല: ഔട്ട്!' : '❌ ഉത്തരം തെറ്റായി: ഔട്ട്!');
+  dispatch({ type: 'vans', ok: ok, why: ok ? '' : !qOk && !aOk ? 'qa' : !qOk ? 'q' : 'a' });
 }
 // captain / bowler choices
 function cricketAct(a, b) {
@@ -194,7 +231,7 @@ function tick() {
     var ea = Math.max(0, now - (g.cur.vat || now)), lf = Math.max(0, T.ANS_MS - ea);
     var al = $('#ansLeft'); if (al) { al.textContent = mmss(lf); al.parentNode.classList.toggle('low', lf <= 30000); }
     var ab = $('#ansBar'); if (ab) ab.style.width = (100 * Math.min(1, ea / T.ANS_MS)) + '%';
-    if (myTurn() && ea > T.ANS_MS && S.ansSent !== g.cur.at) { S.ansSent = g.cur.at; toast('⏱️ രണ്ടര മിനിറ്റ് കഴിഞ്ഞു: ഔട്ട്!'); }
+    if (myTurn() && ea > T.ANS_MS && S.ansSent !== g.cur.at) { S.ansSent = g.cur.at; stopMic(); toast('⏱️ രണ്ടര മിനിറ്റ് കഴിഞ്ഞു: ഔട്ട്!'); }
     if (T.ansLate(r, now)) {
       var key3 = 'at:' + stepKey(r), wait3 = S.solo || T.actor(r) === S.me ? 0 : (r.adm === S.me ? 500 : 2500);
       if (!S.tryAt[key3]) S.tryAt[key3] = Date.now() + wait3;

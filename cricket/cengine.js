@@ -236,7 +236,7 @@
     if (t === 'vans') { // step 2: typed answer within 2:30 (one try)
       if (g.phase !== 'verify') return err('?');
       if (ansLate(room, now)) a.ok = false, g.cur.why = 't'; // too late: out
-      if (!a.ok) { g.cur.why = 'a'; ball(room, g.cur.tr === 6 ? 'co' : 'ro', now); return done(); }
+      if (!a.ok) { g.cur.why = a.why === 'q' || a.why === 'qa' ? a.why : 'a'; ball(room, g.cur.tr === 6 ? 'co' : 'ro', now); return done(); }
       ball(room, String(g.cur.tr), now); return done();
     }
     return err('?');

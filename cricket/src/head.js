@@ -1,5 +1,5 @@
 /* Zaman Cricket Quiz v2 - UI, rooms (Firebase RTDB: rooms/, the cricket path, marked gm: 'cq2'), Solo against a computer team.
- * Match rules in cengine.js (window.CQ). Typed answers: ./canswer.js (ZCricketAnswer: lenient, runs the normal ../treasure/answer.js ZAnswer first). v2.1.0: no microphone / reading step.
+ * Match rules in cengine.js (window.CQ). Typed answers: ./canswer.js (ZCricketAnswer: lenient, runs the normal ../treasure/answer.js ZAnswer first). v2.2.0: two boxes (question idea + answer), optional voice input (Web Speech API) with typing as the fallback.
  * SHARED WITH REPAIR RALLY AND TREASURE HUNT (one question store, both ways): the same question sets (../rally/questions.js + approved
  * custom sets in rallyQ/, images rallyImg/, slots rallySlot/, pending rallyPend/), the same super admin PIN (rallyAdmin/, rallyProof/),
  * sub-admins (rallyAd/, rallyAdI/, rallySProof/) and question makers (rallyMk/ ...). The admin / question code between the "shared"
@@ -17,7 +17,7 @@ var firebaseConfig = {
 };
 var ACADEMY = 'https://zamanenterprises555-sketch.github.io/zaman-smartphone-repair-academy/';
 var ROOMS = 'rooms/', PF = 'c'; // admin proofs for a room: rallyProof/c{CODE}, rallySProof/c{CODE}
-var APP_V = '2.1.1';
+var APP_V = '2.2.0';
 var E = window.Engine, T = window.CQ, BASE_QS = (typeof questionSets !== 'undefined') ? questionSets : {}, QS = BASE_QS;
 var db = null;
 try { if (window.firebase) { firebase.initializeApp(firebaseConfig); db = firebase.database(); var emu = null; try { emu = JSON.parse(localStorage.getItem('zrr_emu') || 'null'); } catch (e) {} if (emu && emu.h) db.useEmulator(emu.h, emu.p); } } catch (e) { db = null; } // zrr_emu: local testing only
@@ -30,7 +30,7 @@ var LS = {
   del: function (k) { try { localStorage.removeItem(k); } catch (e) {} }
 };
 var S = { cq: null, qErr: false, img: {}, imgWait: {}, ed: { set: 0, editId: null, img: null, imgChanged: false, a: -1 }, view: 'home', room: null, me: null, solo: false, ref: null, code: null, offset: 0,
-  homeSet: null, pend: null, slots: null, makers: null, mkInfo: null, won: null, rulesOld: false, mkTab: '', rules42: false, admins: null, tryAt: {}, t: null, bot: {}, panelKey: '', chat: [], shown: {} };
+  homeSet: null, pend: null, slots: null, makers: null, mkInfo: null, won: null, rulesOld: false, mkTab: '', rules42: false, admins: null, tryAt: {}, t: null, bot: {}, panelKey: '', chat: [], shown: {}, mic: null, micDeny: false };
 window.ZCQ = { S: S, T: T, E: E, V: APP_V, qs: function () { return QS; }, dispatch: function (a, s) { return dispatch(a, s); } };
 
 function deviceId() { var id = LS.get('zrr_pid'); if (!id) { id = 'p' + Math.random().toString(36).slice(2, 10); LS.set('zrr_pid', id); } return id; }

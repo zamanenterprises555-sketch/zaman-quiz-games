@@ -28,3 +28,12 @@
 .shot.mine{border:2px solid #7b1fa2}
 .comm .cline{font-size:13px;padding:4px 0;border-bottom:1px dashed #e0e0e0}.comm .cline{border-bottom-color:rgba(255,255,255,.15)}.comm .cline.k6,.comm .cline.k4{color:#e1bee7}.comm .cline.kcb,.comm .cline.kco,.comm .cline.kro{color:#ffab91}
 .scard .prow{font-size:14px}.scard .prow b{margin-left:8px}
+
+/* v2.2.0: two boxes (question idea + answer), each with its own microphone button */
+.ansform.two{gap:6px}.ansform.two .lbl{font-weight:700;margin-top:6px}
+.ansform .inrow{display:flex;gap:8px;align-items:stretch}.ansform .inrow input{flex:1;min-width:0}
+.micbtn{flex:none;min-width:56px;min-height:56px;padding:0 10px;border-radius:14px;border:2px solid var(--blue,#3b82f6);background:#0e1730;color:#fff;font:inherit;font-size:1.4rem;cursor:pointer}
+.micbtn.rec{background:#e5484d;border-color:#ffb4b6;font-size:.95rem;font-weight:800;animation:cqpulse 1.2s infinite}
+@keyframes cqpulse{0%{box-shadow:0 0 0 0 rgba(229,72,77,.7)}70%{box-shadow:0 0 0 12px rgba(229,72,77,0)}100%{box-shadow:0 0 0 0 rgba(229,72,77,0)}}
+.micnote{min-height:1.2em;margin:2px 0 4px}
+@media (prefers-reduced-motion:reduce){.micbtn.rec{animation:none}}
