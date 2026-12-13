@@ -38,7 +38,7 @@ async function toMyShot(p) { // play until I am the batsman and a question is th
 (async () => {
   const b = await chromium.launch({ executablePath: process.env.PWX, args: ['--no-sandbox'] });
   // ---- A: right option -> straight to typed answer (no mic), 2:30 countdown, 60 s idle does not skip, right answer = runs
-  let p = await startSolo(b); await p.waitForFunction(() => window.ZCQ && ZCQ.V === '2.1.0', null, { timeout: 8000 }); ok(true, 'cricket app version 2.1.0');
+  let p = await startSolo(b); await p.waitForFunction(() => window.ZCQ && ZCQ.V === '2.1.1', null, { timeout: 8000 }); ok(true, 'cricket app version 2.1.1');
   const rules = await p.evaluate(() => { const d = document.querySelector('details.rules'); return d ? d.textContent : ''; });
   ok(/2 മിനിറ്റ് 30 സെക്കൻഡ്/.test(rules) && /ടൈപ്പ് ചെയ്യണം/.test(rules) && /ഔട്ട്/.test(rules) && !/ഉറക്കെ|മൈക്ക്|🎤/.test(rules), 'rules text (Malayalam): 10 s option -> 2 min 30 s typed answer -> runs / OUT; no mic text');
   let s = await toMyShot(p); ok(!!s, 'I am the batsman: question thrown (10 s options)');
@@ -58,9 +58,10 @@ async function toMyShot(p) { // play until I am the batsman and a question is th
   await p.evaluate(() => { ZCQ.S.room.g.cur.vat -= 70000; }); await p.waitForTimeout(1500); // 70 s into the typed answer: no auto skip at 60 s
   s = await G(p); const l2 = await p.textContent('#ansLeft');
   ok(s.phase === 'verify' && s.balls === 0 && /^1:(1[4-9]|20)$/.test(l2), 'after 70 s the typed answer is still open (no 60 s skip), countdown ' + l2);
-  await p.fill('#ansIn', q.o[q.a]); await p.press('#ansIn', 'Enter');
+  const slipped = q.o[q.a].replace(/\u0D3F/g, '\u0D40') + ' ,'; // v2.1.1: sign slip + punctuation + spacing must not make him OUT
+  await p.fill('#ansIn', slipped); await p.press('#ansIn', 'Enter');
   s = await until(p, x => x.balls === 1);
-  ok(s.runs === tr && s.wk === 0 && s.last && s.last.k === String(tr), 'correct typed answer within 2:30 = ' + tr + ' runs (' + (tr === 6 ? 'ഉയർത്തി അടി' : tr === 4 ? 'താഴ്ത്തി അടി' : 'ഓട്ടം') + ')');
+  ok(s.runs === tr && s.wk === 0 && s.last && s.last.k === String(tr), 'correct typed answer (with a sign slip and punctuation) within 2:30 = ' + tr + ' runs (' + (tr === 6 ? 'ഉയർത്തി അടി' : tr === 4 ? 'താഴ്ത്തി അടി' : 'ഓട്ടം') + ')');
   ok(await p.evaluate(() => /സിക്സർ|ഫോർ|റൺ/.test(((document.querySelector('#lastBall') || {}).textContent || '') + ((document.querySelector('.comm') || {}).textContent || ''))), 'shot result / commentary shown (lofted / ground shot text)');
   ok(p.errs.length === 0, 'A: no page errors ' + p.errs.join('|'));
   await p.context().close();

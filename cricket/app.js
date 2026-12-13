@@ -1,5 +1,5 @@
 /* Zaman Cricket Quiz v2 - UI, rooms (Firebase RTDB: rooms/, the cricket path, marked gm: 'cq2'), Solo against a computer team.
- * Match rules in cengine.js (window.CQ). Typed answers: ../treasure/answer.js (ZAnswer). v2.1.0: no microphone / reading step.
+ * Match rules in cengine.js (window.CQ). Typed answers: ./canswer.js (ZCricketAnswer: lenient, runs the normal ../treasure/answer.js ZAnswer first). v2.1.0: no microphone / reading step.
  * SHARED WITH REPAIR RALLY AND TREASURE HUNT (one question store, both ways): the same question sets (../rally/questions.js + approved
  * custom sets in rallyQ/, images rallyImg/, slots rallySlot/, pending rallyPend/), the same super admin PIN (rallyAdmin/, rallyProof/),
  * sub-admins (rallyAd/, rallyAdI/, rallySProof/) and question makers (rallyMk/ ...). The admin / question code between the "shared"
@@ -17,7 +17,7 @@ var firebaseConfig = {
 };
 var ACADEMY = 'https://zamanenterprises555-sketch.github.io/zaman-smartphone-repair-academy/';
 var ROOMS = 'rooms/', PF = 'c'; // admin proofs for a room: rallyProof/c{CODE}, rallySProof/c{CODE}
-var APP_V = '2.1.0';
+var APP_V = '2.1.1';
 var E = window.Engine, T = window.CQ, BASE_QS = (typeof questionSets !== 'undefined') ? questionSets : {}, QS = BASE_QS;
 var db = null;
 try { if (window.firebase) { firebase.initializeApp(firebaseConfig); db = firebase.database(); var emu = null; try { emu = JSON.parse(localStorage.getItem('zrr_emu') || 'null'); } catch (e) {} if (emu && emu.h) db.useEmulator(emu.h, emu.p); } } catch (e) { db = null; } // zrr_emu: local testing only
@@ -875,7 +875,7 @@ function submitAnswer() {
   if (!v) { toast('ഉത്തരം ടൈപ്പ് ചെയ്യുക'); if (el) el.focus(); return; }
   if (S.ansSent === g.cur.at) return; S.ansSent = g.cur.at;
   if (serverNow() - (g.cur.vat || serverNow()) > T.ANS_MS) { toast('⏱️ രണ്ടര മിനിറ്റ് കഴിഞ്ഞു: ഔട്ട്!'); return; } // the tick sends the timeout
-  var ok = window.ZAnswer.judge(v, q); t.typed = '';
+  var ok = (window.ZCricketAnswer || window.ZAnswer).judge(v, q); // lenient Cricket checker (signs / punctuation / spacing slips are fine) t.typed = '';
   if (!ok) toast('❌ ഉത്തരം തെറ്റി: ഔട്ട്!');
   dispatch({ type: 'vans', ok: ok });
 }

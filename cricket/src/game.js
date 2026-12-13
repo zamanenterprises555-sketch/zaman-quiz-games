@@ -153,7 +153,7 @@ function submitAnswer() {
   if (!v) { toast('ഉത്തരം ടൈപ്പ് ചെയ്യുക'); if (el) el.focus(); return; }
   if (S.ansSent === g.cur.at) return; S.ansSent = g.cur.at;
   if (serverNow() - (g.cur.vat || serverNow()) > T.ANS_MS) { toast('⏱️ രണ്ടര മിനിറ്റ് കഴിഞ്ഞു: ഔട്ട്!'); return; } // the tick sends the timeout
-  var ok = window.ZAnswer.judge(v, q); t.typed = '';
+  var ok = (window.ZCricketAnswer || window.ZAnswer).judge(v, q); // lenient Cricket checker (signs / punctuation / spacing slips are fine) t.typed = '';
   if (!ok) toast('❌ ഉത്തരം തെറ്റി: ഔട്ട്!');
   dispatch({ type: 'vans', ok: ok });
 }

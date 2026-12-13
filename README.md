@@ -7,7 +7,7 @@ Live: https://zamanenterprises555-sketch.github.io/zaman-quiz-games/
 
 | Folder | Game | Source repo (still live, unchanged) |
 |---|---|---|
-| `cricket/` | Zaman Cricket Quiz (v2.1.0) | built here: cricket/src/ + cricket/cengine.js + shared admin/question code of rally/app.js (tools/build_cricket.py) |
+| `cricket/` | Zaman Cricket Quiz (v2.1.1) | built here: cricket/src/ + cricket/cengine.js + shared admin/question code of rally/app.js (tools/build_cricket.py) |
 | `football/` | Zaman Football Quiz | zaman-football-quiz |
 | `rally/` | Zaman Repair Rally | zaman-repair-rally |
 | `treasure/` | Zaman Treasure Hunt (v1.3.2) | built here: `treasure/src/` + shared admin/question code of `rally/app.js` (`tools/build_treasure.py`) |
@@ -37,7 +37,8 @@ Firebase Console → Realtime Database → Rules. Rebuild with `python3 tools/bu
 * Edit `treasure/src/*.js`, then `python3 tools/build_treasure.py` (also after rally/app.js changes).
 * Tests: `node tests/treasure.engine.test.js`; `node tests/treasure.speech.test.js`; `node tests/treasure.answer.test.js`; `tests/treasure.e2e.js` (emulator + fake mic `localStorage.zth_mock=1`, `ZTH.say(text)`).
 
-## Cricket Quiz v2.1.0 (v2.0.0 rebuilt; v2.1.0 = no microphone, typed answer within 2:30)
+## Cricket Quiz v2.1.1 (v2.0.0 rebuilt; v2.1.0 = no microphone, typed answer within 2:30; v2.1.1 = lenient typed answer)
+* v2.1.1: cricket/canswer.js (window.ZCricketAnswer.judge, Cricket only; treasure/ rally/ football/ untouched): first the normal ZAnswer.judge, then a lenient matcher - punctuation / symbols / zero-width / spacing ignored, Malayalam signs (ി/ീ ു/ൂ െ/േ ൊ/ോ), chandrakkala, anusvara, chillus, typing-sound consonant slips and doubled letters ignored (mlLoose), consonant skeleton (mlSkel, also joined / split words), (brackets) = alternatives, 1-2 typos on longer words. Strict: numbers must be equal (3.7 is never 5.0), every word must be there, and the typed text must score STRICTLY higher for the right option than for each of the 3 wrong options. Tests: node tests/cricket.answer.test.js.
 * v2.1.0: the microphone / read-aloud step is gone. Right option within 10 s (shot + runs by speed, lofted 6 / ground 4 shots as before) -> the typed answer comes at once, ANS_MS = 150000 (2 min 30 s) with a live mm:ss countdown. Right = the runs; wrong or time over = OUT (caught on 6, run out otherwise). The 60 s idle skip does not apply while typing. speech.js is still loaded only because answer.js uses its text helpers.
 * Same question store and admin system as Repair Rally / Treasure Hunt (rallyQ/, rallyAdmin/, rallyAd/, rallyMk/ ...), both ways; reading check ../treasure/speech.js, typed answer check ../treasure/answer.js.
 * Rooms in rooms/ (the existing cricket path, existing rules: v === 2); new rooms carry gm: 'cq2', old-format rooms are refused. No Firebase rules change.
