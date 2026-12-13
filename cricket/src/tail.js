@@ -20,8 +20,6 @@ document.addEventListener('click', function (ev) {
   else if (a === 'start') dispatch({ type: 'start', seed: (Math.random() * 4294967295) >>> 0 });
   else if (a === 'reset') { if (S.room && S.room.status === 'racing' && !confirm('ഈ കളി നിർത്തണോ?')) return; dispatch({ type: 'reset' }); }
   else if (a === 'skip') { if (S.room && S.room.g && confirm('ഈ ഘട്ടം ഒഴിവാക്കണോ? (പന്ത് ആണെങ്കിൽ റൺ ഇല്ലാത്ത ഡോട്ട് ബോൾ ആകും)')) dispatch({ type: 'skip', phase: S.room.g.phase }); }
-  else if (a === 'readNow') startRead();
-  else if (a === 'readDone') finishRead();
   else if (a === 'addqRace') openRaceEditor();
   else if (a === 'sheetClose') closeSheet();
   else if (a === 'claimRoom') { S.claimFailed = false; if (S.room && S.room.status !== 'lobby' && !confirm('ഈ റൂം ഏറ്റെടുക്കണോ?')) return; claimRoom(); }

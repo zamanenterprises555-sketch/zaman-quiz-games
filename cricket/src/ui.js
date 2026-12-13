@@ -52,16 +52,11 @@ function rulesHtml() {
     '<li>⚾ ബൗളിംഗ് ക്യാപ്റ്റൻ ഓരോ ഓവറിനും ബൗളറെ തീരുമാനിക്കും. ഒരു ഓവറിൽ 6 ചോദ്യം. ഇതേ ബൗളർ തുടർച്ചയായി അടുത്ത ഓവറും എറിയണമെങ്കിൽ ക്യാപ്റ്റന്റെ അനുമതി വേണം. ബൗളർ ഇഷ്ടമുള്ള ചോദ്യം തിരഞ്ഞെടുത്ത് എറിയും.</li>' +
     '<li>⏱️ <b>ഒന്നാം പടി</b>: ചോദ്യവും 4 ഓപ്ഷനും. 10 സെക്കൻഡിനുള്ളിൽ ശരിയായ ഓപ്ഷൻ തൊടണം. തെറ്റായ ഓപ്ഷനോ 10 സെക്കൻഡ് കഴിഞ്ഞാലോ <b>ക്ലീൻ ബൗൾഡ്</b>.</li>' +
     '<li>🎯 സമയം അനുസരിച്ച് റൺസ്: <b>0–2 സെ: 6</b> (ഉയർത്തി അടി) · <b>2–4 സെ: 4</b> (താഴ്ത്തി അടി) · <b>4–6 സെ: 3</b> · <b>6–8 സെ: 2</b> · <b>8–10 സെ: 1</b>.</li>' +
-    '<li>📖 <b>രണ്ടാം പടി</b> (എല്ലാ റൺസിനും): ചോദ്യം ഉറക്കെ വായിക്കണം, പിന്നെ ഉത്തരം ടൈപ്പ് ചെയ്യണം. ഓരോന്നിനും ഒറ്റ അവസരം. രണ്ടും ശരിയായാൽ റൺസ്. തെറ്റിയാൽ ഔട്ട്: 6 റൺസിന്റെ അടി ആണെങ്കിൽ <b>ക്യാച്ച് ഔട്ട്</b>, മറ്റുള്ളവയിൽ <b>റൺ ഔട്ട്</b>.</li>' +
+    '<li>⌨️ <b>രണ്ടാം പടി</b> (എല്ലാ റൺസിനും): ശരിയായ ഓപ്ഷൻ തൊട്ടാൽ ഷോട്ട് കാണിക്കും. ഉടനെ ഉത്തരം <b>ടൈപ്പ് ചെയ്യണം</b> - <b>2 മിനിറ്റ് 30 സെക്കൻഡ്</b> സമയം. ഒറ്റ അവസരം. ശരിയായാൽ ആ റൺസ് കിട്ടും. <b>തെറ്റിയാലോ സമയം കഴിഞ്ഞാലോ ഔട്ട്</b>: 6 റൺസിന്റെ അടി (ഉയർത്തി അടി) ആണെങ്കിൽ <b>ക്യാച്ച് ഔട്ട്</b>, മറ്റുള്ളവയിൽ (താഴ്ത്തി അടി) <b>റൺ ഔട്ട്</b>.</li>' +
     '<li>🔁 1 റൺ, 3 റൺസ്, ഓവർ അവസാനം: സ്ട്രൈക്ക് മാറും.</li>' +
     '<li>🏆 രണ്ടാം ഇന്നിംഗ്സിൽ ടാർഗറ്റ് മറികടക്കുന്ന ആ നിമിഷം ചേസ് ചെയ്യുന്ന ടീം ജയിക്കും. കഴിഞ്ഞില്ലെങ്കിൽ ആദ്യ ടീം ജയിക്കും. റൺസ് തുല്യമായാൽ ടൈ.</li>' +
     '<li>📝 ചോദ്യങ്ങൾ റിപ്പയർ റാലിയിലെ അതേ ചോദ്യങ്ങൾ. ഇവിടെ ചേർക്കുന്നത് റാലിയിലും ട്രഷർ ഹണ്ടിലും വരും.</li>' +
-    '<li>🎤 വായനയ്ക്ക് ഫോണിൽ <b>Chrome</b> ബ്രൗസറും ഇന്റർനെറ്റും വേണം.</li></ul></details>';
-}
-function micNote() {
-  if (!Z.supported() || S.micMsg === 'nosr') return '<div class="card warn mic">🎤 ഈ ബ്രൗസറിൽ മൈക്ക് വഴി വായന നോക്കാൻ പറ്റില്ല. <b>ഫോണിൽ Google Chrome-ൽ ഈ ലിങ്ക് തുറക്കുക.</b><button class="btn sec sm" data-act="copyPage">🔗 ലിങ്ക് കോപ്പി ചെയ്യുക</button></div>';
-  if (S.micMsg === 'deny') return '<div class="card warn mic">🎤 മൈക്കിന് അനുവാദം കിട്ടിയില്ല. Chrome-ൽ മുകളിലെ 🔒 / ⓘ അടയാളം തൊട്ട് «Microphone: Allow» ആക്കുക, പിന്നെ പേജ് റീഫ്രഷ് ചെയ്യുക.</div>';
-  return '';
+    '</ul></details>';
 }
 function academyBtn() { return '<a class="btn gold academy" href="' + ACADEMY + '" target="_blank" rel="noopener">🎓 Zaman Smartphone Repair Academy-യിൽ ചേരൂ</a>'; }
 function renderHome() {
@@ -70,7 +65,6 @@ function renderHome() {
   homeSel();
   var keepName = $('#nameIn') ? $('#nameIn').value : null, keepPh = $('#phoneIn') ? $('#phoneIn').value : null, ns = LS.get('zcq2_size', 3);
   var h = '<div class="hero"><div class="heroCar cqhero">' + batSvg(22) + ballSvg(26) + stumpsSvg(34) + '</div><h1>ZAMAN <span>CRICKET QUIZ</span></h1><p>ടോസ്, ക്യാപ്റ്റൻ, 5 ഓവർ. വേഗത്തിൽ ശരിയുത്തരം = കൂടുതൽ റൺസ് 🏏</p></div>';
-  h += micNote();
   var mks = mkSes();
   h += '<div class="card addq"><h3>📝 ചോദ്യം ചേർക്കുക</h3><p class="mut">റിപ്പയർ റാലിയിലെ അതേ ചോദ്യ ശേഖരം. ഇവിടെ ചേർക്കുന്നത് റാലിയിലും ട്രഷർ ഹണ്ടിലും വരും. ' + (isAdmPhone() ? '👑 ഈ ഫോണിൽ സൂപ്പർ അഡ്മിൻ തുറന്നിട്ടുണ്ട്.' : isSub() ? '🛡️ ' + esc(saSes().n) + ': അഡ്മിൻ.' : mks ? '✍️ ' + esc(mks.n) + ': ചോദ്യം ഉണ്ടാക്കുന്ന ആൾ.' : 'അൻവർ തന്ന ഫോൺ + PIN വേണം.') + '</p>' + customProgress(true) +
     (mks && !isRoomAdmPhone() ? '<button class="btn gold" data-act="view" data-v="maker">✍️ എന്റെ ചോദ്യങ്ങൾ</button>' : '<button class="btn gold" data-act="editor">' + (isAdmPhone() ? '👑 സൂപ്പർ അഡ്മിൻ' : isSub() ? '🛡️ അഡ്മിൻ മെനു' : '📝 ചോദ്യം ചേർക്കുക / ലോഗിൻ') + '</button>') + '</div>';
@@ -105,7 +99,7 @@ function renderLobby() {
   var h = '<div class="card center"><div class="mut">റൂം കോഡ്</div><div class="code">' + esc(r.code) + '</div>' +
     '<div class="row"><button class="btn sec sm" data-act="copyLink">🔗 ലിങ്ക് കോപ്പി</button><a class="btn sec sm" href="https://wa.me/?text=' + encodeURIComponent('Zaman Cricket Quiz-ൽ എന്നോടൊപ്പം കളിക്കൂ! റൂം കോഡ്: ' + r.code + ' ' + link) + '" target="_blank" rel="noopener">WhatsApp</a></div>' +
     '<button class="btn sec sm" data-act="myLink" style="margin-top:8px">🔑 എന്റെ റീജോയിൻ ലിങ്ക്</button></div>';
-  h += micNote() + teamCard(r, 'a', admin) + teamCard(r, 'b', admin);
+  h += teamCard(r, 'a', admin) + teamCard(r, 'b', admin);
   if (r.adm) h += '<div class="card"><div class="prow"><span class="pn">🛡️ ' + esc(nm(r.adm)) + (r.adm === S.me ? ' (ഞാൻ)' : '') + '</span><span class="tag gold">അഡ്മിൻ · കളിക്കില്ല</span></div></div>';
   if (specs.length) h += '<div class="card"><h3>👀 കാണികൾ (' + specs.length + ')</h3>' + specs.map(function (id) { var p = r.players[id]; return '<div class="prow"><span class="pn">' + esc(p.name) + (id === S.me ? ' (ഞാൻ)' : '') + '</span>' + (admin ? '<span class="admbtns"><button class="btn sec sm" data-act="role" data-id="' + esc(id) + '" data-r="a">→ A</button><button class="btn sec sm" data-act="role" data-id="' + esc(id) + '" data-r="b">→ B</button><button class="btn sec sm kick" data-act="kick" data-id="' + esc(id) + '">നീക്കുക</button></span>' : '') + '</div>'; }).join('') + '</div>';
   if (!admin && S.me !== r.adm) h += '<div class="card myteam"><h3>എന്റെ ടീം</h3>' + (E.validPh(me.ph) ? '' : '<label class="lbl">കളിക്കാൻ മൊബൈൽ നമ്പർ (10 അക്കം)</label><input id="lobPh" type="tel" inputmode="numeric" maxlength="14" value="' + esc(LS.get('zrr_phone', '')) + '">') +
@@ -143,14 +137,6 @@ function lastHtml(r) {
 }
 function zonesHtml() { return '<div class="zones">' + T.ZONES.map(function (z, i) { return '<span>' + (i * 2) + '–' + (z[0] / 1000) + ' സെ: <b>' + z[1] + '</b></span>'; }).join('') + '</div>'; }
 function optOrder(ref) { var h = 0; String(ref).split('').forEach(function (c) { h = (h * 31 + c.charCodeAt(0)) >>> 0; }); return T.shuffle([0, 1, 2, 3], T.rnd(h + (S.room.gn || 0))); }
-function qWordsHtml(q, miss) {
-  var mm = {}, k2 = 0; (miss || []).forEach(function (i) { mm[i] = 1; });
-  return Z.displayWords(q.q).map(function (w) {
-    if (w.sp != null) return ' ';
-    var bad = false; for (var j = 0; j < w.n; j++) if (mm[k2 + j]) bad = true; k2 += w.n;
-    return '<span class="w' + (bad ? ' redw' : '') + '">' + esc(w.t) + '</span>';
-  }).join('');
-}
 function trTxt(n) { return n === 6 ? '6 റൺസ് (ഉയർത്തി അടി)' : n === 4 ? '4 റൺസ് (താഴ്ത്തി അടി)' : n + (n === 1 ? ' റൺ' : ' റൺസ്'); }
 function stepHtml(r) { // what happens now
   var g = r.g, I = T.inn(g), who = T.actor(r), mine = who === S.me, admin = amAdmin(), h = '';
@@ -195,18 +181,14 @@ function stepHtml(r) { // what happens now
     return h;
   }
   if (g.phase === 'verify') {
-    var tr = g.cur.tr, outTxt = tr === 6 ? 'ക്യാച്ച് ഔട്ട്' : 'റൺ ഔട്ട്';
+    var tr = g.cur.tr, outTxt = tr === 6 ? 'ക്യാച്ച് ഔട്ട്' : 'റൺ ഔട്ട്', ela = Math.max(0, serverNow() - (g.cur.vat || serverNow())), lf = Math.max(0, T.ANS_MS - ela);
+    var clk = '<span class="clock' + (lf <= 30000 ? ' low' : '') + '">⏱️ <span id="ansLeft">' + mmss(lf) + '</span></span>', bar = '<div class="tbar"><i id="ansBar" style="width:' + (100 * Math.min(1, ela / T.ANS_MS)) + '%"></i></div>';
     if (mine) {
-      var t = localTurn();
-      h += '<div class="card turnme verify" id="verifyCard"><div class="tmh">✅ ശരിയായ ഓപ്ഷൻ! <b>' + trTxt(tr) + '</b> കിട്ടാൻ:</div><div class="small">ചോദ്യം ഉറക്കെ വായിക്കൂ, പിന്നെ ഉത്തരം ടൈപ്പ് ചെയ്യൂ. ഓരോന്നിനും <b>ഒറ്റ അവസരം</b>. തെറ്റിയാൽ <b>' + outTxt + '</b>.</div></div>' + micNote();
-      h += '<div class="card qbox">' + (q.img ? imgHtml(q.img) : '') + '<div class="qread">' + qWordsHtml(q, t.miss) + '</div>';
-      if (!g.cur.rd) {
-        if (!LS.get('zth_micok', 0) && !t.listen) h += '<p class="small micask">🎤 മൈക്ക് ചോദിക്കുമ്പോൾ «Allow» അമർത്തുക. ശബ്ദം ഈ ആപ്പ് സൂക്ഷിക്കില്ല.</p>';
-        h += t.listen === 'read' ? '<div class="listening on"><span class="micdot" aria-hidden="true"></span><span>🎙️ കേൾക്കുന്നു: <span id="liveHeard">' + esc(t.live || '…') + '</span></span></div><button class="btn stopread big" id="doneBtn" data-act="readDone"' + (t.fin ? ' disabled' : '') + '>' + (t.fin ? '⏳ പരിശോധിക്കുന്നു…' : '⏹️ വായിച്ചു കഴിഞ്ഞു') + '</button><p class="small">ചോദ്യം മുഴുവൻ ശരിയായി വായിച്ചാൽ ഇത് തനിയെ നിൽക്കും.</p>' : '<button class="btn gold big" data-act="readNow">🎤 ചോദ്യം ഉറക്കെ വായിക്കാൻ തൊടുക</button>';
-      } else h += '<div class="readok">✅ ശരിയായി വായിച്ചു. ഇനി ശരിയുത്തരം <b>ടൈപ്പ് ചെയ്യൂ</b>.</div><form class="ansform" id="ansForm" autocomplete="off"><input id="ansIn" type="text" enterkeyhint="send" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="120" placeholder="ഉത്തരം ടൈപ്പ് ചെയ്യുക..." aria-label="ഉത്തരം"><button class="btn gold big" type="submit" id="ansBtn">അയക്കുക ➜</button></form>';
-      h += '</div>';
+      localTurn();
+      h += '<div class="card turnme verify" id="verifyCard"><div class="tmh">✅ ശരിയായ ഓപ്ഷൻ! <b>' + trTxt(tr) + '</b> കിട്ടാൻ:' + clk + '</div>' + bar + '<div class="small">ഉത്തരം <b>ടൈപ്പ് ചെയ്യൂ</b>. <b>2 മിനിറ്റ് 30 സെക്കൻഡ്</b> സമയം, ഒറ്റ അവസരം. തെറ്റിയാലോ സമയം കഴിഞ്ഞാലോ <b>' + outTxt + '</b>.</div></div>';
+      h += '<div class="card qbox">' + (q.img ? imgHtml(q.img) : '') + '<div class="qread">' + esc(q.q) + '</div><form class="ansform" id="ansForm" autocomplete="off"><input id="ansIn" type="text" enterkeyhint="send" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="120" placeholder="ഉത്തരം ടൈപ്പ് ചെയ്യുക..." aria-label="ഉത്തരം"><button class="btn gold big" type="submit" id="ansBtn">അയക്കുക ➜</button></form></div>';
     } else {
-      h += '<div class="card waitturn" id="verifyWait"><div class="tmh">🏏 <b>' + esc(nm(I.st)) + '</b>: ശരിയായ ഓപ്ഷൻ (' + (g.cur.ms / 1000).toFixed(1) + ' സെ)</div><p>🎯 ' + trTxt(tr) + ' കിട്ടാൻ ' + (g.cur.rd ? '✅ ശരിയായി വായിച്ചു, ഉത്തരം ടൈപ്പ് ചെയ്യുന്നു…' : '📖 ചോദ്യം ഉറക്കെ വായിക്കുന്നു…') + '</p><p class="small">തെറ്റിയാൽ ' + outTxt + '.</p><div class="qread small">' + esc(q.q) + '</div>' + (admin && !S.solo ? '<button class="btn sec sm" data-act="skip">⏭️ ഒഴിവാക്കുക (ഡോട്ട് ബോൾ)</button>' : '') + '</div>';
+      h += '<div class="card waitturn" id="verifyWait"><div class="tmh">🏏 <b>' + esc(nm(I.st)) + '</b>: ശരിയായ ഓപ്ഷൻ (' + (g.cur.ms / 1000).toFixed(1) + ' സെ)' + clk + '</div>' + bar + '<p>🎯 ' + trTxt(tr) + ' കിട്ടാൻ ⌨️ ഉത്തരം ടൈപ്പ് ചെയ്യുന്നു…</p><p class="small">2 മിനിറ്റ് 30 സെക്കൻഡ്. തെറ്റിയാലോ സമയം കഴിഞ്ഞാലോ ' + outTxt + '.</p><div class="qread small">' + esc(q.q) + '</div>' + (admin && !S.solo ? '<button class="btn sec sm" data-act="skip">⏭️ ഒഴിവാക്കുക (ഡോട്ട് ബോൾ)</button>' : '') + '</div>';
     }
     return h;
   }

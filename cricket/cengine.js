@@ -5,13 +5,14 @@
  * wickets = team size (last man stands alone). Bowling captain picks the bowler for every over (same bowler two overs in a row
  * only with the captain's explicit allow). The bowler picks any unused question of the set.
  * Batting step 1 (shot): 4 options, 10 s. Wrong option or > 10 s = clean bowled. Right option: time sets the runs
- * (<=2 s 6 lofted, <=4 s 4, <=6 s 3, <=8 s 2, <=10 s 1). Step 2 (verify): read the question aloud + type the answer, one try
- * each. Both right = the runs. Reading or answer wrong = out: caught (6-run lofted shot) or run out (4, 3, 2, 1).
+ * (<=2 s 6 lofted, <=4 s 4, <=6 s 3, <=8 s 2, <=10 s 1). Step 2 (verify, v2.1.0: NO microphone / reading step): type the answer
+ * within 2 min 30 s (ANS_MS), one try. Right = the runs. Wrong or time over = out: caught (6-run lofted shot) or run out (4, 3, 2, 1).
+ * The 60 s idle skip does NOT apply during the typed answer (the player has the whole 2:30).
  * Strike changes on 1 and 3 runs and at the end of the over. 2nd innings: the chase wins the moment runs >= target. */
 (function (root) {
   'use strict';
   var R = root.Engine || (typeof module !== 'undefined' && module.exports ? require('../rally/engine.js') : null);
-  var OVERS = 5, BALLS = 6, MAX_TEAM = 11, ROOM_V = 2, GM = 'cq2', SHOT_MS = 10000, GRACE_MS = 1500, SKIP_MS = 60000, MAX_PLAYERS = 40;
+  var OVERS = 5, BALLS = 6, MAX_TEAM = 11, ROOM_V = 2, GM = 'cq2', SHOT_MS = 10000, GRACE_MS = 1500, SKIP_MS = 60000, ANS_MS = 150000, MAX_PLAYERS = 40;
   var ZONES = [[2000, 6], [4000, 4], [6000, 3], [8000, 2], [10000, 1]];
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function rnd(seed) { var s = (seed >>> 0) || 1; return function () { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
@@ -115,7 +116,8 @@
     g.phase = 'bowl';
   }
   function qOf(qs, ref) { var x = R.qOf(qs, ref); return x && x.q; }
-  function idle(room, now) { var g = room.g; return !!g && room.status === 'racing' && now - (g.act || 0) >= SKIP_MS; }
+  function idle(room, now) { var g = room.g; return !!g && room.status === 'racing' && now - (g.act || 0) >= (g.phase === 'verify' ? ANS_MS + GRACE_MS + SKIP_MS : SKIP_MS); }
+  function ansLate(room, now) { var g = room.g; return !!g && g.phase === 'verify' && !!g.cur && now - (g.cur.vat || g.cur.at || 0) > ANS_MS + GRACE_MS; }
   function shotLate(room, now) { var g = room.g; return !!g && g.phase === 'shot' && g.cur && now - g.cur.at > SHOT_MS + GRACE_MS; }
 
   function reduce(roomIn, a, qs) {
@@ -188,7 +190,8 @@
       if (g.phase === 'bowl' || g.phase === 'shot' || g.phase === 'verify') { if (g.cur && g.cur.ref && g.used.indexOf(g.cur.ref) < 0) g.used.push(g.cur.ref); g.cur = g.cur || {}; ball(room, '0', now); return done(); }
       return err('?');
     }
-    if (t === 'timeout') { // the 10 s are over (anybody may say it, the rules check the time)
+    if (t === 'timeout') { // the 10 s (shot) or the 2:30 (typed answer) are over (anybody may say it, the rules check the time)
+      if (g.phase === 'verify' && ansLate(room, now)) { g.cur.why = 't'; ball(room, g.cur.tr === 6 ? 'co' : 'ro', now); return done(); }
       if (g.phase !== 'shot' || !shotLate(room, now)) return err('?');
       g.cur.ms = now - g.cur.at; ball(room, 'cb', now); return done();
     }
@@ -228,15 +231,11 @@
       var q = qOf(qs, g.cur.ref), ms = typeof a.ms === 'number' && a.ms >= 0 ? Math.min(a.ms, now - g.cur.at + 400) : now - g.cur.at;
       if (ms < 0) ms = 0; g.cur.ms = ms;
       if (!q || +a.oi !== +q.a || ms > SHOT_MS) { ball(room, 'cb', now); return done(); }
-      g.cur.tr = runsFor(ms); g.cur.vat = now; g.cur.rd = 0; g.phase = 'verify'; return done();
+      g.cur.tr = runsFor(ms); g.cur.vat = now; g.cur.rd = 1; g.phase = 'verify'; return done(); // straight to the typed answer (no reading step)
     }
-    if (t === 'vread') { // step 2a: reading aloud (one try)
-      if (g.phase !== 'verify' || g.cur.rd) return err('?');
-      if (!a.ok) { g.cur.why = 'r'; ball(room, g.cur.tr === 6 ? 'co' : 'ro', now); return done(); }
-      g.cur.rd = 1; return done();
-    }
-    if (t === 'vans') { // step 2b: typed answer (one try)
-      if (g.phase !== 'verify' || !g.cur.rd) return err('ആദ്യം ചോദ്യം ഉറക്കെ വായിക്കൂ');
+    if (t === 'vans') { // step 2: typed answer within 2:30 (one try)
+      if (g.phase !== 'verify') return err('?');
+      if (ansLate(room, now)) a.ok = false, g.cur.why = 't'; // too late: out
       if (!a.ok) { g.cur.why = 'a'; ball(room, g.cur.tr === 6 ? 'co' : 'ro', now); return done(); }
       ball(room, String(g.cur.tr), now); return done();
     }
@@ -247,10 +246,10 @@
     r = r || Math.random; var sk = skill || 0.7;
     if (r() > 0.55 + sk * 0.35) return { ok: false, ms: 2500 + r() * 7000 };
     var x = r(), ms = x < 0.08 + sk * 0.1 ? 1200 + r() * 800 : x < 0.35 ? 2100 + r() * 1850 : x < 0.6 ? 4100 + r() * 1850 : x < 0.82 ? 6100 + r() * 1850 : 8100 + r() * 1800;
-    return { ok: true, ms: Math.round(ms), read: r() < 0.8 + sk * 0.15, ans: r() < 0.78 + sk * 0.17 };
+    return { ok: true, ms: Math.round(ms), ans: r() < 0.78 + sk * 0.17 };
   }
-  var api = { OVERS: OVERS, BALLS: BALLS, MAX_TEAM: MAX_TEAM, ROOM_V: ROOM_V, GM: GM, SHOT_MS: SHOT_MS, GRACE_MS: GRACE_MS, SKIP_MS: SKIP_MS, ZONES: ZONES,
+  var api = { OVERS: OVERS, BALLS: BALLS, MAX_TEAM: MAX_TEAM, ROOM_V: ROOM_V, GM: GM, SHOT_MS: SHOT_MS, GRACE_MS: GRACE_MS, SKIP_MS: SKIP_MS, ANS_MS: ANS_MS, ZONES: ZONES,
     pool: pool, playable: playable, runsFor: runsFor, other: other, teamIds: teamIds, newRoom: newRoom, normalize: normalize, isAdmin: isAdmin, actor: actor, inn: inn,
-    team: team, capOf: capOf, unbatted: unbatted, oversTxt: oversTxt, reduce: reduce, idle: idle, shotLate: shotLate, botShot: botShot, qOf: qOf, clone: clone, shuffle: shuffle, rnd: rnd };
+    team: team, capOf: capOf, unbatted: unbatted, oversTxt: oversTxt, reduce: reduce, idle: idle, shotLate: shotLate, ansLate: ansLate, botShot: botShot, qOf: qOf, clone: clone, shuffle: shuffle, rnd: rnd };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.CQ = api;
 })(this);

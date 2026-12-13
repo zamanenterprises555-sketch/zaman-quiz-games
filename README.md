@@ -7,7 +7,7 @@ Live: https://zamanenterprises555-sketch.github.io/zaman-quiz-games/
 
 | Folder | Game | Source repo (still live, unchanged) |
 |---|---|---|
-| `cricket/` | Zaman Cricket Quiz (v2.0.0) | built here: cricket/src/ + cricket/cengine.js + shared admin/question code of rally/app.js (tools/build_cricket.py) |
+| `cricket/` | Zaman Cricket Quiz (v2.1.0) | built here: cricket/src/ + cricket/cengine.js + shared admin/question code of rally/app.js (tools/build_cricket.py) |
 | `football/` | Zaman Football Quiz | zaman-football-quiz |
 | `rally/` | Zaman Repair Rally | zaman-repair-rally |
 | `treasure/` | Zaman Treasure Hunt (v1.3.2) | built here: `treasure/src/` + shared admin/question code of `rally/app.js` (`tools/build_treasure.py`) |
@@ -37,13 +37,14 @@ Firebase Console → Realtime Database → Rules. Rebuild with `python3 tools/bu
 * Edit `treasure/src/*.js`, then `python3 tools/build_treasure.py` (also after rally/app.js changes).
 * Tests: `node tests/treasure.engine.test.js`; `node tests/treasure.speech.test.js`; `node tests/treasure.answer.test.js`; `tests/treasure.e2e.js` (emulator + fake mic `localStorage.zth_mock=1`, `ZTH.say(text)`).
 
-## Cricket Quiz v2.0.0 (rebuilt)
+## Cricket Quiz v2.1.0 (v2.0.0 rebuilt; v2.1.0 = no microphone, typed answer within 2:30)
+* v2.1.0: the microphone / read-aloud step is gone. Right option within 10 s (shot + runs by speed, lofted 6 / ground 4 shots as before) -> the typed answer comes at once, ANS_MS = 150000 (2 min 30 s) with a live mm:ss countdown. Right = the runs; wrong or time over = OUT (caught on 6, run out otherwise). The 60 s idle skip does not apply while typing. speech.js is still loaded only because answer.js uses its text helpers.
 * Same question store and admin system as Repair Rally / Treasure Hunt (rallyQ/, rallyAdmin/, rallyAd/, rallyMk/ ...), both ways; reading check ../treasure/speech.js, typed answer check ../treasure/answer.js.
 * Rooms in rooms/ (the existing cricket path, existing rules: v === 2); new rooms carry gm: 'cq2', old-format rooms are refused. No Firebase rules change.
 * Team A / Team B (1-11 each) + spectators + admin (does not play). Captains (admin picks, else first player). Coin toss -> toss-winning captain picks bat / bowl. 5 overs per innings, wickets = team size (last man bats alone).
 * Bowling captain picks the bowler each over (same bowler two overs in a row only with the captain's explicit allow). The bowler picks any unused question of the set (list restarts when all are used).
 * Step 1: 4 options, 10 s. Wrong option or > 10 s = clean bowled. Right: <=2 s 6 (lofted), <=4 s 4, <=6 s 3, <=8 s 2, <=10 s 1.
-  Step 2 (all runs): read aloud (ZSpeech) + type the answer (ZAnswer), one try each. Wrong = caught (6) / run out (4, 3, 2, 1).
+  Step 2 (all runs): type the answer (ZAnswer) within 2:30, one try. Wrong or time over = caught (6) / run out (4, 3, 2, 1).
 * Strike changes on 1, 3 and at the over end. 2nd innings: the chase wins at once when runs >= target; equal = tie.
 * Solo: you + computer team mates (Team A, you captain) vs a computer team. Admin skip = captain step automatic / dot ball; 60 s idle = the same.
-* Edit cricket/src/*.js, then python3 tools/build_cricket.py. Tests: node tests/cricket.engine.test.js; tests/cricket.e2e.js (emulator + fake mic).
+* Edit cricket/src/*.js, then python3 tools/build_cricket.py. Tests: node tests/cricket.engine.test.js; tests/cricket.solo.e2e.js (Playwright, Solo, Firebase blocked - no online access); tests/cricket.e2e.js (rooms, needs the Firebase emulator; updated for v2.1.0 but could not be run here: no Java for the emulator).

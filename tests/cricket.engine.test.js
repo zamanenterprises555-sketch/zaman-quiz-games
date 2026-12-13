@@ -26,9 +26,8 @@ function play(m, kind) {
   if (kind === 'cb') return m.R({ type: 'shot', oi: (Q.a + 1) % 4, ms: 1000, by: st, now: m.room.g.cur.at + 1000 });
   if (kind === 'cbt') return m.R({ type: 'shot', oi: Q.a, ms: 10500, by: st, now: m.room.g.cur.at + 10500 });
   r = m.R({ type: 'shot', oi: Q.a, ms: msOf[kind], by: st, now: m.room.g.cur.at + msOf[kind] }); if (r.error) return r;
-  if (kind === 'ror') return m.R({ type: 'vread', ok: false, by: st });
-  r = m.R({ type: 'vread', ok: true, by: st }); if (r.error) return r;
-  return m.R({ type: 'vans', ok: !(kind === 'co' || kind === 'ro'), by: st });
+  // v2.1.0: no reading step, the typed answer comes right after the shot
+  return m.R({ type: 'vans', ok: !(kind === 'co' || kind === 'ro' || kind === 'ror'), by: st, now: m.room.g.cur.vat + 5000 });
 }
 // ---- lobby, captains, toss
 let m = mk(3, 3);
@@ -51,7 +50,7 @@ m.R({ type: 'bowler', pid: 'a2', by: 'a1' }); ok(m.room.g.phase === 'bowl' && C.
 ok(m.R({ type: 'bowl', ref: POOL[0], by: 'a0' }).error, 'only the bowler bowls');
 // ---- scoring
 let I = () => C.inn(m.room.g);
-play(m, '6'); ok(I().runs === 6 && I().st === 'b1' && I().ov[0] === '6', '0-2 s right + read + answer = SIX, no strike change');
+play(m, '6'); ok(I().runs === 6 && I().st === 'b1' && I().ov[0] === '6', '0-2 s right option + typed answer = SIX, no strike change');
 ok(m.R({ type: 'bowl', ref: m.room.g.used[0], by: 'a2' }).error, 'a used question cannot be bowled again');
 play(m, '1'); ok(I().runs === 7 && I().st === 'b2' && I().ns === 'b1', '8-10 s = 1 run, strike changes');
 play(m, '3'); ok(I().runs === 10 && I().st === 'b1', '4-6 s = 3 runs, strike changes');
@@ -72,7 +71,7 @@ ok(g.inn === 2 && g.tgt === before + 1 && C.inn(g).bat === 'a' && g.phase === 'o
 m.R({ type: 'openers', st: 'a0', ns: 'a2', by: 'a1' }); m.R({ type: 'bowler', pid: 'b1', by: 'b0' });
 play(m, 'cbt'); ok(I().wk === 1 && I().outs.a0 === 'cb', 'more than 10 s = CLEAN BOWLED');
 m.R({ type: 'next', pid: 'a1', by: 'a1' });
-play(m, 'ror'); ok(I().outs.a1 === 'ro', '8-10 s right option, reading wrong = RUN OUT');
+play(m, 'ror'); ok(I().outs.a1 === 'ro', '8-10 s right option, typed answer wrong = RUN OUT');
 let guard = 0; while (m.room.status === 'racing' && guard++ < 40) { if (m.room.g.phase === 'bowler') m.R({ type: 'bowler', pid: C.inn(m.room.g).prev === 'b1' ? 'b2' : 'b1', by: 'b0' }); else play(m, '6'); }
 g = m.room.g; ok(m.room.status === 'finished' && g.res.w === 'a' && g.res.by === 'wk' && g.I[1].runs >= g.tgt && g.I[1].runs - 6 < g.tgt, 'chase wins the moment runs >= target: ' + g.I[1].runs + '/' + g.tgt + ' by ' + g.res.n + ' wicket(s)');
 m = mk(5, 1); m.R({ type: 'start', seed: 1, by: 'adm', tw: 'a' }); m.R({ type: 'choose', pick: 'bat', by: 'a0' }); m.R({ type: 'openers', st: 'a0', ns: 'a1', by: 'a0' });
@@ -117,6 +116,41 @@ solo.players.c1 = { name: 'C1', role: 'b', bot: true, skill: .7, online: true, j
 const S = { room: solo }; const SR = a => { const r = C.reduce(S.room, Object.assign({ now: T++ }, a), QS); if (!r.error) S.room = r.room; return r; };
 SR({ type: 'start', seed: 9, by: 'solo', tw: 'b' }); ok(SR({ type: 'choose', pick: 'bowl', by: 'c1' }).error === undefined && C.inn(S.room.g).bat === 'a', 'solo: computer captain may act (bot), chose to bowl -> I bat');
 ok(S.room.g.phase === 'bowler', 'solo: I (1 player) open alone, computer picks bowler');
-let rng = C.rnd(5), kinds = {}; for (let i = 0; i < 400; i++) { const b = C.botShot(0.7, rng); const k = !b.ok ? 'cb' : (!b.read || !b.ans) ? (C.runsFor(b.ms) === 6 ? 'co' : 'ro') : String(C.runsFor(b.ms)); kinds[k] = (kinds[k] || 0) + 1; }
+let rng = C.rnd(5), kinds = {}; for (let i = 0; i < 400; i++) { const b = C.botShot(0.7, rng); const k = !b.ok ? 'cb' : (!b.ans) ? (C.runsFor(b.ms) === 6 ? 'co' : 'ro') : String(C.runsFor(b.ms)); kinds[k] = (kinds[k] || 0) + 1; }
 ok(['6', '4', '3', '2', '1', 'cb', 'co', 'ro'].every(k => kinds[k] > 0), 'computer batsman: all outcomes happen ' + JSON.stringify(kinds));
+// ---- v2.1.0: no mic / reading step, 2:30 typed answer
+ok(C.ANS_MS === 150000 && C.SKIP_MS === 60000 && C.SHOT_MS === 10000, 'ANS_MS = 150000 (2:30), SHOT_MS 10 s, SKIP_MS 60 s');
+function toVerify(m, ms) { const g0 = m.room.g, I0 = C.inn(g0), ref = nextRef(m); m.R({ type: 'bowl', ref, by: I0.bowler }); const Q = q(ref), at = m.room.g.cur.at;
+  const r = m.R({ type: 'shot', oi: Q.a, ms: ms, by: I0.st, now: at + ms }); return { r, Q, at, st: I0.st }; }
+m = mk(1, 1); m.R({ type: 'start', seed: 1, by: 'adm', tw: 'a' }); m.R({ type: 'choose', pick: 'bat', by: 'a0' });
+let v = toVerify(m, 1500); g = m.room.g;
+ok(!v.r.error && g.phase === 'verify' && g.cur.tr === 6 && g.cur.rd === 1 && g.cur.vat === v.at + 1500, '10 s shot (1.5 s) -> goes DIRECTLY to the typed answer (no reading step), 6 runs lofted shot earned, 2:30 starts at vat');
+ok(m.R({ type: 'vread', ok: true, by: 'a0' }).error, 'vread (mic reading) no longer exists');
+ok(m.R({ type: 'vans', ok: true, by: 'b0', now: g.cur.vat + 1000 }).error, 'only the batsman answers');
+ok(C.idle(m.room, g.act + 60001) === false && C.idle(m.room, g.cur.vat + 60001) === false && C.idle(m.room, g.cur.vat + 100000) === false, 'SKIP_MS (60 s) does NOT skip during the typed answer (still verify at 60 s and 100 s)');
+ok(m.R({ type: 'skip', by: 'b0', now: g.cur.vat + 61000 }).error, 'nobody can skip a typed answer after 60 s (only the admin may)');
+ok(m.R({ type: 'timeout', by: 'b0', now: g.cur.vat + 120000 }).error && m.room.g.phase === 'verify', 'timeout refused before 2:30 (at 2:00)');
+ok(m.R({ type: 'timeout', by: 'b0', now: g.cur.vat + 150000 }).error, 'timeout refused at exactly 2:30 (grace 1.5 s)');
+ok(C.idle(m.room, g.cur.vat + 150000 + 1500 + 60000) === true, 'safety net: idle skip only long after 2:30 + grace + 60 s');
+const bef = C.inn(m.room.g).runs;
+let r2 = m.R({ type: 'vans', ok: true, by: 'a0', now: g.cur.vat + 149000 }); ok(!r2.error && C.inn(m.room.g).runs === bef + 6 && m.room.g.last.k === '6', 'correct typed answer at 2:29 -> earned 6 runs (lofted shot, SIX)');
+// wrong typed answer = OUT
+m = mk(1, 1); m.R({ type: 'start', seed: 1, by: 'adm', tw: 'a' }); m.R({ type: 'choose', pick: 'bat', by: 'a0' });
+v = toVerify(m, 3000); m.R({ type: 'vans', ok: false, by: 'a0', now: m.room.g.cur.vat + 20000 }); g = m.room.g;
+ok(g.I[0].wk === 1 && g.I[0].outs.a0 === 'ro' && g.I[0].runs === 0 && g.last.k === 'ro', 'wrong typed answer (2-4 s, 4-run ground shot) = RUN OUT, no runs');
+m = mk(1, 1); m.R({ type: 'start', seed: 1, by: 'adm', tw: 'a' }); m.R({ type: 'choose', pick: 'bat', by: 'a0' });
+v = toVerify(m, 1000); m.R({ type: 'vans', ok: false, by: 'a0', now: m.room.g.cur.vat + 20000 }); ok(m.room.g.I[0].outs.a0 === 'co', 'wrong typed answer on a 6-run lofted shot = CATCH OUT');
+// 2:30 over = OUT (timeout action and late vans)
+m = mk(1, 1); m.R({ type: 'start', seed: 1, by: 'adm', tw: 'a' }); m.R({ type: 'choose', pick: 'bat', by: 'a0' });
+v = toVerify(m, 5000); const vat = m.room.g.cur.vat;
+ok(m.R({ type: 'timeout', by: 'b0', now: vat + 150000 + 1501 }).error === undefined, '2:30 over: anybody may send the timeout');
+g = m.room.g; ok(g.I[0].wk === 1 && g.I[0].outs.a0 === 'ro' && g.I[0].runs === 0 && g.last.k === 'ro', '2:30 timeout = OUT (run out on a 3-run shot), no runs');
+m = mk(1, 1); m.R({ type: 'start', seed: 1, by: 'adm', tw: 'a' }); m.R({ type: 'choose', pick: 'bat', by: 'a0' });
+v = toVerify(m, 1000); const vat2 = m.room.g.cur.vat;
+m.R({ type: 'vans', ok: true, by: 'a0', now: vat2 + 151600 }); g = m.room.g; ok(g.I[0].outs.a0 === 'co' && g.I[0].runs === 0, 'a "correct" answer sent after 2:30 + grace is still OUT (server time rule)');
+// shot-phase timeout still works and still not during verify before time
+m = mk(1, 1); m.R({ type: 'start', seed: 1, by: 'adm', tw: 'a' }); m.R({ type: 'choose', pick: 'bat', by: 'a0' });
+v = toVerify(m, 9000); ok(m.room.g.phase === 'verify' && m.room.g.cur.tr === 1, '8-10 s shot -> 1 run earned, typed answer next'); m.R({ type: 'vans', ok: true, by: 'a0', now: m.room.g.cur.vat + 100000 }); ok(C.inn(m.room.g).runs === 1, 'typed answer at 1:40 -> 1 run');
+// Solo bots: shot -> vans only
+const sk = C.botShot(0.7, C.rnd(3)); ok(!('read' in sk) || sk.ok === false, 'bot shot has no reading outcome');
 console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);

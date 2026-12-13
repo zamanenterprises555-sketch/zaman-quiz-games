@@ -1,5 +1,5 @@
 /* Zaman Cricket Quiz v2 - UI, rooms (Firebase RTDB: rooms/, the cricket path, marked gm: 'cq2'), Solo against a computer team.
- * Match rules in cengine.js (window.CQ). Reading aloud: ../treasure/speech.js (ZSpeech). Typed answers: ../treasure/answer.js (ZAnswer).
+ * Match rules in cengine.js (window.CQ). Typed answers: ../treasure/answer.js (ZAnswer). v2.1.0: no microphone / reading step.
  * SHARED WITH REPAIR RALLY AND TREASURE HUNT (one question store, both ways): the same question sets (../rally/questions.js + approved
  * custom sets in rallyQ/, images rallyImg/, slots rallySlot/, pending rallyPend/), the same super admin PIN (rallyAdmin/, rallyProof/),
  * sub-admins (rallyAd/, rallyAdI/, rallySProof/) and question makers (rallyMk/ ...). The admin / question code between the "shared"
@@ -17,8 +17,8 @@ var firebaseConfig = {
 };
 var ACADEMY = 'https://zamanenterprises555-sketch.github.io/zaman-smartphone-repair-academy/';
 var ROOMS = 'rooms/', PF = 'c'; // admin proofs for a room: rallyProof/c{CODE}, rallySProof/c{CODE}
-var APP_V = '2.0.0';
-var E = window.Engine, T = window.CQ, Z = window.ZSpeech, BASE_QS = (typeof questionSets !== 'undefined') ? questionSets : {}, QS = BASE_QS;
+var APP_V = '2.1.0';
+var E = window.Engine, T = window.CQ, BASE_QS = (typeof questionSets !== 'undefined') ? questionSets : {}, QS = BASE_QS;
 var db = null;
 try { if (window.firebase) { firebase.initializeApp(firebaseConfig); db = firebase.database(); var emu = null; try { emu = JSON.parse(localStorage.getItem('zrr_emu') || 'null'); } catch (e) {} if (emu && emu.h) db.useEmulator(emu.h, emu.p); } } catch (e) { db = null; } // zrr_emu: local testing only
 
@@ -30,8 +30,8 @@ var LS = {
   del: function (k) { try { localStorage.removeItem(k); } catch (e) {} }
 };
 var S = { cq: null, qErr: false, img: {}, imgWait: {}, ed: { set: 0, editId: null, img: null, imgChanged: false, a: -1 }, view: 'home', room: null, me: null, solo: false, ref: null, code: null, offset: 0,
-  homeSet: null, pend: null, slots: null, makers: null, mkInfo: null, won: null, rulesOld: false, mkTab: '', rules42: false, admins: null, tryAt: {}, t: null, bot: {}, panelKey: '', chat: [], micMsg: '', shown: {} };
-window.ZCQ = { S: S, T: T, E: E, Z: Z, V: APP_V, qs: function () { return QS; }, say: function (t) { return Z.say(t); }, interim: function (t) { return Z.interim(t); }, dispatch: function (a, s) { return dispatch(a, s); } };
+  homeSet: null, pend: null, slots: null, makers: null, mkInfo: null, won: null, rulesOld: false, mkTab: '', rules42: false, admins: null, tryAt: {}, t: null, bot: {}, panelKey: '', chat: [], shown: {} };
+window.ZCQ = { S: S, T: T, E: E, V: APP_V, qs: function () { return QS; }, dispatch: function (a, s) { return dispatch(a, s); } };
 
 function deviceId() { var id = LS.get('zrr_pid'); if (!id) { id = 'p' + Math.random().toString(36).slice(2, 10); LS.set('zrr_pid', id); } return id; }
 function serverNow() { return Date.now() + (S.solo ? 0 : S.offset); }
@@ -802,13 +802,11 @@ function connect(code, pid, name, tok, spec, ph) {
   }, function (e) { toast('റൂം തുറക്കാൻ പറ്റിയില്ല'); console.warn(e); });
 }
 function disconnect(gone) {
-  Z.stop();
   if (S.ref) { S.ref.off(); try { S.ref.child('players/' + S.me + '/online').onDisconnect().cancel(); if (!gone && S.room && S.room.players[S.me]) S.ref.child('players/' + S.me + '/online').set(false); } catch (e) {} }
   if (db) { db.ref('.info/connected').off(); db.ref('.info/serverTimeOffset').off(); }
   S.ref = null;
 }
 function leave() {
-  Z.stop();
   if (S.solo) { S.room = null; S.solo = false; render(); return; }
   var ses = LS.get('zcq2_session'); if (ses) { ses.left = true; LS.set('zcq2_session', ses); }
   disconnect(); S.room = null; render();
@@ -841,7 +839,7 @@ function botTick(now) { // computer captain / bowler / batsman
   if (!b) {
     b = S.bot[k] = { at: now + 1200 + Math.random() * 1300 };
     if (g.phase === 'shot') { b.s = T.botShot(sk); b.at = g.cur.at + Math.min(b.s.ms, T.SHOT_MS + 400); }
-    if (g.phase === 'verify') b.at = now + 1500 + Math.random() * 1500;
+    if (g.phase === 'verify') b.at = now + 2500 + Math.random() * 3500; // the computer types its answer
   }
   if (b.done || now < b.at) return; b.done = 1;
   var A = function (x) { x.by = who; dispatch(x, true); };
@@ -851,58 +849,34 @@ function botTick(now) { // computer captain / bowler / batsman
   if (g.phase === 'bowler') { var bl = T.team(g, I.bowl), pk = bl.filter(function (id) { return id !== I.prev; }); var p = pk.length ? pk[Math.floor(Math.random() * pk.length)] : bl[0]; return A({ type: 'bowler', pid: p, allow: p === I.prev }); }
   if (g.phase === 'bowl') { var pl = T.pool(QS, g.set), un = pl.filter(function (x) { return g.used.indexOf(x) < 0; }); if (!un.length) un = pl; return A({ type: 'bowl', ref: un[Math.floor(Math.random() * un.length)] }); }
   if (g.phase === 'shot') { var s = S.bot[k].s, q = T.qOf(QS, g.cur.ref); if (!s.ok && s.ms < T.SHOT_MS) return A({ type: 'shot', oi: ((q ? q.a : 0) + 1) % 4, ms: s.ms }); if (s.ms > T.SHOT_MS) return; S.bot['v' + r.gn + '|' + g.inn + '|' + I.balls] = s; return A({ type: 'shot', oi: q ? q.a : 0, ms: s.ms }); }
-  if (g.phase === 'verify') { var sv = S.bot['v' + r.gn + '|' + g.inn + '|' + I.balls] || { read: true, ans: true }; if (!g.cur.rd) return A({ type: 'vread', ok: sv.read }); return A({ type: 'vans', ok: sv.ans }); }
+  if (g.phase === 'verify') { var sv = S.bot['v' + r.gn + '|' + g.inn + '|' + I.balls] || { ans: true }; return A({ type: 'vans', ok: sv.ans }); }
 }
 
 // ------------------------------------------------------------ my steps
 function amAdmin() { return !!S.room && T.isAdmin(S.room, S.solo ? 'solo' : S.me); }
 function meActor() { var r = S.room; return !!(r && r.status === 'racing' && T.actor(r) === S.me); }
 function myTurn() { var g = S.room && S.room.g; return meActor() && (g.phase === 'shot' || g.phase === 'verify'); }
-function langOf(texts) { return texts.some(function (x) { return Z.hasMl(x); }) ? 'ml-IN' : 'en-IN'; }
 function curQ() { var g = S.room && S.room.g; return g && g.cur ? T.qOf(QS, g.cur.ref) : null; }
 function localTurn() {
   var k = stepKey(S.room).replace(/\|[01]$/, '');
-  if (!S.t || S.t.key !== k) { Z.stop(); S.t = { key: k, miss: null, heard: '', listen: '', pk: '', typed: '', note: '' }; }
+  if (!S.t || S.t.key !== k) S.t = { key: k, typed: '' };
   return S.t;
 }
-function micError(code) {
-  if (code === 'stopped') return;
-  if (code === 'not-allowed' || code === 'service-not-allowed') { S.micMsg = 'deny'; render(); return; }
-  if (code === 'network') return toast('മൈക്ക് പരിശോധനയ്ക്ക് ഇന്റർനെറ്റ് വേണം');
-  if (code === 'no-speech' || code === 'aborted') return toast('ഒന്നും കേട്ടില്ല. വീണ്ടും തൊട്ട് വായിക്കൂ');
-  toast('മൈക്ക് തുടങ്ങാൻ പറ്റിയില്ല. വീണ്ടും ശ്രമിക്കൂ');
-}
+function mmss(ms) { var s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
 function shownAt(g) { var k = (S.room.gn || 0) + '|' + g.inn + '|' + g.cur.ref + '|' + g.cur.at; if (!S.shown[k]) S.shown[k] = Date.now(); return S.shown[k]; }
 function tapOption(oi) {
   var g = S.room.g; if (!myTurn() || g.phase !== 'shot' || S.shotSent === g.cur.at) return;
   S.shotSent = g.cur.at; var ms = Date.now() - shownAt(g);
   dispatch({ type: 'shot', oi: oi, ms: ms });
 }
-function startRead() {
-  var g = S.room && S.room.g; if (!myTurn() || g.phase !== 'verify' || g.cur.rd) return; if (!Z.supported()) { S.micMsg = 'nosr'; render(); return; }
-  var q = curQ(); if (!q) return; LS.set('zth_micok', 1); S.micMsg = '';
-  var t = localTurn(); t.listen = 'read'; t.live = ''; t.fin = 0; render();
-  Z.listen(langOf([q.q]), {
-    onInterim: function (text) { if (S.t !== t || t.listen !== 'read') return; t.live = text; var el = $('#liveHeard'); if (el) el.textContent = text || '…'; },
-    isMatch: function (alts) { return Z.checkReading(q.q, alts).ok; }
-  }).then(function (res) {
-    if (!myTurn() || S.t !== t) return; t.listen = ''; t.fin = 0;
-    var c = Z.checkReading(q.q, res.alts); t.miss = c.miss; t.heard = c.heard;
-    if (!c.ok) toast('❌ വായന തെറ്റി: ഔട്ട്!');
-    dispatch({ type: 'vread', ok: c.ok }); // one try
-  }, function (e) { if (S.t === t) { t.listen = ''; t.fin = 0; render(); } micError(e && e.code); });
-}
-function finishRead() {
-  var t = S.t; if (!t || t.listen !== 'read' || t.fin) return; t.fin = 1;
-  var b = $('#doneBtn'); if (b) { b.disabled = true; b.textContent = '⏳ പരിശോധിക്കുന്നു…'; }
-  if (!Z.finish()) { t.listen = ''; t.fin = 0; render(); }
-}
 function submitAnswer() {
-  var g = S.room && S.room.g; if (!myTurn() || g.phase !== 'verify' || !g.cur.rd) return;
+  var g = S.room && S.room.g; if (!myTurn() || g.phase !== 'verify') return;
   var q = curQ(), t = localTurn(), el = $('#ansIn'), v = (el ? el.value : t.typed || '').trim(); if (!q) return;
   if (!v) { toast('ഉത്തരം ടൈപ്പ് ചെയ്യുക'); if (el) el.focus(); return; }
   if (S.ansSent === g.cur.at) return; S.ansSent = g.cur.at;
+  if (serverNow() - (g.cur.vat || serverNow()) > T.ANS_MS) { toast('⏱️ രണ്ടര മിനിറ്റ് കഴിഞ്ഞു: ഔട്ട്!'); return; } // the tick sends the timeout
   var ok = window.ZAnswer.judge(v, q); t.typed = '';
+  if (!ok) toast('❌ ഉത്തരം തെറ്റി: ഔട്ട്!');
   dispatch({ type: 'vans', ok: ok });
 }
 // captain / bowler choices
@@ -922,7 +896,7 @@ function cricketAct(a, b) {
   if (a === 'qMore') { S.qAll = !S.qAll; render(); return true; }
   return false;
 }
-// ------------------------------------------------------------ ticking: the 10 s timer, auto skip after 60 s, computer players
+// ------------------------------------------------------------ ticking: the 10 s timer, the 2:30 typed-answer timer, auto skip after 60 s (not while typing), computer players
 function tick() {
   var r = S.room; if (!r || r.status !== 'racing' || !r.g) return;
   var g = r.g, now = serverNow();
@@ -936,6 +910,17 @@ function tick() {
       var key = 'to:' + stepKey(r), wait = S.solo || T.actor(r) === S.me ? 0 : (r.adm === S.me ? 500 : 2500);
       if (!S.tryAt[key]) S.tryAt[key] = Date.now() + wait;
       if (Date.now() >= S.tryAt[key]) { S.tryAt[key] = Date.now() + 4000; dispatch({ type: 'timeout' }, true); }
+    }
+  }
+  if (g.phase === 'verify' && g.cur) { // typed answer: 2 min 30 s countdown (mm:ss)
+    var ea = Math.max(0, now - (g.cur.vat || now)), lf = Math.max(0, T.ANS_MS - ea);
+    var al = $('#ansLeft'); if (al) { al.textContent = mmss(lf); al.parentNode.classList.toggle('low', lf <= 30000); }
+    var ab = $('#ansBar'); if (ab) ab.style.width = (100 * Math.min(1, ea / T.ANS_MS)) + '%';
+    if (myTurn() && ea > T.ANS_MS && S.ansSent !== g.cur.at) { S.ansSent = g.cur.at; toast('⏱️ രണ്ടര മിനിറ്റ് കഴിഞ്ഞു: ഔട്ട്!'); }
+    if (T.ansLate(r, now)) {
+      var key3 = 'at:' + stepKey(r), wait3 = S.solo || T.actor(r) === S.me ? 0 : (r.adm === S.me ? 500 : 2500);
+      if (!S.tryAt[key3]) S.tryAt[key3] = Date.now() + wait3;
+      if (Date.now() >= S.tryAt[key3]) { S.tryAt[key3] = Date.now() + 4000; dispatch({ type: 'timeout' }, true); }
     }
   }
   var il = $('#idleLeft'); if (il) il.textContent = Math.max(0, Math.ceil((T.SKIP_MS - (now - (g.act || now))) / 1000));
@@ -1000,16 +985,11 @@ function rulesHtml() {
     '<li>⚾ ബൗളിംഗ് ക്യാപ്റ്റൻ ഓരോ ഓവറിനും ബൗളറെ തീരുമാനിക്കും. ഒരു ഓവറിൽ 6 ചോദ്യം. ഇതേ ബൗളർ തുടർച്ചയായി അടുത്ത ഓവറും എറിയണമെങ്കിൽ ക്യാപ്റ്റന്റെ അനുമതി വേണം. ബൗളർ ഇഷ്ടമുള്ള ചോദ്യം തിരഞ്ഞെടുത്ത് എറിയും.</li>' +
     '<li>⏱️ <b>ഒന്നാം പടി</b>: ചോദ്യവും 4 ഓപ്ഷനും. 10 സെക്കൻഡിനുള്ളിൽ ശരിയായ ഓപ്ഷൻ തൊടണം. തെറ്റായ ഓപ്ഷനോ 10 സെക്കൻഡ് കഴിഞ്ഞാലോ <b>ക്ലീൻ ബൗൾഡ്</b>.</li>' +
     '<li>🎯 സമയം അനുസരിച്ച് റൺസ്: <b>0–2 സെ: 6</b> (ഉയർത്തി അടി) · <b>2–4 സെ: 4</b> (താഴ്ത്തി അടി) · <b>4–6 സെ: 3</b> · <b>6–8 സെ: 2</b> · <b>8–10 സെ: 1</b>.</li>' +
-    '<li>📖 <b>രണ്ടാം പടി</b> (എല്ലാ റൺസിനും): ചോദ്യം ഉറക്കെ വായിക്കണം, പിന്നെ ഉത്തരം ടൈപ്പ് ചെയ്യണം. ഓരോന്നിനും ഒറ്റ അവസരം. രണ്ടും ശരിയായാൽ റൺസ്. തെറ്റിയാൽ ഔട്ട്: 6 റൺസിന്റെ അടി ആണെങ്കിൽ <b>ക്യാച്ച് ഔട്ട്</b>, മറ്റുള്ളവയിൽ <b>റൺ ഔട്ട്</b>.</li>' +
+    '<li>⌨️ <b>രണ്ടാം പടി</b> (എല്ലാ റൺസിനും): ശരിയായ ഓപ്ഷൻ തൊട്ടാൽ ഷോട്ട് കാണിക്കും. ഉടനെ ഉത്തരം <b>ടൈപ്പ് ചെയ്യണം</b> - <b>2 മിനിറ്റ് 30 സെക്കൻഡ്</b> സമയം. ഒറ്റ അവസരം. ശരിയായാൽ ആ റൺസ് കിട്ടും. <b>തെറ്റിയാലോ സമയം കഴിഞ്ഞാലോ ഔട്ട്</b>: 6 റൺസിന്റെ അടി (ഉയർത്തി അടി) ആണെങ്കിൽ <b>ക്യാച്ച് ഔട്ട്</b>, മറ്റുള്ളവയിൽ (താഴ്ത്തി അടി) <b>റൺ ഔട്ട്</b>.</li>' +
     '<li>🔁 1 റൺ, 3 റൺസ്, ഓവർ അവസാനം: സ്ട്രൈക്ക് മാറും.</li>' +
     '<li>🏆 രണ്ടാം ഇന്നിംഗ്സിൽ ടാർഗറ്റ് മറികടക്കുന്ന ആ നിമിഷം ചേസ് ചെയ്യുന്ന ടീം ജയിക്കും. കഴിഞ്ഞില്ലെങ്കിൽ ആദ്യ ടീം ജയിക്കും. റൺസ് തുല്യമായാൽ ടൈ.</li>' +
     '<li>📝 ചോദ്യങ്ങൾ റിപ്പയർ റാലിയിലെ അതേ ചോദ്യങ്ങൾ. ഇവിടെ ചേർക്കുന്നത് റാലിയിലും ട്രഷർ ഹണ്ടിലും വരും.</li>' +
-    '<li>🎤 വായനയ്ക്ക് ഫോണിൽ <b>Chrome</b> ബ്രൗസറും ഇന്റർനെറ്റും വേണം.</li></ul></details>';
-}
-function micNote() {
-  if (!Z.supported() || S.micMsg === 'nosr') return '<div class="card warn mic">🎤 ഈ ബ്രൗസറിൽ മൈക്ക് വഴി വായന നോക്കാൻ പറ്റില്ല. <b>ഫോണിൽ Google Chrome-ൽ ഈ ലിങ്ക് തുറക്കുക.</b><button class="btn sec sm" data-act="copyPage">🔗 ലിങ്ക് കോപ്പി ചെയ്യുക</button></div>';
-  if (S.micMsg === 'deny') return '<div class="card warn mic">🎤 മൈക്കിന് അനുവാദം കിട്ടിയില്ല. Chrome-ൽ മുകളിലെ 🔒 / ⓘ അടയാളം തൊട്ട് «Microphone: Allow» ആക്കുക, പിന്നെ പേജ് റീഫ്രഷ് ചെയ്യുക.</div>';
-  return '';
+    '</ul></details>';
 }
 function academyBtn() { return '<a class="btn gold academy" href="' + ACADEMY + '" target="_blank" rel="noopener">🎓 Zaman Smartphone Repair Academy-യിൽ ചേരൂ</a>'; }
 function renderHome() {
@@ -1018,7 +998,6 @@ function renderHome() {
   homeSel();
   var keepName = $('#nameIn') ? $('#nameIn').value : null, keepPh = $('#phoneIn') ? $('#phoneIn').value : null, ns = LS.get('zcq2_size', 3);
   var h = '<div class="hero"><div class="heroCar cqhero">' + batSvg(22) + ballSvg(26) + stumpsSvg(34) + '</div><h1>ZAMAN <span>CRICKET QUIZ</span></h1><p>ടോസ്, ക്യാപ്റ്റൻ, 5 ഓവർ. വേഗത്തിൽ ശരിയുത്തരം = കൂടുതൽ റൺസ് 🏏</p></div>';
-  h += micNote();
   var mks = mkSes();
   h += '<div class="card addq"><h3>📝 ചോദ്യം ചേർക്കുക</h3><p class="mut">റിപ്പയർ റാലിയിലെ അതേ ചോദ്യ ശേഖരം. ഇവിടെ ചേർക്കുന്നത് റാലിയിലും ട്രഷർ ഹണ്ടിലും വരും. ' + (isAdmPhone() ? '👑 ഈ ഫോണിൽ സൂപ്പർ അഡ്മിൻ തുറന്നിട്ടുണ്ട്.' : isSub() ? '🛡️ ' + esc(saSes().n) + ': അഡ്മിൻ.' : mks ? '✍️ ' + esc(mks.n) + ': ചോദ്യം ഉണ്ടാക്കുന്ന ആൾ.' : 'അൻവർ തന്ന ഫോൺ + PIN വേണം.') + '</p>' + customProgress(true) +
     (mks && !isRoomAdmPhone() ? '<button class="btn gold" data-act="view" data-v="maker">✍️ എന്റെ ചോദ്യങ്ങൾ</button>' : '<button class="btn gold" data-act="editor">' + (isAdmPhone() ? '👑 സൂപ്പർ അഡ്മിൻ' : isSub() ? '🛡️ അഡ്മിൻ മെനു' : '📝 ചോദ്യം ചേർക്കുക / ലോഗിൻ') + '</button>') + '</div>';
@@ -1053,7 +1032,7 @@ function renderLobby() {
   var h = '<div class="card center"><div class="mut">റൂം കോഡ്</div><div class="code">' + esc(r.code) + '</div>' +
     '<div class="row"><button class="btn sec sm" data-act="copyLink">🔗 ലിങ്ക് കോപ്പി</button><a class="btn sec sm" href="https://wa.me/?text=' + encodeURIComponent('Zaman Cricket Quiz-ൽ എന്നോടൊപ്പം കളിക്കൂ! റൂം കോഡ്: ' + r.code + ' ' + link) + '" target="_blank" rel="noopener">WhatsApp</a></div>' +
     '<button class="btn sec sm" data-act="myLink" style="margin-top:8px">🔑 എന്റെ റീജോയിൻ ലിങ്ക്</button></div>';
-  h += micNote() + teamCard(r, 'a', admin) + teamCard(r, 'b', admin);
+  h += teamCard(r, 'a', admin) + teamCard(r, 'b', admin);
   if (r.adm) h += '<div class="card"><div class="prow"><span class="pn">🛡️ ' + esc(nm(r.adm)) + (r.adm === S.me ? ' (ഞാൻ)' : '') + '</span><span class="tag gold">അഡ്മിൻ · കളിക്കില്ല</span></div></div>';
   if (specs.length) h += '<div class="card"><h3>👀 കാണികൾ (' + specs.length + ')</h3>' + specs.map(function (id) { var p = r.players[id]; return '<div class="prow"><span class="pn">' + esc(p.name) + (id === S.me ? ' (ഞാൻ)' : '') + '</span>' + (admin ? '<span class="admbtns"><button class="btn sec sm" data-act="role" data-id="' + esc(id) + '" data-r="a">→ A</button><button class="btn sec sm" data-act="role" data-id="' + esc(id) + '" data-r="b">→ B</button><button class="btn sec sm kick" data-act="kick" data-id="' + esc(id) + '">നീക്കുക</button></span>' : '') + '</div>'; }).join('') + '</div>';
   if (!admin && S.me !== r.adm) h += '<div class="card myteam"><h3>എന്റെ ടീം</h3>' + (E.validPh(me.ph) ? '' : '<label class="lbl">കളിക്കാൻ മൊബൈൽ നമ്പർ (10 അക്കം)</label><input id="lobPh" type="tel" inputmode="numeric" maxlength="14" value="' + esc(LS.get('zrr_phone', '')) + '">') +
@@ -1091,14 +1070,6 @@ function lastHtml(r) {
 }
 function zonesHtml() { return '<div class="zones">' + T.ZONES.map(function (z, i) { return '<span>' + (i * 2) + '–' + (z[0] / 1000) + ' സെ: <b>' + z[1] + '</b></span>'; }).join('') + '</div>'; }
 function optOrder(ref) { var h = 0; String(ref).split('').forEach(function (c) { h = (h * 31 + c.charCodeAt(0)) >>> 0; }); return T.shuffle([0, 1, 2, 3], T.rnd(h + (S.room.gn || 0))); }
-function qWordsHtml(q, miss) {
-  var mm = {}, k2 = 0; (miss || []).forEach(function (i) { mm[i] = 1; });
-  return Z.displayWords(q.q).map(function (w) {
-    if (w.sp != null) return ' ';
-    var bad = false; for (var j = 0; j < w.n; j++) if (mm[k2 + j]) bad = true; k2 += w.n;
-    return '<span class="w' + (bad ? ' redw' : '') + '">' + esc(w.t) + '</span>';
-  }).join('');
-}
 function trTxt(n) { return n === 6 ? '6 റൺസ് (ഉയർത്തി അടി)' : n === 4 ? '4 റൺസ് (താഴ്ത്തി അടി)' : n + (n === 1 ? ' റൺ' : ' റൺസ്'); }
 function stepHtml(r) { // what happens now
   var g = r.g, I = T.inn(g), who = T.actor(r), mine = who === S.me, admin = amAdmin(), h = '';
@@ -1143,18 +1114,14 @@ function stepHtml(r) { // what happens now
     return h;
   }
   if (g.phase === 'verify') {
-    var tr = g.cur.tr, outTxt = tr === 6 ? 'ക്യാച്ച് ഔട്ട്' : 'റൺ ഔട്ട്';
+    var tr = g.cur.tr, outTxt = tr === 6 ? 'ക്യാച്ച് ഔട്ട്' : 'റൺ ഔട്ട്', ela = Math.max(0, serverNow() - (g.cur.vat || serverNow())), lf = Math.max(0, T.ANS_MS - ela);
+    var clk = '<span class="clock' + (lf <= 30000 ? ' low' : '') + '">⏱️ <span id="ansLeft">' + mmss(lf) + '</span></span>', bar = '<div class="tbar"><i id="ansBar" style="width:' + (100 * Math.min(1, ela / T.ANS_MS)) + '%"></i></div>';
     if (mine) {
-      var t = localTurn();
-      h += '<div class="card turnme verify" id="verifyCard"><div class="tmh">✅ ശരിയായ ഓപ്ഷൻ! <b>' + trTxt(tr) + '</b> കിട്ടാൻ:</div><div class="small">ചോദ്യം ഉറക്കെ വായിക്കൂ, പിന്നെ ഉത്തരം ടൈപ്പ് ചെയ്യൂ. ഓരോന്നിനും <b>ഒറ്റ അവസരം</b>. തെറ്റിയാൽ <b>' + outTxt + '</b>.</div></div>' + micNote();
-      h += '<div class="card qbox">' + (q.img ? imgHtml(q.img) : '') + '<div class="qread">' + qWordsHtml(q, t.miss) + '</div>';
-      if (!g.cur.rd) {
-        if (!LS.get('zth_micok', 0) && !t.listen) h += '<p class="small micask">🎤 മൈക്ക് ചോദിക്കുമ്പോൾ «Allow» അമർത്തുക. ശബ്ദം ഈ ആപ്പ് സൂക്ഷിക്കില്ല.</p>';
-        h += t.listen === 'read' ? '<div class="listening on"><span class="micdot" aria-hidden="true"></span><span>🎙️ കേൾക്കുന്നു: <span id="liveHeard">' + esc(t.live || '…') + '</span></span></div><button class="btn stopread big" id="doneBtn" data-act="readDone"' + (t.fin ? ' disabled' : '') + '>' + (t.fin ? '⏳ പരിശോധിക്കുന്നു…' : '⏹️ വായിച്ചു കഴിഞ്ഞു') + '</button><p class="small">ചോദ്യം മുഴുവൻ ശരിയായി വായിച്ചാൽ ഇത് തനിയെ നിൽക്കും.</p>' : '<button class="btn gold big" data-act="readNow">🎤 ചോദ്യം ഉറക്കെ വായിക്കാൻ തൊടുക</button>';
-      } else h += '<div class="readok">✅ ശരിയായി വായിച്ചു. ഇനി ശരിയുത്തരം <b>ടൈപ്പ് ചെയ്യൂ</b>.</div><form class="ansform" id="ansForm" autocomplete="off"><input id="ansIn" type="text" enterkeyhint="send" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="120" placeholder="ഉത്തരം ടൈപ്പ് ചെയ്യുക..." aria-label="ഉത്തരം"><button class="btn gold big" type="submit" id="ansBtn">അയക്കുക ➜</button></form>';
-      h += '</div>';
+      localTurn();
+      h += '<div class="card turnme verify" id="verifyCard"><div class="tmh">✅ ശരിയായ ഓപ്ഷൻ! <b>' + trTxt(tr) + '</b> കിട്ടാൻ:' + clk + '</div>' + bar + '<div class="small">ഉത്തരം <b>ടൈപ്പ് ചെയ്യൂ</b>. <b>2 മിനിറ്റ് 30 സെക്കൻഡ്</b> സമയം, ഒറ്റ അവസരം. തെറ്റിയാലോ സമയം കഴിഞ്ഞാലോ <b>' + outTxt + '</b>.</div></div>';
+      h += '<div class="card qbox">' + (q.img ? imgHtml(q.img) : '') + '<div class="qread">' + esc(q.q) + '</div><form class="ansform" id="ansForm" autocomplete="off"><input id="ansIn" type="text" enterkeyhint="send" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="120" placeholder="ഉത്തരം ടൈപ്പ് ചെയ്യുക..." aria-label="ഉത്തരം"><button class="btn gold big" type="submit" id="ansBtn">അയക്കുക ➜</button></form></div>';
     } else {
-      h += '<div class="card waitturn" id="verifyWait"><div class="tmh">🏏 <b>' + esc(nm(I.st)) + '</b>: ശരിയായ ഓപ്ഷൻ (' + (g.cur.ms / 1000).toFixed(1) + ' സെ)</div><p>🎯 ' + trTxt(tr) + ' കിട്ടാൻ ' + (g.cur.rd ? '✅ ശരിയായി വായിച്ചു, ഉത്തരം ടൈപ്പ് ചെയ്യുന്നു…' : '📖 ചോദ്യം ഉറക്കെ വായിക്കുന്നു…') + '</p><p class="small">തെറ്റിയാൽ ' + outTxt + '.</p><div class="qread small">' + esc(q.q) + '</div>' + (admin && !S.solo ? '<button class="btn sec sm" data-act="skip">⏭️ ഒഴിവാക്കുക (ഡോട്ട് ബോൾ)</button>' : '') + '</div>';
+      h += '<div class="card waitturn" id="verifyWait"><div class="tmh">🏏 <b>' + esc(nm(I.st)) + '</b>: ശരിയായ ഓപ്ഷൻ (' + (g.cur.ms / 1000).toFixed(1) + ' സെ)' + clk + '</div>' + bar + '<p>🎯 ' + trTxt(tr) + ' കിട്ടാൻ ⌨️ ഉത്തരം ടൈപ്പ് ചെയ്യുന്നു…</p><p class="small">2 മിനിറ്റ് 30 സെക്കൻഡ്. തെറ്റിയാലോ സമയം കഴിഞ്ഞാലോ ' + outTxt + '.</p><div class="qread small">' + esc(q.q) + '</div>' + (admin && !S.solo ? '<button class="btn sec sm" data-act="skip">⏭️ ഒഴിവാക്കുക (ഡോട്ട് ബോൾ)</button>' : '') + '</div>';
     }
     return h;
   }
@@ -1212,8 +1179,6 @@ document.addEventListener('click', function (ev) {
   else if (a === 'start') dispatch({ type: 'start', seed: (Math.random() * 4294967295) >>> 0 });
   else if (a === 'reset') { if (S.room && S.room.status === 'racing' && !confirm('ഈ കളി നിർത്തണോ?')) return; dispatch({ type: 'reset' }); }
   else if (a === 'skip') { if (S.room && S.room.g && confirm('ഈ ഘട്ടം ഒഴിവാക്കണോ? (പന്ത് ആണെങ്കിൽ റൺ ഇല്ലാത്ത ഡോട്ട് ബോൾ ആകും)')) dispatch({ type: 'skip', phase: S.room.g.phase }); }
-  else if (a === 'readNow') startRead();
-  else if (a === 'readDone') finishRead();
   else if (a === 'addqRace') openRaceEditor();
   else if (a === 'sheetClose') closeSheet();
   else if (a === 'claimRoom') { S.claimFailed = false; if (S.room && S.room.status !== 'lobby' && !confirm('ഈ റൂം ഏറ്റെടുക്കണോ?')) return; claimRoom(); }

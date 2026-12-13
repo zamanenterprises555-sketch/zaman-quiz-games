@@ -80,13 +80,11 @@ function connect(code, pid, name, tok, spec, ph) {
   }, function (e) { toast('റൂം തുറക്കാൻ പറ്റിയില്ല'); console.warn(e); });
 }
 function disconnect(gone) {
-  Z.stop();
   if (S.ref) { S.ref.off(); try { S.ref.child('players/' + S.me + '/online').onDisconnect().cancel(); if (!gone && S.room && S.room.players[S.me]) S.ref.child('players/' + S.me + '/online').set(false); } catch (e) {} }
   if (db) { db.ref('.info/connected').off(); db.ref('.info/serverTimeOffset').off(); }
   S.ref = null;
 }
 function leave() {
-  Z.stop();
   if (S.solo) { S.room = null; S.solo = false; render(); return; }
   var ses = LS.get('zcq2_session'); if (ses) { ses.left = true; LS.set('zcq2_session', ses); }
   disconnect(); S.room = null; render();
@@ -119,7 +117,7 @@ function botTick(now) { // computer captain / bowler / batsman
   if (!b) {
     b = S.bot[k] = { at: now + 1200 + Math.random() * 1300 };
     if (g.phase === 'shot') { b.s = T.botShot(sk); b.at = g.cur.at + Math.min(b.s.ms, T.SHOT_MS + 400); }
-    if (g.phase === 'verify') b.at = now + 1500 + Math.random() * 1500;
+    if (g.phase === 'verify') b.at = now + 2500 + Math.random() * 3500; // the computer types its answer
   }
   if (b.done || now < b.at) return; b.done = 1;
   var A = function (x) { x.by = who; dispatch(x, true); };
@@ -129,58 +127,34 @@ function botTick(now) { // computer captain / bowler / batsman
   if (g.phase === 'bowler') { var bl = T.team(g, I.bowl), pk = bl.filter(function (id) { return id !== I.prev; }); var p = pk.length ? pk[Math.floor(Math.random() * pk.length)] : bl[0]; return A({ type: 'bowler', pid: p, allow: p === I.prev }); }
   if (g.phase === 'bowl') { var pl = T.pool(QS, g.set), un = pl.filter(function (x) { return g.used.indexOf(x) < 0; }); if (!un.length) un = pl; return A({ type: 'bowl', ref: un[Math.floor(Math.random() * un.length)] }); }
   if (g.phase === 'shot') { var s = S.bot[k].s, q = T.qOf(QS, g.cur.ref); if (!s.ok && s.ms < T.SHOT_MS) return A({ type: 'shot', oi: ((q ? q.a : 0) + 1) % 4, ms: s.ms }); if (s.ms > T.SHOT_MS) return; S.bot['v' + r.gn + '|' + g.inn + '|' + I.balls] = s; return A({ type: 'shot', oi: q ? q.a : 0, ms: s.ms }); }
-  if (g.phase === 'verify') { var sv = S.bot['v' + r.gn + '|' + g.inn + '|' + I.balls] || { read: true, ans: true }; if (!g.cur.rd) return A({ type: 'vread', ok: sv.read }); return A({ type: 'vans', ok: sv.ans }); }
+  if (g.phase === 'verify') { var sv = S.bot['v' + r.gn + '|' + g.inn + '|' + I.balls] || { ans: true }; return A({ type: 'vans', ok: sv.ans }); }
 }
 
 // ------------------------------------------------------------ my steps
 function amAdmin() { return !!S.room && T.isAdmin(S.room, S.solo ? 'solo' : S.me); }
 function meActor() { var r = S.room; return !!(r && r.status === 'racing' && T.actor(r) === S.me); }
 function myTurn() { var g = S.room && S.room.g; return meActor() && (g.phase === 'shot' || g.phase === 'verify'); }
-function langOf(texts) { return texts.some(function (x) { return Z.hasMl(x); }) ? 'ml-IN' : 'en-IN'; }
 function curQ() { var g = S.room && S.room.g; return g && g.cur ? T.qOf(QS, g.cur.ref) : null; }
 function localTurn() {
   var k = stepKey(S.room).replace(/\|[01]$/, '');
-  if (!S.t || S.t.key !== k) { Z.stop(); S.t = { key: k, miss: null, heard: '', listen: '', pk: '', typed: '', note: '' }; }
+  if (!S.t || S.t.key !== k) S.t = { key: k, typed: '' };
   return S.t;
 }
-function micError(code) {
-  if (code === 'stopped') return;
-  if (code === 'not-allowed' || code === 'service-not-allowed') { S.micMsg = 'deny'; render(); return; }
-  if (code === 'network') return toast('മൈക്ക് പരിശോധനയ്ക്ക് ഇന്റർനെറ്റ് വേണം');
-  if (code === 'no-speech' || code === 'aborted') return toast('ഒന്നും കേട്ടില്ല. വീണ്ടും തൊട്ട് വായിക്കൂ');
-  toast('മൈക്ക് തുടങ്ങാൻ പറ്റിയില്ല. വീണ്ടും ശ്രമിക്കൂ');
-}
+function mmss(ms) { var s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
 function shownAt(g) { var k = (S.room.gn || 0) + '|' + g.inn + '|' + g.cur.ref + '|' + g.cur.at; if (!S.shown[k]) S.shown[k] = Date.now(); return S.shown[k]; }
 function tapOption(oi) {
   var g = S.room.g; if (!myTurn() || g.phase !== 'shot' || S.shotSent === g.cur.at) return;
   S.shotSent = g.cur.at; var ms = Date.now() - shownAt(g);
   dispatch({ type: 'shot', oi: oi, ms: ms });
 }
-function startRead() {
-  var g = S.room && S.room.g; if (!myTurn() || g.phase !== 'verify' || g.cur.rd) return; if (!Z.supported()) { S.micMsg = 'nosr'; render(); return; }
-  var q = curQ(); if (!q) return; LS.set('zth_micok', 1); S.micMsg = '';
-  var t = localTurn(); t.listen = 'read'; t.live = ''; t.fin = 0; render();
-  Z.listen(langOf([q.q]), {
-    onInterim: function (text) { if (S.t !== t || t.listen !== 'read') return; t.live = text; var el = $('#liveHeard'); if (el) el.textContent = text || '…'; },
-    isMatch: function (alts) { return Z.checkReading(q.q, alts).ok; }
-  }).then(function (res) {
-    if (!myTurn() || S.t !== t) return; t.listen = ''; t.fin = 0;
-    var c = Z.checkReading(q.q, res.alts); t.miss = c.miss; t.heard = c.heard;
-    if (!c.ok) toast('❌ വായന തെറ്റി: ഔട്ട്!');
-    dispatch({ type: 'vread', ok: c.ok }); // one try
-  }, function (e) { if (S.t === t) { t.listen = ''; t.fin = 0; render(); } micError(e && e.code); });
-}
-function finishRead() {
-  var t = S.t; if (!t || t.listen !== 'read' || t.fin) return; t.fin = 1;
-  var b = $('#doneBtn'); if (b) { b.disabled = true; b.textContent = '⏳ പരിശോധിക്കുന്നു…'; }
-  if (!Z.finish()) { t.listen = ''; t.fin = 0; render(); }
-}
 function submitAnswer() {
-  var g = S.room && S.room.g; if (!myTurn() || g.phase !== 'verify' || !g.cur.rd) return;
+  var g = S.room && S.room.g; if (!myTurn() || g.phase !== 'verify') return;
   var q = curQ(), t = localTurn(), el = $('#ansIn'), v = (el ? el.value : t.typed || '').trim(); if (!q) return;
   if (!v) { toast('ഉത്തരം ടൈപ്പ് ചെയ്യുക'); if (el) el.focus(); return; }
   if (S.ansSent === g.cur.at) return; S.ansSent = g.cur.at;
+  if (serverNow() - (g.cur.vat || serverNow()) > T.ANS_MS) { toast('⏱️ രണ്ടര മിനിറ്റ് കഴിഞ്ഞു: ഔട്ട്!'); return; } // the tick sends the timeout
   var ok = window.ZAnswer.judge(v, q); t.typed = '';
+  if (!ok) toast('❌ ഉത്തരം തെറ്റി: ഔട്ട്!');
   dispatch({ type: 'vans', ok: ok });
 }
 // captain / bowler choices
@@ -200,7 +174,7 @@ function cricketAct(a, b) {
   if (a === 'qMore') { S.qAll = !S.qAll; render(); return true; }
   return false;
 }
-// ------------------------------------------------------------ ticking: the 10 s timer, auto skip after 60 s, computer players
+// ------------------------------------------------------------ ticking: the 10 s timer, the 2:30 typed-answer timer, auto skip after 60 s (not while typing), computer players
 function tick() {
   var r = S.room; if (!r || r.status !== 'racing' || !r.g) return;
   var g = r.g, now = serverNow();
@@ -214,6 +188,17 @@ function tick() {
       var key = 'to:' + stepKey(r), wait = S.solo || T.actor(r) === S.me ? 0 : (r.adm === S.me ? 500 : 2500);
       if (!S.tryAt[key]) S.tryAt[key] = Date.now() + wait;
       if (Date.now() >= S.tryAt[key]) { S.tryAt[key] = Date.now() + 4000; dispatch({ type: 'timeout' }, true); }
+    }
+  }
+  if (g.phase === 'verify' && g.cur) { // typed answer: 2 min 30 s countdown (mm:ss)
+    var ea = Math.max(0, now - (g.cur.vat || now)), lf = Math.max(0, T.ANS_MS - ea);
+    var al = $('#ansLeft'); if (al) { al.textContent = mmss(lf); al.parentNode.classList.toggle('low', lf <= 30000); }
+    var ab = $('#ansBar'); if (ab) ab.style.width = (100 * Math.min(1, ea / T.ANS_MS)) + '%';
+    if (myTurn() && ea > T.ANS_MS && S.ansSent !== g.cur.at) { S.ansSent = g.cur.at; toast('⏱️ രണ്ടര മിനിറ്റ് കഴിഞ്ഞു: ഔട്ട്!'); }
+    if (T.ansLate(r, now)) {
+      var key3 = 'at:' + stepKey(r), wait3 = S.solo || T.actor(r) === S.me ? 0 : (r.adm === S.me ? 500 : 2500);
+      if (!S.tryAt[key3]) S.tryAt[key3] = Date.now() + wait3;
+      if (Date.now() >= S.tryAt[key3]) { S.tryAt[key3] = Date.now() + 4000; dispatch({ type: 'timeout' }, true); }
     }
   }
   var il = $('#idleLeft'); if (il) il.textContent = Math.max(0, Math.ceil((T.SKIP_MS - (now - (g.act || now))) / 1000));

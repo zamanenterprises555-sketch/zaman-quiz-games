@@ -34,9 +34,9 @@ const noImgs = p => p.evaluate(() => [...document.querySelectorAll('#game img, #
   const H = await phone(b); await H.goto(BASE); await H.waitForTimeout(800);
   const tiles = await H.$$eval('.game', a => a.map(x => x.getAttribute('href')));
   ok(tiles.length === 4 && tiles[0] === 'cricket/', 'hub: 4 games, cricket first');
-  ok(/v2\.0\.0/.test(await H.textContent('.foot')), 'hub version v2.0.0');
+  ok(/v2\.1\.0/.test(await H.textContent('.foot')), 'hub version v2.1.0');
   await H.click('.game.cricket'); await H.waitForURL('**/cricket/'); await H.waitForTimeout(1500);
-  ok(await H.evaluate(() => window.ZCQ && ZCQ.V === '2.0.0' && !!document.querySelector('[data-act=solo]')), 'cricket v2.0.0 opens from the hub');
+  ok(await H.evaluate(() => window.ZCQ && ZCQ.V === '2.1.0' && !!document.querySelector('[data-act=solo]')), 'cricket v2.1.0 opens from the hub');
   ok(await H.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'cricket home: no horizontal scroll');
   ok(await noSplit(H), 'home: no split Malayalam letters');
   await shot(H, '1-cricket-home.png');
@@ -94,26 +94,22 @@ const noImgs = p => p.evaluate(() => [...document.querySelectorAll('#game img, #
   s = await until(A, s => s.phase === 'verify');
   ok(s.phase === 'verify' && s.cur.tr >= 1, 'right option within 10 s -> step 2, target ' + s.cur.tr + ' runs (' + s.cur.ms + ' ms)');
   const tr1 = s.cur.tr;
-  ok(await bat.$('[data-act=opt]') === null && !!(await bat.$('[data-act=readNow]')), 'step 2: question without options + read button');
-  await bat.click('[data-act=readNow]'); await bat.waitForFunction(() => !!ZCQ.Z.waiting(), null, { timeout: 8000 });
-  await bat.evaluate(t => ZCQ.interim(t), q.q.split(' ').slice(0, 2).join(' ')); await bat.waitForTimeout(200);
-  ok(!!(await bat.$('#doneBtn')) && /\S/.test(await bat.textContent('#liveHeard')), 'live heard text + «⏹️ വായിച്ചു കഴിഞ്ഞു» button');
-  await bat.evaluate(t => ZCQ.say(t), q.q); await bat.waitForSelector('#ansIn', { timeout: 8000 });
+  await bat.waitForSelector('#ansIn', { timeout: 8000 });
+  ok(await bat.$('[data-act=opt]') === null && !(await bat.$('[data-act=readNow]')) && /^2:(30|29)$/.test(await bat.textContent('#ansLeft')), 'v2.1.0 step 2: question without options, NO mic/read button, typed answer + 2:30 countdown at once');
   await bat.fill('#ansIn', q.o[q.a]);
-  await shot(bat, '5-step2-read-and-type.png');
+  await shot(bat, '5-step2-type-answer.png');
   await bat.press('#ansIn', 'Enter');
   s = await until(A, s => s.balls === 1);
-  ok(s.runs === tr1 && s.wk === 0, 'read right + typed right = ' + tr1 + ' runs');
+  ok(s.runs === tr1 && s.wk === 0, 'typed right = ' + tr1 + ' runs');
   await SP.waitForTimeout(800);
   ok(/\d+\/0/.test(await SP.textContent('#scoreboard')), 'spectator scoreboard shows live score');
-  // ball 2: right option, wrong reading -> out (1-player team = all out)
+  // ball 2: right option, wrong typed answer -> out (1-player team = all out)
   await bowl.waitForSelector('[data-act=bowlQ]'); await bowl.click('[data-act=bowlQ]');
   await bat.waitForSelector('[data-act=opt]'); q = await curQ(bat);
-  await bat.click('[data-act=opt][data-oi="' + q.a + '"]'); await bat.waitForSelector('[data-act=readNow]');
-  await bat.click('[data-act=readNow]'); await bat.waitForFunction(() => !!ZCQ.Z.waiting(), null, { timeout: 8000 });
-  await bat.evaluate(() => ZCQ.say('തികച്ചും വേറെ വാക്കുകൾ മാത്രം'));
+  await bat.click('[data-act=opt][data-oi="' + q.a + '"]'); await bat.waitForSelector('#ansIn');
+  await bat.fill('#ansIn', 'തികച്ചും വേറെ വാക്കുകൾ മാത്രം'); await bat.press('#ansIn', 'Enter');
   s = await until(A, s => s.inn === 2);
-  const l = s.last; ok(s.inn === 2 && s.tgt === tr1 + 1 && (l.k === 'co' || l.k === 'ro'), 'wrong reading = ' + (l.k === 'co' ? 'CATCH OUT' : 'RUN OUT') + '; all out -> 2nd innings, target ' + s.tgt);
+  const l = s.last; ok(s.inn === 2 && s.tgt === tr1 + 1 && (l.k === 'co' || l.k === 'ro'), 'wrong typed answer = ' + (l.k === 'co' ? 'CATCH OUT' : 'RUN OUT') + '; all out -> 2nd innings, target ' + s.tgt);
   await SP.waitForTimeout(600); await shot(SP, '6-live-scoreboard.png', true);
   ok(await noSplit(SP) && await noImgs(SP), 'live screen: no split letters, no pictures');
   // 2nd innings: bowl -> wrong option = clean bowled -> 1st team wins

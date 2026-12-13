@@ -13,17 +13,18 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Malayalam:wght@400;600;800&display=swap" rel="stylesheet">
 <!-- the same look as Repair Rally / Treasure Hunt, plus cricket styles -->
-<link rel="stylesheet" href="../rally/style.css?v=200">
-<link rel="stylesheet" href="../treasure/style.css?v=200">
-<link rel="stylesheet" href="style.css?v=200">
+<link rel="stylesheet" href="../rally/style.css?v=210">
+<link rel="stylesheet" href="../treasure/style.css?v=210">
+<link rel="stylesheet" href="style.css?v=210">
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
 <!-- questions: the SAME file as Repair Rally (custom sets come from Firebase rallyQ/) -->
-<script src="../rally/questions.js?v=200"></script>
-<script src="../rally/engine.js?v=200"></script>
-<script src="cengine.js?v=200"></script>
-<script src="../treasure/speech.js?v=200"></script>
-<script src="../treasure/answer.js?v=200"></script>
+<script src="../rally/questions.js?v=210"></script>
+<script src="../rally/engine.js?v=210"></script>
+<script src="cengine.js?v=210"></script>
+<!-- speech.js: only its text helpers are used by answer.js (Malayalam/English answer matching). The microphone is never started in the Cricket Quiz. -->
+<script src="../treasure/speech.js?v=210"></script>
+<script src="../treasure/answer.js?v=210"></script>
 <link rel="stylesheet" href="../shell.css?v=1">
 </head>
 <body>
@@ -46,7 +47,7 @@
 </div>
 <div id="toast" class="toast" hidden></div>
 <div id="sheet" class="sheet" hidden></div>
-<script src="app.js?v=200"></script>
+<script src="app.js?v=210"></script>
 <script src="../shell.js?v=1"></script>
 </body>
 </html>
