@@ -1,10 +1,10 @@
 // Zaman Quiz Games: the ONE service worker for the home screen and the four games. Bump VERSION on every release.
-const VERSION = 'zqg-v2.2.1';
+const VERSION = 'zqg-v2.3.0';
 const GAMES = ['football', 'rally'];
 const ASSETS = ['./', './index.html', './hub.css', './shell.css', './shell.js', './manifest.json', './icon.svg', './icon-192.png', './icon-512.png', './fonts/noto-sans-malayalam.woff2', './fonts/noto-sans-latin.woff2']
   .concat(...GAMES.map(g => ['./' + g + '/', './' + g + '/index.html', './' + g + '/style.css', './' + g + '/engine.js', './' + g + '/app.js', './' + g + '/questions.js', './' + g + '/icon.svg']))
   .concat(['./cricket/', './cricket/index.html', './cricket/style.css', './cricket/cengine.js', './cricket/canswer.js', './cricket/app.js', './cricket/icon.svg'])
-  .concat(['./treasure/', './treasure/index.html', './treasure/style.css', './treasure/tengine.js', './treasure/speech.js', './treasure/answer.js', './treasure/app.js', './treasure/icon.svg']);
+  .concat(['./treasure/', './treasure/index.html', './treasure/style.css', './treasure/tengine.js', './treasure/speech.js', './treasure/answer.js', './treasure/qidea.js', './treasure/app.js', './treasure/icon.svg']);
 self.addEventListener('install', e => {
   self.skipWaiting();
   e.waitUntil(caches.open(VERSION).then(c => Promise.all(ASSETS.map(a => c.add(new Request(a, { cache: 'reload' })).catch(() => {})))));

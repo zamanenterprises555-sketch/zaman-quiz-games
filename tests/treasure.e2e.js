@@ -38,7 +38,7 @@ async function answer(p, right, variant) { const q = await curQ(p); let txt = ri
   const H = await phone(b); await H.goto(BASE); await H.waitForTimeout(800);
   const tiles = await H.$$eval('.game', a => a.map(x => x.getAttribute('href')));
   ok(tiles.length === 4 && tiles[3] === 'treasure/', 'hub: 4 games, the 4th is Treasure Hunt: ' + tiles.join(','));
-  ok(/v2\.0\.0/.test(await H.textContent('.foot')), 'hub version v2.0.0');
+  ok(/v2\.3\.0/.test(await H.textContent('.foot')), 'hub version v2.3.0');
   await shot(H, '1-hub-tile.png');
   await H.click('.game.treasure'); await H.waitForURL('**/treasure/'); await H.waitForTimeout(1200);
   ok(!!(await H.$('#hubBar')) && !!(await H.$('[data-act=solo]')), 'treasure opens from the hub (back bar + solo button)');
@@ -208,7 +208,7 @@ async function answer(p, right, variant) { const q = await curQ(p); let txt = ri
   await N.fill('#nameIn', 'ടെസ്റ്റ്'); if (await N.$('#soloBots')) await N.selectOption('#soloBots', '1').catch(() => {});
   await N.click('[data-act=solo]'); await N.evaluate(() => { setInterval(() => { Object.values(ZTH.S.bot || {}).forEach(x => { x.at = 0; }); }, 100); });
   await until(N, s => s.turn === s.me, 30000); await N.waitForTimeout(400);
-  ok(/Chrome/.test(await N.textContent('#game')), 'no Web Speech API: Malayalam message to open in Chrome');
+  ok(!!(await N.$('#rdIn')) && /ടൈപ്പ് ചെയ്താൽ മതി/.test(await N.textContent('#game')), 'no Web Speech API (v1.4.0): the typing box + note instead of a blocker');
 
   for (const p of [H, A, P1, P2, R, D, N]) if (p.errs.length) ok(false, 'page errors: ' + p.errs.join(' || '));
   await b.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASSED'); process.exit(fails ? 1 : 0);

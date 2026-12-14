@@ -59,3 +59,10 @@ body{background:radial-gradient(120% 60% at 50% -10%,#3a2a12 0%,var(--bg) 60%)}
 .btn.stopread{background:#e5484d;color:#fff;border:2px solid #ffb4b6;margin-top:10px}
 .btn.stopread[disabled]{opacity:.75}
 @media (prefers-reduced-motion:reduce){.micdot{animation:none}}
+
+/* v1.4.0: typing the question (no microphone) */
+.rdbtns{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.rdbtns .btn{flex:1 1 140px;margin:0}
+.rdform{margin-top:10px}
+.rdform .lbl{font-weight:700}
+.micfail{margin-top:8px}

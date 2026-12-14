@@ -123,20 +123,19 @@ function langOf(texts) { return texts.some(function (x) { return Z.hasMl(x); }) 
 function curQ() { var x = T.questionFor(S.room, S.me, QS); return x && x.q; }
 function localTurn() { // local state of my turn (red words, typed text); new for every turn, cleared after every wrong answer
   var r = S.room, g = r.g, k = turnKey(r);
-  if (!S.t || S.t.key !== k) { Z.stop(); S.t = { key: k, miss: null, heard: '', listen: '', pk: '', typed: '', note: '' }; }
+  if (!S.t || S.t.key !== k) { Z.stop(); S.t = { key: k, miss: null, heard: '', listen: '', pk: '', typed: '', qtyped: '', type: false, note: '' }; }
   var pk = (g.rd ? 'a' : 'r') + '|' + (g.wa || 0);
   if (S.t.pk !== pk) {
     S.t.pk = pk; S.t.note = '';
-    S.t.typed = ''; if (!g.rd && g.wa) { S.t.miss = null; S.t.heard = ''; } // a clean box for every unlock; the reading starts clean after a wrong answer
+    S.t.typed = ''; S.t.qtyped = ''; if (!g.rd && g.wa) { S.t.miss = null; S.t.heard = ''; } // a clean box for every unlock; the reading starts clean after a wrong answer
   }
   return S.t;
 }
 function micError(code) {
   if (code === 'stopped') return;
   if (code === 'not-allowed' || code === 'service-not-allowed') { S.micMsg = 'deny'; render(); return; }
-  if (code === 'network') return toast('മൈക്ക് പരിശോധനയ്ക്ക് ഇന്റർനെറ്റ് വേണം');
   if (code === 'no-speech' || code === 'aborted') return toast('ഒന്നും കേട്ടില്ല. വീണ്ടും ശ്രമിക്കൂ');
-  toast('മൈക്ക് തുടങ്ങാൻ പറ്റിയില്ല. വീണ്ടും ശ്രമിക്കൂ');
+  S.micMsg = 'err'; render(); // network, audio-capture, start failure, anything else (v1.4.0): the typing box opens, no blocker
 }
 function startRead() {
   if (!myTurn() || S.room.g.rd) return; if (!Z.supported()) { S.micMsg = 'nosr'; render(); return; }
@@ -157,6 +156,23 @@ function finishRead() {
   var t = S.t; if (!t || t.listen !== 'read' || t.fin) return; t.fin = 1;
   var b = $('#doneBtn'); if (b) { b.disabled = true; b.textContent = '⏳ പരിശോധിക്കുന്നു…'; }
   if (!Z.finish()) { t.listen = ''; t.fin = 0; render(); }
+}
+// v1.4.0: no microphone / microphone does not work: the player TYPES the question in his own words (the IDEA is enough, ZTreasureQ.judgeQuestion)
+var ZQ_FALLBACK = { // only if treasure/qidea.js did not load: a simple word check
+  judgeQuestion: function (t, q) { var w = String(t || '').toLowerCase().split(/\s+/).filter(function (x) { return x.length > 2; }), s = String(q && q.q || '').toLowerCase(), n = 0; w.forEach(function (x) { if (s.indexOf(x) >= 0) n++; }); return n >= 2 || (w.length === 1 && n === 1); }
+};
+function typeNow() { // «⌨️ ടൈപ്പ് ചെയ്യുക»: the microphone goes off, the typing box opens
+  if (!myTurn() || S.room.g.rd) return; var t = localTurn(); Z.stop(); t.listen = ''; t.fin = 0; t.type = true; t.rdfocus = 1; render();
+}
+function submitIdea() {
+  var g = S.room && S.room.g; if (!myTurn() || g.rd) return;
+  var q = curQ(), t = localTurn(), el = $('#rdIn'), v = (el ? el.value : t.qtyped || '').trim(); if (!q) return;
+  if (!v) { toast('ചോദ്യത്തിന്റെ ആശയം ടൈപ്പ് ചെയ്യൂ'); if (el) el.focus(); return; }
+  Z.stop(); t.listen = ''; t.fin = 0; // the microphone is always off when the typed question goes
+  var ok = false; try { ok = !!(window.ZTreasureQ || ZQ_FALLBACK).judgeQuestion(v, q); } catch (e) { ok = false; }
+  if (ok) { t.qtyped = ''; t.miss = null; dispatch({ type: 'read', pid: S.me }); return; } // the same as a successful reading
+  toast('❌ ചോദ്യത്തിന്റെ ആശയം ശരിയായില്ല, വീണ്ടും ശ്രമിക്കൂ');
+  dispatch({ type: 'try', pid: S.me, miss: 0 }, true); render(); // the same as a failed reading: the turn stays, he tries again
 }
 // typed answer (no options, no microphone): checked in the phone by answer.js against the stored right answer
 function submitAnswer() {

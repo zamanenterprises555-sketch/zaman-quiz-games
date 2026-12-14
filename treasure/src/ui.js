@@ -40,7 +40,7 @@ function setPicker(selected, canPick, act) { // the SAME sets as Repair Rally (s
 function rulesHtml() {
   return '<details class="card rules"><summary><b>🗝️ കളിക്കുന്ന വിധം</b></summary><ul>' +
     '<li>🚪 ഓരോ കളിയിലും <b>5 വാതിൽ</b>. അഞ്ചാമത്തെ വാതിലിന് പിന്നിൽ <b>നിധി 💰</b>. ഓരോ കളിക്കും തിരഞ്ഞെടുത്ത സെറ്റിൽ നിന്ന് 5 ചോദ്യം ക്രമമില്ലാതെ എടുക്കും (റൂമിൽ എല്ലാവർക്കും ഒരേ 5 ചോദ്യം).</li>' +
-    '<li>📖 ചോദ്യം മാത്രം കാണിക്കും, ഉത്തരങ്ങൾ കാണില്ല. <b>ചോദ്യം എഴുതിയത് പോലെ ഉറക്കെ വായിക്കണം.</b> ഫോണിന്റെ മൈക്ക് കേൾക്കും. തെറ്റിയ വാക്കുകൾ <span class="redw">ചുവപ്പിൽ</span> കാണിക്കും, ശരിയാകുന്നതു വരെ വീണ്ടും വായിക്കണം.</li>' +
+    '<li>📖 ചോദ്യം മാത്രം കാണിക്കും, ഉത്തരങ്ങൾ കാണില്ല. <b>ചോദ്യം എഴുതിയത് പോലെ ഉറക്കെ വായിക്കണം.</b> ഫോണിന്റെ മൈക്ക് കേൾക്കും. തെറ്റിയ വാക്കുകൾ <span class="redw">ചുവപ്പിൽ</span> കാണിക്കും, ശരിയാകുന്നതു വരെ വീണ്ടും വായിക്കണം. <b>മൈക്ക് ഇല്ലെങ്കിലോ പ്രവർത്തിക്കുന്നില്ലെങ്കിലോ</b> «⌨️ ടൈപ്പ് ചെയ്യുക» തൊട്ട് ചോദ്യത്തിന്റെ <b>ആശയം</b> ടൈപ്പ് ചെയ്താൽ മതി (വാക്കുകൾ അതേപടി വേണ്ട).</li>' +
     '<li>✅ ശരിയായി വായിച്ചാൽ <b>ഉത്തരം എഴുതാനുള്ള പെട്ടി</b> തുറക്കും (ഓപ്ഷനുകൾ ഇല്ല). ശരിയുത്തരം ടൈപ്പ് ചെയ്ത് <b>അയക്കുക</b> അമർത്തുക. മലയാളത്തിലോ ഇംഗ്ലീഷിലോ എഴുതാം (ഉദാ: Cathode = കാഥോഡ്). ശരിയായാൽ നിങ്ങളുടെ അടുത്ത വാതിൽ തുറക്കും. തെറ്റിയാൽ പെട്ടി മറയും, ചോദ്യം വീണ്ടും ശരിയായി വായിച്ചാലേ വീണ്ടും വരൂ.</li>' +
     '<li>👥 <b>ഊഴം അനുസരിച്ച്.</b> ഒരു സമയം ഒരാൾ മാത്രം വായിക്കും (അയാളുടെ ഫോണിൽ മാത്രം മൈക്ക്). ആദ്യ ചോദ്യത്തിന് ക്രമം നറുക്കിട്ട്. പിന്നെ ഓരോ റൗണ്ടിലും <b>ഏറ്റവും വേഗം ശരിയായി വായിച്ചയാൾ ആദ്യം</b>. സമയം = ചോദ്യം വന്നതു മുതൽ ആദ്യമായി ശരിയായി വായിക്കുന്നതു വരെ (തെറ്റായ ഉത്തരത്തിന് ശേഷമുള്ള വായന എണ്ണില്ല).</li>' +
     '<li>⏱️ 60 സെക്കൻഡ് ഒന്നും ചെയ്തില്ലെങ്കിൽ ആ ഊഴം തനിയെ അടുത്ത ആൾക്ക്. അഡ്മിനും ഒഴിവാക്കാം.</li>' +
@@ -143,13 +143,19 @@ function renderGame() {
     var t = localTurn(), q = curQ(), d = (g.dr[S.me] || 0) + 1;
     var fin = d === T.DOORS;
     h += '<div class="card turnme' + (fin ? ' finalme' : '') + '"><div class="tmh">' + (fin ? '💰 <b>നിധി വാതിൽ</b> · നിങ്ങളുടെ ഊഴം' : '🎯 <b>നിങ്ങളുടെ ഊഴം</b> · വാതിൽ ' + d + ' / ' + T.DOORS) + '<span class="clock">⏱️ <span id="turnClock">' + secTxt(serverNow() - (g.ts || 0)) + '</span></span></div>' + doorsRow(g.dr[S.me] || 0, true) + (fin ? '<div class="finban" id="finBanner">⭐ ഇത് <b>നിങ്ങൾക്ക് മാത്രമുള്ള</b> പ്രത്യേക ചോദ്യം. ഒറ്റ അവസരം: തെറ്റിയാൽ ശരിയുത്തരം കാണിക്കില്ല, ഊഴം അടുത്ത ആൾക്ക് പോകും. എല്ലാവർക്കും അവസരം കിട്ടിയ ശേഷം <b>ഏറ്റവും വേഗം ശരിയാക്കിയ ആൾക്ക് നിധി</b>. 💰</div>' : '') + '</div>' + (g.last && g.last.k === 'f' && g.last.id !== S.me ? lastHtml(r) : '');
-    h += micNote();
     h += '<div class="card qbox">' + (q && q.img ? imgHtml(q.img) : '') + '<div class="qread">' + (q ? qWordsHtml(q, t.miss) : '…') + '</div>';
     if (!g.rd) {
       if (t.miss && t.miss.length) h += '<div class="readbad">🔁 വീണ്ടും വായിക്കൂ. <b>' + t.miss.length + '</b> വാക്ക് ശരിയായില്ല (ചുവപ്പിൽ).' + (t.heard ? '<div class="small heard">കേട്ടത്: «' + esc(t.heard) + '»</div>' : '') + '</div>';
       if (g.wa && q) h += '<div class="readbad wrongans">❌ ഉത്തരം തെറ്റി. ശരിയുത്തരം: «<b class="rightans">' + esc(q.o[q.a]) + '</b>». ചോദ്യം വീണ്ടും വായിച്ച് ഈ ശരിയുത്തരം ടൈപ്പ് ചെയ്യൂ.</div>';
-      if (!LS.get('zth_micok', 0) && !t.listen) h += '<p class="small micask">🎤 ഈ കളിക്ക് മൈക്ക് വേണം: നിങ്ങൾ ചോദ്യം ശരിയായി വായിച്ചോ എന്ന് നോക്കാൻ മാത്രം. (ഉത്തരം ടൈപ്പ് ചെയ്താൽ മതി.) ചോദിക്കുമ്പോൾ «Allow» അമർത്തുക. ശബ്ദം ഈ ആപ്പ് സൂക്ഷിക്കില്ല.</p>';
-      h += t.listen === 'read' ? '<div class="listening on"><span class="micdot" aria-hidden="true"></span><span>🎙️ കേൾക്കുന്നു: <span id="liveHeard">' + esc(t.live || '…') + '</span></span></div><button class="btn stopread big" id="doneBtn" data-act="readDone"' + (t.fin ? ' disabled' : '') + '>' + (t.fin ? '⏳ പരിശോധിക്കുന്നു…' : '⏹️ വായിച്ചു കഴിഞ്ഞു') + '</button><p class="small">ചോദ്യം മുഴുവൻ ശരിയായി വായിച്ചാൽ ഇത് തനിയെ നിൽക്കും. ഇടയ്ക്ക് നിർത്തിയാലും കുഴപ്പമില്ല.</p>' : '<button class="btn gold big" data-act="readNow">' + (t.miss || g.wa ? '🔁 വീണ്ടും വായിക്കൂ' : '🎤 ചോദ്യം ഉറക്കെ വായിക്കാൻ തൊടുക') + '</button>';
+      if (!LS.get('zth_micok', 0) && !t.listen) h += '<p class="small micask">🎤 ഈ കളിക്ക് മൈക്ക് വേണം: നിങ്ങൾ ചോദ്യം ശരിയായി വായിച്ചോ എന്ന് നോക്കാൻ മാത്രം. (ഉത്തരം ടൈപ്പ് ചെയ്താൽ മതി.) മൈക്ക് ശരിയാകുന്നില്ലെങ്കിൽ «⌨️ ടൈപ്പ് ചെയ്യുക» തൊടുക. ചോദിക്കുമ്പോൾ «Allow» അമർത്തുക. ശബ്ദം ഈ ആപ്പ് സൂക്ഷിക്കില്ല.</p>';
+      var canMic = Z.supported(), typeOn = !canMic || !!t.type || S.micMsg === 'deny' || S.micMsg === 'err' || S.micMsg === 'nosr', typeBtn = '<button class="btn sec big" data-act="typeNow">⌨️ ടൈപ്പ് ചെയ്യുക</button>';
+      var rdForm = '<form class="ansform rdform" id="rdForm" autocomplete="off"><label class="lbl" for="rdIn">ചോദ്യം (ആശയം മതി)</label><input id="rdIn" type="text" enterkeyhint="send" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="200" placeholder="ചോദ്യത്തിന്റെ ആശയം ടൈപ്പ് ചെയ്യൂ…" aria-label="ചോദ്യം (ആശയം മതി)"><div class="small">ചോദ്യം അതേപടി വേണ്ട, ആശയം മതി.</div><button class="btn gold big" type="submit" id="rdBtn">ഉറപ്പിക്കുക ✓</button></form>';
+      if (t.listen === 'read') h += '<div class="listening on"><span class="micdot" aria-hidden="true"></span><span>🎙️ കേൾക്കുന്നു: <span id="liveHeard">' + esc(t.live || '…') + '</span></span></div><button class="btn stopread big" id="doneBtn" data-act="readDone"' + (t.fin ? ' disabled' : '') + '>' + (t.fin ? '⏳ പരിശോധിക്കുന്നു…' : '⏹️ വായിച്ചു കഴിഞ്ഞു') + '</button><p class="small">ചോദ്യം മുഴുവൻ ശരിയായി വായിച്ചാൽ ഇത് തനിയെ നിൽക്കും. ഇടയ്ക്ക് നിർത്തിയാലും കുഴപ്പമില്ല.</p>'
+        + '<div class="rdbtns">' + typeBtn + '</div>' + (t.type ? rdForm : '');
+      else {
+        h += '<div class="rdbtns">' + (canMic ? '<button class="btn gold big" data-act="readNow">' + (t.miss || g.wa ? '🔁 വീണ്ടും വായിക്കൂ' : '🎤 ചോദ്യം ഉറക്കെ വായിക്കാൻ തൊടുക') + '</button>' : '') + (typeOn ? '' : typeBtn) + '</div>';
+        if (typeOn) h += (!canMic || S.micMsg ? '<div class="readbad micfail">🎤 മൈക്ക് കിട്ടിയില്ല. ടൈപ്പ് ചെയ്താൽ മതി.</div>' : '') + rdForm;
+      }
     } else {
       h += '<div class="readok">✅ ശരിയായി വായിച്ചു. ഇനി ശരിയുത്തരം <b>ടൈപ്പ് ചെയ്യൂ</b>.</div>' + (g.wa && q ? '<div class="readbad wrongans">ശരിയുത്തരം: «<b class="rightans">' + esc(q.o[q.a]) + '</b>»</div>' : '') +
         '<form class="ansform" id="ansForm" autocomplete="off"><input id="ansIn" type="text" enterkeyhint="send" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="120" placeholder="ഉത്തരം ടൈപ്പ് ചെയ്യുക..." aria-label="ഉത്തരം"><button class="btn gold big" type="submit" id="ansBtn">അയക്കുക ➜</button></form>';
@@ -169,8 +175,10 @@ function renderGame() {
     if (admin && !S.solo) h += takeoverHtml() + '<div class="card"><button class="btn sec" data-act="reset">⏹️ കളി നിർത്തി ലോബിയിലേക്ക്</button></div>';
   }
   h += '<button class="btn sec" data-act="leave">' + (S.solo ? 'സോളോ നിർത്തുക' : 'റൂം വിടുക') + '</button>';
-  var ae = document.activeElement, had = !!(ae && ae.id === 'ansIn'), cs = had ? ae.selectionStart : 0;
+  var ae = document.activeElement, aid = ae && (ae.id === 'ansIn' || ae.id === 'rdIn') ? ae.id : '', had = aid === 'ansIn', cs = aid ? ae.selectionStart : 0;
   $('#game').innerHTML = h;
+  var ri = $('#rdIn');
+  if (ri && S.t) { ri.value = S.t.qtyped || ''; if (aid === 'rdIn' || S.t.rdfocus || S.t.rfk !== S.t.pk) { S.t.rdfocus = 0; S.t.rfk = S.t.pk; try { ri.focus(); var cp2 = aid === 'rdIn' ? cs : ri.value.length; ri.setSelectionRange(cp2, cp2); } catch (e) {} } }
   var ai = $('#ansIn');
   if (ai && S.t) { ai.value = S.t.typed || ''; if (had || S.t.afocus !== S.t.pk) { S.t.afocus = S.t.pk; try { ai.focus(); var cp = had ? cs : ai.value.length; ai.setSelectionRange(cp, cp); } catch (e) {} } }
 }

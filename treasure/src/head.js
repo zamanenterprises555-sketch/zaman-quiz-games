@@ -18,7 +18,7 @@ var firebaseConfig = {
 };
 var ACADEMY = 'https://zamanenterprises555-sketch.github.io/zaman-smartphone-repair-academy/';
 var ROOMS = 'treasureRooms/', PF = 't'; // admin proofs for a room: rallyProof/t{CODE}, rallySProof/t{CODE}
-var APP_V = '1.3.2';
+var APP_V = '1.4.0';
 var E = window.Engine, T = window.TH, Z = window.ZSpeech, BASE_QS = (typeof questionSets !== 'undefined') ? questionSets : {}, QS = BASE_QS;
 var db = null;
 try { if (window.firebase) { firebase.initializeApp(firebaseConfig); db = firebase.database(); var emu = null; try { emu = JSON.parse(localStorage.getItem('zrr_emu') || 'null'); } catch (e) {} if (emu && emu.h) db.useEmulator(emu.h, emu.p); } } catch (e) { db = null; } // zrr_emu: local testing only

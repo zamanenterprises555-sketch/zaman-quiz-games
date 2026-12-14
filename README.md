@@ -10,7 +10,7 @@ Live: https://zamanenterprises555-sketch.github.io/zaman-quiz-games/
 | `cricket/` | Zaman Cricket Quiz (v2.2.1) | built here: cricket/src/ + cricket/cengine.js + shared admin/question code of rally/app.js (tools/build_cricket.py) |
 | `football/` | Zaman Football Quiz | zaman-football-quiz |
 | `rally/` | Zaman Repair Rally | zaman-repair-rally |
-| `treasure/` | Zaman Treasure Hunt (v1.3.2) | built here: `treasure/src/` + shared admin/question code of `rally/app.js` (`tools/build_treasure.py`) |
+| `treasure/` | Zaman Treasure Hunt (v1.4.0) | built here: `treasure/src/` + shared admin/question code of `rally/app.js` (`tools/build_treasure.py`) |
 
 * Each game is copied unchanged (rooms, admin / sub-admin logic, verify queue, takeover, score cards …). Only the page head
   (manifest link) and a "🏠 Home" bar were added, and the game's own service-worker registration was removed (`tools/sync_games.py`).
@@ -34,6 +34,7 @@ Firebase Console → Realtime Database → Rules. Rebuild with `python3 tools/bu
 * v1.3.0 Final Round (door 5 = treasure door): every player at door 5 gets his OWN question (not the 4 shared ones, not another player's; a small set reshuffles). One try: wrong = no right answer shown, door stays shut, turn passes at once. Right = door 5 opens with the answer time; when everybody had a turn the FASTEST right answer takes the treasure (tie: smaller total reading time, then order). Nobody right = the final round repeats with new questions. New `g` fields (`fq`, `fr`, `fu`, `seed`, `frep`) need no Firebase rules change.
 * v1.3.1 Reading check: Unicode bold letters (NFKC), anusvara ം + consonant = nasal conjunct (കംപോണന്റ് = കമ്പോണന്റ്), Malayalam-written English words heard in English letters (കപ്പാസിറ്റർ = capacitor), doubled / close consonants in longer words. Wrong or skipped words still fail.
 * v1.3.2 Live listening: the mic streams interim text (shown on screen) and switches off the instant the whole question is read; «⏹️ വായിച്ചു കഴിഞ്ഞു» (ZSpeech.finish, max 600 ms) checks what was heard so far. No silence timer.
+* v1.4.0 (hub v2.3.0) No microphone / microphone does not work: «⌨️ ടൈപ്പ് ചെയ്യുക» beside 🎤 (opens by itself when SpeechRecognition is missing or the mic is refused / errors: not-allowed, service-not-allowed, audio-capture, network, start failure, with the note «🎤 മൈക്ക് കിട്ടിയില്ല. ടൈപ്പ് ചെയ്താൽ മതി.»). The player types the IDEA of the question (#rdIn, «ചോദ്യം (ആശയം മതി)»); treasure/qidea.js (window.ZTreasureQ.judgeQuestion, a copy of the Cricket idea checker: stop words, Malayalam inflection / signs, number guard, pasted answer / option rejected) decides. Right = same as a successful reading (read), then the typed answer as before; wrong = same as a failed reading (try, «ചോദ്യത്തിന്റെ ആശയം ശരിയായില്ല, വീണ്ടും ശ്രമിക്കൂ»). Tests: tests/treasure.qidea.test.js, tests/treasure.typed.e2e.js.
 * Edit `treasure/src/*.js`, then `python3 tools/build_treasure.py` (also after rally/app.js changes).
 * Tests: `node tests/treasure.engine.test.js`; `node tests/treasure.speech.test.js`; `node tests/treasure.answer.test.js`; `tests/treasure.e2e.js` (emulator + fake mic `localStorage.zth_mock=1`, `ZTH.say(text)`).
 

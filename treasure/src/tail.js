@@ -20,6 +20,7 @@ document.addEventListener('click', function (ev) {
   else if (a === 'skip') { if (S.room && S.room.g && confirm(nm(S.room.g.turn) + '-ന്റെ ഊഴം ഒഴിവാക്കണോ?')) dispatch({ type: 'skip', turn: S.room.g.turn }); }
   else if (a === 'readNow') startRead();
   else if (a === 'readDone') finishRead();
+  else if (a === 'typeNow') typeNow();
   else if (a === 'addqRace') openRaceEditor();
   else if (a === 'sheetClose') closeSheet();
   else if (a === 'claimRoom') { S.claimFailed = false; if (S.room && S.room.status !== 'lobby' && !confirm('ഈ റൂം ഏറ്റെടുക്കണോ?')) return; claimRoom(); }
@@ -58,8 +59,8 @@ document.addEventListener('click', function (ev) {
   else if (a === 'copyPage') copy(baseUrl());
   else if (a === 'myLink') { var u = rejoinUrl(); if (u) copy(u, 'നിങ്ങളുടെ സ്വന്തം റീജോയിൻ ലിങ്ക് കോപ്പി ചെയ്തു. ആർക്കും അയക്കരുത്'); }
 });
-document.addEventListener('submit', function (ev) { if (ev.target && ev.target.id === 'ansForm') { ev.preventDefault(); submitAnswer(); } });
-document.addEventListener('input', function (ev) { if (ev.target && ev.target.id === 'ansIn' && S.t) S.t.typed = ev.target.value; });
+document.addEventListener('submit', function (ev) { if (ev.target && ev.target.id === 'ansForm') { ev.preventDefault(); submitAnswer(); } else if (ev.target && ev.target.id === 'rdForm') { ev.preventDefault(); submitIdea(); } });
+document.addEventListener('input', function (ev) { if (!ev.target || !S.t) return; if (ev.target.id === 'ansIn') S.t.typed = ev.target.value; else if (ev.target.id === 'rdIn') S.t.qtyped = ev.target.value; });
 document.getElementById('sheet').addEventListener('click', function (ev) { if (ev.target.id === 'sheet') closeSheet(); });
 function copy(t, msg) {
   var done = function () { toast(msg || 'ലിങ്ക് കോപ്പി ചെയ്തു', true); };
