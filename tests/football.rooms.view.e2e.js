@@ -1,4 +1,4 @@
-// Football Quiz v2.0.0 room screens WITHOUT Firebase: room states are built with the real rules (fengine.js) inside the page and drawn
+// Football Quiz v2.1.0 room screens WITHOUT Firebase: room states are built with the real rules (fengine.js) inside the page and drawn
 // for the admin, a player and a spectator (Firebase scripts blocked; nothing online). Real multi-phone rooms need the Firebase emulator (no Java here).
 // NODE_PATH=<playwright node_modules> PWX=<chrome> BASE=http://127.0.0.1:8767/ SH=/workspace/quiz-hub/shots/football-v2.4.0/ node tests/football.rooms.view.e2e.js
 const { chromium } = require('playwright'); const fs = require('fs');
@@ -18,10 +18,15 @@ let fails = 0, passes = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FA
     [['a0', 'അൻവർ', '9800000010'], ['a1', 'ഫിർദൗസ്', '9800000011'], ['a2', 'റഹീം', '9800000012'], ['b0', 'സലീം', '9700000010'], ['b1', 'ജാഫർ', '9700000011']].forEach(x => R({ type: 'join', pid: x[0], name: x[1], ph: x[2], by: x[0] }));
     R({ type: 'join', pid: 's0', name: 'കാണി', by: 's0' });
     ['a0', 'a1', 'a2'].forEach(id => R({ type: 'role', role: 'a', pid: id, by: 'adm' })); ['b0', 'b1'].forEach(id => R({ type: 'role', role: 'b', pid: id, by: 'adm' }));
-    if (steps >= 1) { R({ type: 'start', seed: 4242, tw: 'a', by: 'adm' }); now += T.TOSS_MS; R({ type: 'next', by: 'a0' }); now -= 20000; room.g.cur.at = now - 20000; }
-    if (steps >= 2) R({ type: 'ans', pid: 'a0', ok: true, by: 'a0' });
-    if (steps >= 3) { R({ type: 'ans', pid: 'a1', ok: true, by: 'a1' }); R({ type: 'ans', pid: 'a2', ok: true, by: 'a2' }); }
-    if (steps >= 4) { now += T.RES_MS; R({ type: 'next', by: 'a0' }); room.g.k -= T.HALF_MS + 60000; R({ type: 'ans', pid: 'b0', ok: false, by: 'b0' }); now += T.RES_MS; R({ type: 'next', by: 'a0' }); }
+    if (steps >= 1) { R({ type: 'start', seed: 4242, tw: steps >= 5 ? 'b' : 'a', by: 'adm' }); now += T.TOSS_MS; R({ type: 'next', by: 'a0' }); now -= 20000; room.g.cur.at = now - 20000; }
+    if (steps >= 2 && steps < 5) R({ type: 'ans', pid: 'a0', ok: true, typed: 'അർദ്ധചാലകം', by: 'a0' });
+    if (steps === 3 || steps === 4) { R({ type: 'ans', pid: 'a1', ok: true, typed: 'ഓഡിയോ', by: 'a1' }); R({ type: 'ans', pid: 'a2', ok: true, typed: 'കുറഞ്ഞ വോൾട്ടേജ്', by: 'a2' }); }
+    if (steps === 5 || steps === 6) { // team B attacks: b0 types a wrong answer (5) / answers and b1 never does -> timeout (6)
+      
+      if (steps === 5) R({ type: 'ans', pid: 'b0', ok: false, typed: 'തെറ്റായ ഉത്തരം', by: 'b0' });
+      else { R({ type: 'ans', pid: 'b0', ok: true, typed: 'ശരിയുത്തരം', by: 'b0' }); now = room.g.cur.at + T.ANS_MS + T.GRACE_MS + 50; R({ type: 'timeout', by: 'a0' }); }
+    }
+    if (steps === 4) { now += T.RES_MS; R({ type: 'next', by: 'a0' }); room.g.k -= T.HALF_MS + 60000; R({ type: 'ans', pid: 'b0', ok: false, by: 'b0' }); now += T.RES_MS; R({ type: 'next', by: 'a0' }); }
     ZFQ.S.solo = false; ZFQ.S.me = who; ZFQ.S.code = 'TEST42'; ZFQ.S.room = room; ZFQ.render();
     return { status: room.status, phase: room.g && room.g.phase };
   }, [who, steps]);
@@ -49,6 +54,16 @@ let fails = 0, passes = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FA
   s = await view('adm', 4);
   ok(await p.evaluate(() => !!document.querySelector('#resumeBtn') && document.querySelectorAll('#game [data-act=roomSet]').length >= 2 && !!document.querySelector('[data-act=reset]')), 'half time (admin): set picker + start 2nd half + stop match');
   await p.screenshot({ path: SH + 'r5-halftime-admin.png' });
+  // ---- v2.1.0: the result list (everybody: player of the team, other team, admin, spectator)
+  for (const who of ['a1', 'b0', 'b1', 'adm', 's0']) {
+    s = await view(who, 5);
+    ok(s.phase === 'res' && await p.evaluate(() => { const rows = [...document.querySelectorAll('#resList .rl')]; return rows.length === 2 && rows.some(x => /bad/.test(x.className) && x.textContent.includes('തെറ്റായ ഉത്തരം') && /ശരിയുത്തരം/.test(x.textContent)) && rows.some(x => /off/.test(x.className) && /ഉത്തരം കൊടുക്കും മുൻപേ ആക്രമണം തീർന്നു/.test(x.textContent)); }), 'result list (' + who + '): ❌ with the typed + right answer, ➖ «ഉത്തരം കൊടുക്കും മുൻപേ ആക്രമണം തീർന്നു»');
+  }
+  await p.evaluate(() => document.querySelector('#resList').scrollIntoView()); await p.screenshot({ path: SH + 'r6-resultlist-spectator.png' });
+  s = await view('a1', 6);
+  ok(s.phase === 'res' && await p.evaluate(() => { const rows = [...document.querySelectorAll('#resList .rl')]; return rows.some(x => /ok/.test(x.className) && /✅/.test(x.textContent)) && rows.some(x => /late/.test(x.className) && /⏳/.test(x.textContent) && /സമയം കഴിഞ്ഞു/.test(x.textContent)); }), 'result list: ✅ for the right one, ⏳ «സമയം കഴിഞ്ഞു» for the one who did not answer in 1 minute');
+  s = await view('adm', 3);
+  ok(await p.evaluate(() => document.querySelectorAll('#resList .rl.ok').length === 3 && !document.querySelector('#resList .rl.bad')), 'result list after a goal: all 3 ✅');
   ok(await p.evaluate(() => !!document.querySelector('#chatBtn')), 'room chat button in the top bar');
   ok(errs.length === 0, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
   await b.close();

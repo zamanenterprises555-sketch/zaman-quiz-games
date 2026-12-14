@@ -140,5 +140,21 @@ ok(s.g.phase === 'q' && Object.keys(s.g.cur.qs).sort().join() === 'm1,me', 'solo
 let r1 = F.reduce(s, { type: 'ans', pid: 'm1', ok: true, by: 'm1', now: 9000 }, QS); ok(!r1.error, 'solo: a computer player answers'); s = r1.room;
 s = F.reduce(s, { type: 'ans', pid: 'me', ok: true, by: 'solo', now: 9500 }, QS).room; ok(s.g.last.k === 'goal' && s.g.sc.a === 1, 'solo: both right = goal');
 
+// ---- v2.1.0: the result list data (everybody sees it after an attack)
+ok(F.RES_MS === 5000, 'result pause is 5 s');
+m = mk(3, 2); kick(m, 'a'); T += 4000; m.R({ type: 'ans', pid: 'a0', ok: true, typed: '  Thermistor   ', by: 'a0' }); T += 1000; m.R({ type: 'ans', pid: 'a1', ok: false, typed: 'തെറ്റ്', by: 'a1' });
+let L = m.g.last; ok(m.g.phase === 'res' && L.k === 'miss' && Object.keys(L.qs).sort().join() === 'a0,a1,a2', 'result: the whole team is listed (all 3 members + their questions)');
+ok(L.ans.a0.ok === true && L.ans.a0.x === 'Thermistor' && L.ans.a1.ok === false && L.ans.a1.x === 'തെറ്റ്', 'result: right / wrong + the typed answer of each player');
+ok(!L.ans.a2, 'result: a player who had not answered when the attack ended early has no answer (shown as «ഉത്തരം കൊടുക്കും മുൻപേ ആക്രമണം തീർന്നു»)');
+ok(F.clock(m.g, m.g.until) - F.clock(m.g, m.g.until - F.RES_MS) === F.RES_MS, 'the 5 s result pause is part of the game clock');
+ok(!!m.R({ type: 'ans', pid: 'a2', ok: true, typed: 'x', by: 'a2' }).error, 'the late player cannot answer after the attack ended');
+after(m); ok(m.g.cur.t === 'b' && !m.g.cur.ans.b0, 'next attack starts clean');
+m = mk(3, 2); kick(m, 'a'); const t0 = m.g.cur.at; m.R({ type: 'ans', pid: 'a0', ok: true, typed: 'ശരി', by: 'a0', now: t0 + 5000 });
+m.R({ type: 'timeout', by: 'b0', now: t0 + F.ANS_MS + F.GRACE_MS + 5 }); L = m.g.last;
+ok(L.k === 'miss' && L.ans.a0.ok && !L.ans.a0.t && L.ans.a1.t === 1 && L.ans.a2.t === 1 && L.ans.a1.x === '' && !L.ans.a1.ok, 'result: timeout = ⏳ for the players who did not answer, the right one stays ✅');
+m = mk(2, 2); kick(m, 'b'); attack(m, []); ok(m.g.last.ans.b0.ok && m.g.last.ans.b1.ok && Object.keys(m.g.last.ans).length === 2, 'result after a goal: everybody ✅');
+m = mk(1, 1); kick(m, 'a'); T += F.HALF_MS; attack(m, []); after(m); m.R({ type: 'resume', by: 'adm' }); T += F.HALF_MS; attack(m, []); after(m);
+ok(m.g.pen && m.g.cur.pen === 1, 'penalty setup'); attack(m, ['a0', 'b0']); ok(m.g.last.pen === 1 && Object.keys(m.g.last.qs).length === 1 && m.g.last.ans[Object.keys(m.g.last.qs)[0]], 'result list also exists for a penalty kick (one kicker)');
+
 console.log('\n' + passes + ' passed, ' + fails + ' failed');
 process.exit(fails ? 1 : 0);

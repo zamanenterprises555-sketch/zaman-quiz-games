@@ -23,10 +23,11 @@ const myTurn = (p, ms) => until(p, s => s.status !== 'playing' || (s.phase === '
 (async () => {
   const b = await chromium.launch({ executablePath: process.env.PWX, args: ['--no-sandbox'] });
   const p = await phone(b);
-  await p.goto(BASE + 'football/'); await p.waitForFunction(() => window.ZFQ && ZFQ.V === '2.0.0', null, { timeout: 12000 }).catch(() => {});
-  ok(await p.evaluate(() => !!(window.ZFQ && ZFQ.V === '2.0.0')), 'football app v2.0.0 starts without Firebase (Solo works offline)');
+  await p.goto(BASE + 'football/'); await p.waitForFunction(() => window.ZFQ && ZFQ.V === '2.1.0', null, { timeout: 12000 }).catch(() => {});
+  ok(await p.evaluate(() => !!(window.ZFQ && ZFQ.V === '2.1.0')), 'football app v2.1.0 starts without Firebase (Solo works offline)');
   const rules = await p.evaluate(() => (document.querySelector('details.rules') || {}).textContent || '');
   ok(/ടോസ്/.test(rules) && /ഒരു മിനിറ്റ/.test(rules) && /എല്ലാവരും ശരിയാക്കിയാൽ ഗോൾ/.test(rules) && /ഒരാൾ തെറ്റിച്ചാൽ/.test(rules) && /20 മിനിറ്റ്/.test(rules) && /ഹാഫ് ടൈം/.test(rules) && /വീണ്ടും വരില്ല/.test(rules) && /പെനാൽറ്റി/.test(rules), 'Malayalam rules on the home screen: toss, 1 minute, all right = goal, one wrong = turnover, 20 min, half time, no repeats, penalties');
+  ok(/ഉത്തരത്തിന്റെ ആശയം ശരിയായാൽ മതി; നമ്പറുകൾ കൃത്യമാകണം/.test(rules) && /ഉത്തരം കൊടുക്കും മുൻപേ ആക്രമണം തീർന്നു/.test(rules), 'rules: idea of the answer is enough, numbers exact; result list explained');
   ok(await p.evaluate(() => !!document.querySelector('details.rules[open]')), 'rules open on the home screen');
   ok(await p.evaluate(() => [...document.querySelectorAll('#home img')].length === 0 && !!document.querySelector('.fqhero svg')), 'home pictures are SVG objects only (no photos)');
   ok(await p.evaluate(() => /സൂപ്പർ അഡ്മിൻ|ചോദ്യം ചേർക്കുക \/ ലോഗിൻ/.test(document.querySelector('#home').textContent)), 'question / admin login button (Rally admin system) on the home screen');
@@ -48,24 +49,38 @@ const myTurn = (p, ms) => until(p, s => s.status !== 'playing' || (s.phase === '
   await p.waitForSelector('#ansIn'); ok(await p.evaluate(() => !document.querySelector('.opt') && !!document.querySelector('#ansIn')), 'no options: a typing box');
   await shot(p, '4-question.png');
   let q = await myQ(p); const n0 = s.cur.n;
-  await p.fill('#ansIn', q.o[q.a]); await p.click('#ansBtn');
+  const idea = await p.evaluate(() => { const g = ZFQ.S.room.g, q = ZFQ.T.qOf(ZFQ.qs(), g.cur.qs[ZFQ.S.me]), F = window.ZFootballAnswer, kw = F.keywords(String(q.o[q.a])), need = Math.min(kw.length, kw.length <= 2 ? 1 : kw.length <= 5 ? 2 : 3); const full = String(q.o[q.a]); for (const sel of [kw.slice(0, need), kw.slice(-need)]) { const t = sel.map(k => k.t).join(' '); if (t && t.length < full.length && F.judge(t, q)) return t; } return full; });
+  await p.fill('#ansIn', idea); await p.click('#ansBtn'); console.log('  typed (idea of the answer): ' + idea + '  | right: ' + q.o[q.a]);
   s = await until(p, x => x.last && x.last.n === n0);
   ok(s.last.ans[s.me] && s.last.ans[s.me].ok && s.last.k === 'goal' && s.sc.a === 1, 'all right (me + team mate) = GOAL');
   await p.waitForSelector('#resCard'); await shot(p, '5-goal.png');
+  let rl = await p.evaluate(() => [...document.querySelectorAll('#resList .rl')].map(x => ({ c: x.className, t: x.textContent })));
+  ok(rl.length === 2 && rl.every(x => /ok/.test(x.c) && /✅/.test(x.t) && /ടൈപ്പ് ചെയ്തത്/.test(x.t) && /ശരിയുത്തരം/.test(x.t)), 'result list after the goal (Solo): both players ✅ with the typed answer and the right answer');
+  ok(await p.evaluate(() => /ഞാൻ/.test(document.querySelector('#resList').textContent) && /സഹതാരം/.test(document.querySelector('#resList').textContent)), 'result list names me and the computer team mate');
+  await p.evaluate(() => document.querySelector('#resList').scrollIntoView()); await shot(p, '10-resultlist-goal.png');
   ok(s.poss === 'b', 'after the goal the ball goes to team B');
   // computer team misses -> ball back to us
   s = await until(p, x => x.last && x.last.t === 'b'); ok(s.last.k === 'miss' && s.poss === 'a', 'computer team wrong = ball back to my team');
   // ---- wrong answer: turnover
   s = await myTurn(p); const n1 = s.cur.n; q = await myQ(p);
+  await p.evaluate(() => Object.keys(ZFQ.S.bot).forEach(k => { const b = ZFQ.S.bot[k]; if (!b.done) b.at += 30000; })); // the computer team mate is still typing
   await p.fill('#ansIn', 'തെറ്റായ ഉത്തരം xyz'); await p.click('#ansBtn');
   s = await until(p, x => x.last && x.last.n === n1);
   ok(s.last.k === 'miss' && !s.last.ans[s.me].ok && s.poss === 'b' && s.sc.a === 1, 'my wrong answer = no goal, the ball goes to the other team');
   await p.waitForSelector('#resCard'); ok(await p.evaluate(() => /ശരിയുത്തരം/.test(document.querySelector('#resCard').parentNode.textContent)), 'the right answer is shown after a wrong one'); await shot(p, '6-miss.png');
+  rl = await p.evaluate(() => [...document.querySelectorAll('#resList .rl')].map(x => ({ c: x.className, t: x.textContent })));
+  const me = rl.find(x => /ഞാൻ/.test(x.t)), mate = rl.find(x => /സഹതാരം/.test(x.t));
+  ok(me && /bad/.test(me.c) && /❌/.test(me.t) && me.t.includes('തെറ്റായ ഉത്തരം xyz') && me.t.includes(q.o[q.a]), 'result list: my ❌ with what I typed and the right answer');
+  ok(mate && /off/.test(mate.c) && /ഉത്തരം കൊടുക്കും മുൻപേ ആക്രമണം തീർന്നു/.test(mate.t), 'result list: the team mate who had not answered: «ഉത്തരം കൊടുക്കും മുൻപേ ആക്രമണം തീർന്നു»');
+  await p.evaluate(() => document.querySelector('#resList').scrollIntoView()); await shot(p, '11-resultlist-wrong.png');
   // ---- 1 minute without an answer = wrong
   s = await myTurn(p); const n2 = s.cur.n;
   await p.evaluate(() => { const g = ZFQ.S.room.g; g.cur.at -= 62000; });
   s = await until(p, x => x.last && x.last.n === n2, 15000);
   ok(s.last.k === 'miss' && s.last.ans[s.me] && s.last.ans[s.me].t === 1, 'no answer within 1 minute = wrong (turnover)');
+  await p.waitForSelector('#resList'); rl = await p.evaluate(() => [...document.querySelectorAll('#resList .rl')].map(x => ({ c: x.className, t: x.textContent })));
+  ok(rl.some(x => /late/.test(x.c) && /⏳/.test(x.t) && /സമയം കഴിഞ്ഞു/.test(x.t) && /ഞാൻ/.test(x.t)), 'result list: ⏳ «സമയം കഴിഞ്ഞു» for my timeout');
+  await p.evaluate(() => document.querySelector('#resList').scrollIntoView()); await shot(p, '12-resultlist-timeout.png');
   // ---- half time at 10:00 (the clock is moved forward), set change, 2nd half
   await p.evaluate(() => { const g = ZFQ.S.room.g; g.k -= 10 * 60000; });
   s = await until(p, x => x.phase === 'half', 40000); ok(s.phase === 'half', 'HALF TIME after 10:00');
@@ -83,7 +98,7 @@ const myTurn = (p, ms) => until(p, s => s.status !== 'playing' || (s.phase === '
   // play the shootout: I score my kicks, the computer misses
   for (let i = 0; i < 12; i++) {
     s = await until(p, x => x.status !== 'playing' || (x.phase === 'q' && x.cur && (x.cur.qs[x.me] ? !x.cur.ans[x.me] : false)), 20000);
-    if (s.status !== 'playing') break;
+    if (s.status !== 'playing') break; if (!s.cur || !s.cur.qs[s.me] || s.cur.ans[s.me]) { console.log('  (penalty wait: phase ' + s.phase + ')'); continue; }
     q = await myQ(p); await p.fill('#ansIn', q.o[q.a]); await p.click('#ansBtn'); await p.waitForTimeout(300);
   }
   s = await until(p, x => x.status === 'finished', 30000);

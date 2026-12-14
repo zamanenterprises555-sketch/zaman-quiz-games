@@ -10,12 +10,12 @@ Object.keys(questionSets).forEach(k => (questionSets[k] || []).forEach(q => {
   ok(F.judge(q.o[q.a], q), 'right answer passes: ' + q.q);
   q.o.forEach((o, i) => { if (i !== q.a && o.trim().toLowerCase() !== q.o[q.a].trim().toLowerCase()) ok(!F.judge(o, q), 'wrong option blocked: ' + o); });
   ok(!F.judge('', q) && !F.judge('xyz', q), 'empty / gibberish blocked');
-  const sample = [q.o[q.a], q.o[q.a] + '.', q.o[q.a].toLowerCase(), q.o[(q.a + 1) % q.o.length]]; if (sample.every(s => F.judge(s, q) === C.judge(s, q))) same++;
+  const sample = [q.o[q.a], q.o[q.a] + '.', q.o[q.a].toLowerCase(), q.o[(q.a + 1) % q.o.length]]; if (sample.every(s => F.strictJudge(s, q) === C.judge(s, q))) same++;
 }));
 const q1 = { q: 'ബാറ്ററി വോൾട്ടേജ്?', o: ['3.7V', '5.0V', '1.5V', '12V'], a: 0 };
 ok(F.judge('3.7 V', q1) && !F.judge('5.0V', q1) && !F.judge('3.8V', q1), 'numbers strict');
 const q2 = { q: 'x', o: ['കപ്പാസിറ്റർ', 'റെസിസ്റ്റർ', 'ഇൻഡക്ടർ', 'ഡയോഡ്'], a: 0 };
 ok(F.judge('കപ്പാസിറ്റര്', q2) && F.judge('കപാസിറ്റർ', q2), 'small Malayalam sign / spelling slips are fine');
-ok(same === n, 'same result as the Cricket checker (' + same + '/' + n + ')');
-console.log(fails ? fails + ' FAILED' : 'ALL PASS: ' + n + ' questions (right passes, wrong options / empty / gibberish blocked), numbers strict, Malayalam slips ok, same as Cricket');
+ok(same === n, 'the strict first pass (strictJudge) gives the same result as the Cricket checker (' + same + '/' + n + ')');
+console.log(fails ? fails + ' FAILED' : 'ALL PASS: ' + n + ' questions (right passes, wrong options / empty / gibberish blocked), numbers strict, Malayalam slips ok, strict pass same as Cricket (the idea checker: tests/football.idea.test.js)');
 process.exit(fails ? 1 : 0);

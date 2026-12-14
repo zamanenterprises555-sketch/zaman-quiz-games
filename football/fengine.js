@@ -3,6 +3,8 @@
  * the rally engine (window.Engine). Rooms in Firebase footballRooms/ (the football path; rules unchanged: v === 1, host, status, players),
  * new rooms are marked gm: 'fq2' (old v1 football rooms are refused by the new app).
  * Match (hub v2.4.0):
+ * v2.1.0: a typed answer is checked by the idea of the right answer (fanswer.js); after every attack / penalty kick (RES_MS = 5 s, the clock keeps running)
+ *  everybody sees the result list: per player right / wrong with the typed and the right answer, timeout, or «attack ended before he answered».
  *  1. computer toss: the ball goes to one team.
  *  2. every member of the team with the ball gets a DIFFERENT question of the chosen set, no options: he types the answer within 1 minute
  *     (ANS_MS), all at the same time, each on his own phone. No answer in 1 minute = wrong.
@@ -19,7 +21,7 @@
   'use strict';
   var R = root.Engine || (typeof module !== 'undefined' && module.exports ? require('../rally/engine.js') : null);
   var MAX_TEAM = 11, ROOM_V = 1, GM = 'fq2', ANS_MS = 60000, GRACE_MS = 1500, GAME_MS = 20 * 60000, HALF_MS = 10 * 60000,
-    TOSS_MS = 4000, RES_MS = 4000, HT_AUTO_MS = 5 * 60000, PENS = 5, PEN_MAX = 10, MAX_PLAYERS = 40;
+    TOSS_MS = 4000, RES_MS = 5000, HT_AUTO_MS = 5 * 60000, PENS = 5, PEN_MAX = 10, MAX_PLAYERS = 40;
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function rnd(seed) { var s = (seed >>> 0) || 1; return function () { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
   function shuffle(a, r) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(r() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
@@ -187,7 +189,7 @@
     }
     if (t === 'timeout') { // the 1 minute is over (anybody may say it, the rules check the time): no answer = wrong
       if (!ansLate(room, now)) return err('?');
-      Object.keys(g.cur.qs).forEach(function (id) { if (!g.cur.ans[id]) g.cur.ans[id] = { ok: false, t: 1, ms: ANS_MS }; });
+      Object.keys(g.cur.qs).forEach(function (id) { if (!g.cur.ans[id]) g.cur.ans[id] = { ok: false, t: 1, ms: ANS_MS, x: '' }; });
       resolve(room, now, qs); return done();
     }
     if (t === 'ans') { // one typed answer (checked in the phone), one try
@@ -197,7 +199,7 @@
       if (!(a.by === pid || (room.solo && (a.by === 'solo' || (pl && pl.bot))))) return err('ഇപ്പോൾ നിങ്ങളുടെ ഊഴം അല്ല');
       if (g.cur.ans[pid]) return err('ഉത്തരം ഇതിനകം നൽകി');
       var late = ansLate(room, now) || now - g.cur.at > ANS_MS + GRACE_MS;
-      g.cur.ans[pid] = { ok: !!a.ok && !late, ms: Math.max(0, now - g.cur.at) }; if (late) g.cur.ans[pid].t = 1;
+      g.cur.ans[pid] = { ok: !!a.ok && !late, ms: Math.max(0, now - g.cur.at), x: String(a.typed == null ? '' : a.typed).replace(/\s+/g, ' ').trim().slice(0, 80) }; if (late) g.cur.ans[pid].t = 1; // x = what he typed (shown to everybody after the attack)
       var ids2 = Object.keys(g.cur.qs);
       if (!g.cur.ans[pid].ok || ids2.every(function (id) { return !!g.cur.ans[id]; })) resolve(room, now, qs); // one wrong ends the attack at once
       return done();

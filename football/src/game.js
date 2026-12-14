@@ -180,7 +180,8 @@ function botTick(now) { // computer players type their answers
     var k = stepKey(r) + '|' + id, b = S.bot[k];
     if (!b) { var x = T.botAns(p.skill); b = S.bot[k] = { at: g.cur.at + x.ms, ok: x.ok }; }
     if (b.done || now < b.at) return; b.done = 1;
-    dispatch({ type: 'ans', pid: id, ok: b.ok, by: id }, true);
+    var bq = T.qOf(QS, g.cur.qs[id]), wrong = bq ? bq.o.filter(function (x, i) { return i !== bq.a; }) : [], tx = bq ? (b.ok ? String(bq.o[bq.a]) : String(wrong[Math.floor(Math.random() * Math.max(1, wrong.length))] || '—')) : '';
+    dispatch({ type: 'ans', pid: id, ok: b.ok, typed: tx, by: id }, true);
   });
 }
 
@@ -206,7 +207,7 @@ function submitAnswer() {
   S.myRes = { key: sk, ok: ok, typed: av, right: q.o[q.a] };
   t.typed = '';
   toast(ok ? '✅ ശരി!' : '❌ തെറ്റായി. ശരിയുത്തരം: ' + q.o[q.a], ok);
-  dispatch({ type: 'ans', pid: S.me, ok: ok });
+  dispatch({ type: 'ans', pid: S.me, ok: ok, typed: av });
 }
 // ------------------------------------------------------------ ticking: the 1 minute answer timer, the match clock, the toss / goal pictures, computer players
 function tick() {

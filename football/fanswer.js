@@ -1,5 +1,6 @@
-/* Zaman Football Quiz v2 (hub v2.4.0): a COPY of cricket/canswer.js (the Cricket lenient typed answer checker), renamed to window.ZFootballAnswer.
- * Football only: cricket/canswer.js is not changed. Copy it again from cricket/canswer.js if the Cricket checker is improved. Original notes below. */
+/* Zaman Football Quiz (hub v2.4.1, Football v2.1.0): a COPY of cricket/canswer.js (the Cricket lenient typed answer checker), renamed to window.ZFootballAnswer, plus judgeAnswer:
+ * the IDEA of the stored right answer is enough (key words 1->1, 2->1, 3-5->2, 6+->3; numbers exact; with options the right option must beat the wrong ones).
+ * ZFootballAnswer.judge = strictJudge (the old strict checker, first pass) OR judgeAnswer. Football only: cricket/canswer.js is not changed. Original notes below. */
 /* Zaman Cricket Quiz - LENIENT typed answer checker (v2.1.1) + question idea checker judgeQuestion (v2.2.0). 100% in the phone. Cricket Quiz ONLY (Treasure Hunt keeps treasure/answer.js).
  * window.ZFootballAnswer.judge(typed, q):
  *   1. the normal checker window.ZAnswer.judge (treasure/answer.js, unchanged) says yes -> yes.
@@ -100,7 +101,7 @@
     var worst = 0; q.o.forEach(function (o, i) { if (i !== q.a && o != null) worst = Math.max(worst, score(typed, o)); });
     return r > worst;
   }
-  function judge(typed, q) {
+  function strictJudge(typed, q) {
     var Z = root.ZAnswer;
     try { if (Z && Z.judge && Z.judge(typed, q) === true) return true; } catch (e) { /* the lenient matcher still runs */ }
     return lenient(typed, q);
@@ -180,7 +181,48 @@
     }
     return true;
   }
-  var api = { judge: judge, judgeQuestion: judgeQuestion, keywords: keywords, lenient: lenient, score: score, clean: clean, mlLoose: mlLoose, mlSkel: mlSkel, expand: expand, numsEqual: numsEqual, ed: ed };
+  // ======================================================================== v2.1.0 FOOTBALL: the IDEA of the answer is enough
+  // judgeAnswer(typed, q): the core words of the stored right answer (stop words dropped, inflected forms, English <-> Malayalam sound words,
+  // joined / split words, exactly like judgeQuestion above): 1 key word -> 1 must be typed, 2 -> 1, 3-5 -> 2, 6 or more -> 3.
+  // Numbers must be exact (the typed numbers = the numbers of the right answer, never another one). With options, the typed text must also
+  // match the right option better than every wrong option, so the idea of a wrong option is refused.
+  function ideaOne(typed, text) { // one text (the right answer, or an option) -> { m, n, need, f, ok } (ok: enough key words AND the numbers are the same)
+    var T = tokens(typed), kws = keywords(text); if (!kws.length || !T.length) return null;
+    var rN = {}, tN = {}; tokens(text).forEach(function (k) { if (k.num) rN[k.n] = 1; }); T.forEach(function (k) { if (k.num) tN[k.n] = 1; });
+    var numOk = Object.keys(rN).length === Object.keys(tN).length && Object.keys(rN).every(function (k) { return tN[k]; });
+    var joined = mlLoose(typed), hits = kws.map(function (k) { return T.some(function (t) { return wmatch(t, k); }) || (!k.num && len(k.l) >= 5 && joined.indexOf(k.l) >= 0); });
+    for (var j = 0; j + 1 < kws.length; j++) if (!hits[j] || !hits[j + 1]) { // a word the answer writes split (Wi-Fi, വൈ ഫൈ) typed joined (wifi, വൈഫൈ)
+      var both = kws[j].l + kws[j + 1].l; if (!kws[j].num && !kws[j + 1].num && len(both) >= 4 && joined.indexOf(both) >= 0) hits[j] = hits[j + 1] = true;
+    }
+    var m = hits.filter(Boolean).length, n = kws.length, need = Math.min(n, n <= 2 ? 1 : n <= 5 ? 2 : 3);
+    return { m: m, n: n, need: need, f: m / n, ok: numOk && m >= need };
+  }
+  function ideaBest(typed, text) { // the answer may be written «Cathode (നെഗറ്റീവ്)»: any of its forms
+    var best = null; expand(text).forEach(function (v) { var x = ideaOne(typed, v); if (x && (!best || (x.ok && !best.ok) || (x.ok === best.ok && (x.m > best.m || (x.m === best.m && x.f > best.f))))) best = x; });
+    return best;
+  }
+  function judgeAnswer(typed, q) {
+    if (!q || !q.o || typeof q.a !== 'number' || q.o[q.a] == null) return false;
+    typed = String(typed == null ? '' : typed); var right = String(q.o[q.a]);
+    if (!/\S/.test(typed)) return false;
+    var hasNum = /\d/.test(clean(right));
+    if (meaningful(typed) < (hasNum ? 1 : 2)) return false; // too short to be an idea (a single letter, gibberish)
+    var best = ideaBest(typed, right); if (!best || !best.ok) return false;
+    var sr = score(typed, right);
+    for (var i = 0; i < q.o.length; i++) {
+      if (i === q.a || q.o[i] == null) continue;
+      var o = String(q.o[i]); if (clean(o) === clean(right)) continue;
+      if (score(typed, o) > sr) return false; // closer to a wrong option
+      var w = ideaBest(typed, o); if (w && ((w.ok && w.f >= best.f) || w.m > best.m)) return false; // the idea of a wrong option
+    }
+    return true;
+  }
+  function signTwin(q) { var r = clean(String(q.o[q.a])); return q.o.some(function (o, i) { return i !== q.a && o != null && clean(String(o)) === r && String(o).replace(/\s+/g, '').toLowerCase() !== String(q.o[q.a]).replace(/\s+/g, '').toLowerCase(); }); }
+  function judgeIdea(typed, q) { // «+ve voltage» and «-ve voltage» are the same words without the signs: then the typed signs decide
+    if (q && q.o && typeof q.a === 'number' && q.o[q.a] != null && signTwin(q)) return String(typed == null ? '' : typed).replace(/\s+/g, '').toLowerCase() === String(q.o[q.a]).replace(/\s+/g, '').toLowerCase();
+    return strictJudge(typed, q) || judgeAnswer(typed, q);
+  } // the old strict checker is the first pass
+  var api = { judge: judgeIdea, strictJudge: strictJudge, judgeAnswer: judgeAnswer, idea: ideaBest, judgeQuestion: judgeQuestion, keywords: keywords, lenient: lenient, score: score, clean: clean, mlLoose: mlLoose, mlSkel: mlSkel, expand: expand, numsEqual: numsEqual, ed: ed };
   root.ZFootballAnswer = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : this);

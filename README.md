@@ -8,7 +8,7 @@ Live: https://zamanenterprises555-sketch.github.io/zaman-quiz-games/
 | Folder | Game | Source repo (still live, unchanged) |
 |---|---|---|
 | `cricket/` | Zaman Cricket Quiz (v2.2.1) | built here: cricket/src/ + cricket/cengine.js + shared admin/question code of rally/app.js (tools/build_cricket.py) |
-| `football/` | Zaman Football Quiz (v2.0.0) | built here since hub v2.4.0: `football/src/` + `football/fengine.js` + shared admin/question code of `rally/app.js` (`tools/build_football.py`) |
+| `football/` | Zaman Football Quiz (v2.1.0) | built here since hub v2.4.0: `football/src/` + `football/fengine.js` + shared admin/question code of `rally/app.js` (`tools/build_football.py`) |
 | `rally/` | Zaman Repair Rally | zaman-repair-rally |
 | `treasure/` | Zaman Treasure Hunt (v1.4.0) | built here: `treasure/src/` + shared admin/question code of `rally/app.js` (`tools/build_treasure.py`) |
 
@@ -27,6 +27,12 @@ Firebase Console → Realtime Database → Rules. Rebuild with `python3 tools/bu
 * `tools/build_rules.py` – merge + minify the rules.
 * `tests/hub.e2e.js` – phone-size checks (home, back bar, one manifest/service worker, room creation) on the Firebase **emulator** only.
   The games' own test suites run against `/cricket/`, `/football/`, `/rally/` via `BASE=…`.
+
+## Hub v2.4.1 / Football Quiz v2.1.0
+
+* Idea-based typed answers (football/fanswer.js): the idea of the right answer is enough (key words: 1 word needs 1, 2 need 1, 3-5 need 2, 6+ need 3); numbers must be exact and never contradict; when options exist the typed text must match the right option better than every wrong one. The old strict judge still runs first (kept as strictJudge).
+* Result list after every attack/penalty for everybody (players, admin, spectators; rooms and Solo): each player's typed answer + the right answer with a tick/cross, a timeout line, and a line for players whose attack ended before they answered. The attack still ends at the first wrong answer. The result pause is 5 s (counts in the match clock).
+* Tests: tests/football.idea.test.js (60 sample + live snapshot questions), engine/solo/rooms-view tests extended. Cricket, Rally and Treasure code is unchanged.
 
 ## Football Quiz v2.0.0 (hub v2.4.0)
 * Same question store and admin system as Repair Rally / Cricket / Treasure Hunt (rallyQ/, rallyImg/, rallySlot/, rallyPend/, super admin rallyAdmin/ + rallyProof/, admins rallyAd/ + rallyAdI/ + rallySProof/, question makers rallyMk/ …), both ways. 👑 super admin PIN + change, 🛡️ admins list (add / remove / change PIN), «🛡️ ഞാൻ അഡ്മിൻ», «🔒 ഈ ഫോണിൽ അഡ്മിൻ പൂട്ടുക», room take-over, «എല്ലാ അഡ്മിൻമാരുടെയും കളികൾ» (opens the rally score cards, like Cricket / Treasure).
