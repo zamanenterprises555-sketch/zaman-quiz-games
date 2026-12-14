@@ -13,9 +13,9 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Malayalam:wght@400;600;800&display=swap" rel="stylesheet">
 <!-- the same look as Repair Rally / Treasure Hunt, plus cricket styles -->
-<link rel="stylesheet" href="../rally/style.css?v=221">
-<link rel="stylesheet" href="../treasure/style.css?v=221">
-<link rel="stylesheet" href="style.css?v=221">
+<link rel="stylesheet" href="../rally/style.css?v=230">
+<link rel="stylesheet" href="../treasure/style.css?v=230">
+<link rel="stylesheet" href="style.css?v=230">
 <script>
 /* v2.2.1: the Firebase scripts load WITHOUT blocking the page; app.js starts when they are ready (or after 6 s without them: Solo still works). */
 (function () {
@@ -30,13 +30,13 @@
 })();
 </script>
 <!-- questions: the SAME file as Repair Rally (custom sets come from Firebase rallyQ/) -->
-<script src="../rally/questions.js?v=221"></script>
-<script src="../rally/engine.js?v=221"></script>
-<script src="cengine.js?v=221"></script>
+<script src="../rally/questions.js?v=230"></script>
+<script src="../rally/engine.js?v=230"></script>
+<script src="cengine.js?v=230"></script>
 <!-- speech.js: only its text helpers are used by answer.js (Malayalam/English answer matching). The microphone is never started in the Cricket Quiz. -->
-<script src="../treasure/speech.js?v=221"></script>
-<script src="../treasure/answer.js?v=221"></script>
-<script src="canswer.js?v=221"></script>
+<script src="../treasure/speech.js?v=230"></script>
+<script src="../treasure/answer.js?v=230"></script>
+<script src="canswer.js?v=230"></script>
 <link rel="stylesheet" href="../shell.css?v=1">
 </head>
 <body>
@@ -64,7 +64,7 @@
 (function () {
   var started = false, tries = 0;
   function load() {
-    var s = document.createElement('script'); s.src = 'app.js?v=221' + (tries ? '&r=' + tries : '');
+    var s = document.createElement('script'); s.src = 'app.js?v=230' + (tries ? '&r=' + tries : '');
     s.onerror = function () { if (++tries < 3) setTimeout(load, 800 * tries); else window.zcqFail(); };
     document.body.appendChild(s);
   }

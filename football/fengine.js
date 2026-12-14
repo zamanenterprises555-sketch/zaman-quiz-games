@@ -29,7 +29,7 @@
   function playable(qs, name) { return !!name && R.setPlayable(qs, name) && pool(qs, name).length >= 6; }
   function other(t) { return t === 'a' ? 'b' : 'a'; }
   function teamIds(room, t) {
-    return Object.keys(room.players || {}).filter(function (id) { return room.players[id].role === t && id !== room.adm; })
+    return Object.keys(room.players || {}).filter(function (id) { return room.players[id].role === t && (id !== room.adm || !!room.ap); })
       .sort(function (x, y) { return (room.players[x].joinedAt || 0) - (room.players[y].joinedAt || 0) || (x < y ? -1 : 1); });
   }
   function newRoom(o) {
@@ -113,6 +113,8 @@
   function stepDue(room, now) { var g = room.g; if (!g || room.status !== 'playing') return false; if (g.phase === 'toss' || g.phase === 'res') return now >= (g.until || 0); if (g.phase === 'half') return now - (g.at || 0) >= HT_AUTO_MS; return false; }
   function attackers(room) { var g = room.g; return g && g.cur ? Object.keys(g.cur.qs) : []; }
 
+  // v2.5.0 (hub): room.ap = the admin plays too (lobby toggle, locked at the start); late join: a newcomer / spectator asks (players[id].rq = 1),
+  // the admin approves ('admit') or removes ('kick'); g.jn = the last newcomer (everybody sees «<name> കളിയിൽ ചേർന്നു»), g.lj = late joiners.
   function reduce(roomIn, a, qs) {
     var room = normalize(clone(roomIn)), P = room.players, g = room.g, t = a.type, now = a.now || 0;
     function err(m) { return { error: m }; }
@@ -129,6 +131,7 @@
       var asP = room.status === 'lobby' && !a.spec && a.pid !== room.adm && (room.solo || !!ph) && teamIds(room, tm).length < MAX_TEAM;
       P[a.pid] = { name: String(a.name || 'കളിക്കാരൻ').slice(0, 20), role: asP ? tm : 's', online: true, joinedAt: now };
       if (ph) P[a.pid].ph = ph; if (a.th) P[a.pid].th = a.th;
+      if (!room.solo && room.g && room.status === 'playing' && !a.spec && a.pid !== room.adm && ph && P[a.pid].role === 's') P[a.pid].rq = 1; // v2.5.0 late join: asks the admin
       return done();
     }
     if (t === 'role') { // a: team A, b: team B, s: spectator. Self in the lobby, or the admin for anybody.
@@ -136,12 +139,12 @@
       if (!pp || room.status !== 'lobby') return err('ലോബിയിൽ മാത്രം മാറ്റാം');
       if (who !== a.by && !isAdmin(room, a.by)) return err('അഡ്മിന് മാത്രം');
       if (a.role === 'a' || a.role === 'b') {
-        if (who === room.adm) return err('അഡ്മിൻ കളിക്കില്ല');
+        if (who === room.adm && !room.ap) return err('അഡ്മിൻ കളിക്കില്ല. ആദ്യം «🎮 ഞാനും കളിക്കുന്നു» ഓൺ ചെയ്യുക');
         if (R.validPh(a.ph) && who === a.by) { if (Object.keys(P).some(function (id) { return id !== who && P[id].ph === a.ph; })) return err('ഈ ഫോൺ നമ്പർ ഇതിനകം ഈ റൂമിൽ ഉണ്ട്'); pp.ph = a.ph; }
         if (!room.solo && !R.validPh(pp.ph)) return err('കളിക്കാൻ പേരും 10 അക്ക ഫോൺ നമ്പറും വേണം');
         if (pp.role !== a.role && teamIds(room, a.role).length >= MAX_TEAM) return err('ഈ ടീമിൽ 11 പേർ ആയി');
         pp.role = a.role;
-      } else pp.role = 's';
+      } else { pp.role = 's'; if (who === room.adm) delete room.ap; }
       return done();
     }
     if (t === 'setSet') { // lobby, half time, or when the set ran out
@@ -154,8 +157,40 @@
     if (t === 'kick') {
       if (!isAdmin(room, a.by)) return err('അഡ്മിന് മാത്രം');
       var kp = P[a.pid]; if (!kp || a.pid === room.adm) return err('?');
-      if (room.status === 'playing' && g && teamOf(g, a.pid)) return err('കളി നടക്കുമ്പോൾ കളിക്കാരനെ നീക്കാൻ പറ്റില്ല. ആദ്യം കളി നിർത്തുക');
+      if (room.status === 'playing' && g && teamOf(g, a.pid)) {
+        // v2.5.0: a late joiner may be removed while he is not in the attack / penalty kick now
+        if (!(g.lj && g.lj[a.pid]) || (g.cur && g.cur.qs && g.cur.qs[a.pid])) return err('കളി നടക്കുമ്പോൾ കളിക്കാരനെ നീക്കാൻ പറ്റില്ല. ആദ്യം കളി നിർത്തുക');
+        ['ta', 'tb'].forEach(function (k) { var i = g[k].indexOf(a.pid); if (i >= 0) g[k].splice(i, 1); }); delete g.lj[a.pid];
+      }
       room.ban[a.pid] = 1; if (kp.ph) room.ban['n' + kp.ph] = 1; delete P[a.pid];
+      return done();
+    }
+    if (t === 'ap') { // v2.5.0: «🎮 ഞാനും കളിക്കുന്നു» - the admin plays as a normal player (lobby only; off = the old way)
+      if (!isAdmin(room, a.by) || room.solo || !room.adm) return err('അഡ്മിന് മാത്രം');
+      if (room.status !== 'lobby') return err('കളി തുടങ്ങിയാൽ മാറ്റാൻ പറ്റില്ല');
+      var apl = P[room.adm]; if (!apl) return err('?');
+      if (!a.on) { delete room.ap; apl.role = 's'; return done(); }
+      if (R.validPh(a.ph)) { if (Object.keys(P).some(function (id) { return id !== room.adm && P[id].ph === a.ph; })) return err('ഈ ഫോൺ നമ്പർ ഇതിനകം ഈ റൂമിൽ ഉണ്ട്'); apl.ph = a.ph; }
+      if (!R.validPh(apl.ph)) return err('കളിക്കാൻ നിങ്ങളുടെ 10 അക്ക മൊബൈൽ നമ്പർ വേണം');
+      room.ap = 1; var tm2 = teamIds(room, 'a').length <= teamIds(room, 'b').length ? 'a' : 'b';
+      if (teamIds(room, tm2).length >= MAX_TEAM) { delete room.ap; return err('രണ്ട് ടീമിലും 11 പേർ ആയി'); }
+      apl.role = tm2;
+      return done();
+    }
+    if (t === 'req') { // v2.5.0: a spectator / newcomer asks to join the running game; the admin approves ('admit')
+      var rp = P[a.by]; if (!rp || room.solo || !g || room.status !== 'playing') return err('?');
+      if (a.by === room.adm || (g.ta.indexOf(a.by) >= 0 || g.tb.indexOf(a.by) >= 0)) return err('?');
+      if (R.validPh(a.ph)) { if (room.ban['n' + a.ph]) return err('അഡ്മിൻ ഈ നമ്പർ നീക്കിയിരിക്കുന്നു'); if (Object.keys(P).some(function (id) { return id !== a.by && P[id].ph === a.ph; })) return err('ഈ ഫോൺ നമ്പർ ഇതിനകം ഈ റൂമിൽ ഉണ്ട്'); rp.ph = a.ph; }
+      if (!R.validPh(rp.ph)) return err('കളിക്കാൻ പേരും 10 അക്ക ഫോൺ നമ്പറും വേണം');
+      rp.rq = 1; return done();
+    }
+    if (t === 'admit') { // v2.5.0: the admin lets a newcomer into the running game: team = a.team (default: the smaller team); plays from the next attack (never mid-attack)
+      if (!isAdmin(room, a.by) || !g || room.status !== 'playing') return err('അഡ്മിന് മാത്രം');
+      var np = P[a.pid]; if (!np || !np.rq || a.pid === room.adm || (g.ta.indexOf(a.pid) >= 0 || g.tb.indexOf(a.pid) >= 0)) return err('?');
+      var nt = a.team === 'a' || a.team === 'b' ? a.team : (g.ta.length <= g.tb.length ? 'a' : 'b');
+      if (team(g, nt).length >= MAX_TEAM) return err('ഈ ടീമിൽ 11 പേർ ആയി');
+      team(g, nt).push(a.pid); np.role = nt; delete np.rq; g.nm[a.pid] = String(np.name || '').slice(0, 20);
+      g.lj = g.lj || {}; g.lj[a.pid] = 1; g.jn = { id: a.pid, n: String(np.name || '').slice(0, 20), k: (g.jn && +g.jn.k || 0) + 1, at: now };
       return done();
     }
     if (t === 'start') {

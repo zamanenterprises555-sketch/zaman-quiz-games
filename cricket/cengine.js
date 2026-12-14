@@ -22,7 +22,7 @@
   function runsFor(ms) { for (var i = 0; i < ZONES.length; i++) if (ms <= ZONES[i][0]) return ZONES[i][1]; return 0; }
   function other(t) { return t === 'a' ? 'b' : 'a'; }
   function teamIds(room, t) {
-    return Object.keys(room.players || {}).filter(function (id) { return room.players[id].role === t && id !== room.adm; })
+    return Object.keys(room.players || {}).filter(function (id) { return room.players[id].role === t && (id !== room.adm || !!room.ap); })
       .sort(function (x, y) { return (room.players[x].joinedAt || 0) - (room.players[y].joinedAt || 0) || (x < y ? -1 : 1); });
   }
   function newRoom(o) {
@@ -61,11 +61,12 @@
     return '';
   }
   function canAct(room, a) { var who = actor(room); return !!who && (a.by === who || isAdmin(room, a.by) || (room.solo && room.players[who] && room.players[who].bot)); }
+  function bowlers(g, I) { return team(g, I.bowl).filter(function (id) { return !(g.nb && g.nb[id]); }); } // v2.5.0: a late joiner bowls only after the captain allows it
   function maxW(g, t) { return team(g, t).length; }
   function unbatted(g, I) { return team(g, I.bat).filter(function (id) { return I.batted.indexOf(id) < 0; }); }
   function oversTxt(balls) { return Math.floor(balls / BALLS) + (balls % BALLS ? '.' + (balls % BALLS) : ''); }
   function startInnings(room, n, bat) {
-    var g = room.g; g.inn = n; g.I[n - 1] = normInn({ bat: bat, bowl: other(bat) });
+    var g = room.g; g.inn = n; g.I[n - 1] = normInn({ bat: bat, bowl: other(bat) }); if (g.nb) g.nb = {}; // the innings switch: a late joiner of the old bowling team now bats
     g.phase = 'openers'; autoSteps(room);
   }
   // steps with only one possible choice happen by themselves
@@ -74,7 +75,7 @@
     for (var guard = 0; guard < 4; guard++) {
       if (g.phase === 'openers' && team(g, I.bat).length === 1) { setOpeners(g, I, team(g, I.bat)[0], ''); continue; }
       if (g.phase === 'next' && unbatted(g, I).length === 1 && !I.st) { comeIn(g, I, unbatted(g, I)[0]); continue; }
-      if (g.phase === 'bowler' && team(g, I.bowl).length === 1) { I.bowler = team(g, I.bowl)[0]; I.prev = I.bowler; I.ov = []; g.phase = 'bowl'; continue; }
+      if (g.phase === 'bowler' && bowlers(g, I).length === 1) { I.bowler = bowlers(g, I)[0]; I.prev = I.bowler; I.ov = []; g.phase = 'bowl'; continue; }
       break;
     }
   }
@@ -120,6 +121,8 @@
   function ansLate(room, now) { var g = room.g; return !!g && g.phase === 'verify' && !!g.cur && now - (g.cur.vat || g.cur.at || 0) > ANS_MS + GRACE_MS; }
   function shotLate(room, now) { var g = room.g; return !!g && g.phase === 'shot' && g.cur && now - g.cur.at > SHOT_MS + GRACE_MS; }
 
+  // v2.5.0 (hub): room.ap = the admin plays too (lobby toggle, locked at the start); late join: a newcomer / spectator asks (players[id].rq = 1),
+  // the admin approves ('admit') or removes ('kick'); g.jn = the last newcomer (everybody sees «<name> കളിയിൽ ചേർന്നു»), g.lj = late joiners.
   function reduce(roomIn, a, qs) {
     var room = normalize(clone(roomIn)), P = room.players, g = room.g, t = a.type, now = a.now || 0, I = g && g.I.length ? inn(g) : null;
     function err(m) { return { error: m }; }
@@ -136,6 +139,7 @@
       var asP = room.status === 'lobby' && !a.spec && a.pid !== room.adm && (room.solo || !!ph) && teamIds(room, tm).length < MAX_TEAM;
       P[a.pid] = { name: String(a.name || 'കളിക്കാരൻ').slice(0, 20), role: asP ? tm : 's', online: true, joinedAt: now };
       if (ph) P[a.pid].ph = ph; if (a.th) P[a.pid].th = a.th;
+      if (!room.solo && room.g && room.status === 'racing' && !a.spec && a.pid !== room.adm && ph && P[a.pid].role === 's') P[a.pid].rq = 1; // v2.5.0 late join: asks the admin
       return done();
     }
     if (t === 'role') { // a: team A, b: team B, s: spectator. Self in the lobby, or the admin for anybody.
@@ -143,13 +147,13 @@
       if (!pp || room.status !== 'lobby') return err('ലോബിയിൽ മാത്രം മാറ്റാം');
       if (who !== a.by && !isAdmin(room, a.by)) return err('അഡ്മിന് മാത്രം');
       if (a.role === 'a' || a.role === 'b') {
-        if (who === room.adm) return err('അഡ്മിൻ കളിക്കില്ല');
+        if (who === room.adm && !room.ap) return err('അഡ്മിൻ കളിക്കില്ല. ആദ്യം «🎮 ഞാനും കളിക്കുന്നു» ഓൺ ചെയ്യുക');
         if (R.validPh(a.ph) && who === a.by) { if (Object.keys(P).some(function (id) { return id !== who && P[id].ph === a.ph; })) return err('ഈ ഫോൺ നമ്പർ ഇതിനകം ഈ റൂമിൽ ഉണ്ട്'); pp.ph = a.ph; }
         if (!room.solo && !R.validPh(pp.ph)) return err('കളിക്കാൻ പേരും 10 അക്ക ഫോൺ നമ്പറും വേണം');
         if (pp.role !== a.role && teamIds(room, a.role).length >= MAX_TEAM) return err('ഈ ടീമിൽ 11 പേർ ആയി');
         if (pp.role !== a.role && room.cap[pp.role] === who) delete room.cap[pp.role];
         pp.role = a.role;
-      } else { if (room.cap[pp.role] === who) delete room.cap[pp.role]; pp.role = 's'; }
+      } else { if (room.cap[pp.role] === who) delete room.cap[pp.role]; pp.role = 's'; if (who === room.adm) delete room.ap; }
       return done();
     }
     if (t === 'cap') {
@@ -161,8 +165,41 @@
     if (t === 'kick') {
       if (!isAdmin(room, a.by)) return err('അഡ്മിന് മാത്രം');
       var kp = P[a.pid]; if (!kp || a.pid === room.adm) return err('?');
-      if (room.status === 'racing' && g && (g.ta.indexOf(a.pid) >= 0 || g.tb.indexOf(a.pid) >= 0)) return err('കളി നടക്കുമ്പോൾ കളിക്കാരനെ നീക്കാൻ പറ്റില്ല. ആദ്യം കളി നിർത്തുക');
+      if (room.status === 'racing' && g && (g.ta.indexOf(a.pid) >= 0 || g.tb.indexOf(a.pid) >= 0)) {
+        // v2.5.0: a late joiner may be removed while he is not batting / bowling now and has not batted in this innings
+        if (!(g.lj && g.lj[a.pid]) || (I && (I.st === a.pid || I.ns === a.pid || I.bowler === a.pid || I.batted.indexOf(a.pid) >= 0)) || (g.cur && (g.cur.st === a.pid || g.cur.bw === a.pid))) return err('കളി നടക്കുമ്പോൾ കളിക്കാരനെ നീക്കാൻ പറ്റില്ല. ആദ്യം കളി നിർത്തുക');
+        ['ta', 'tb'].forEach(function (k) { var i = g[k].indexOf(a.pid); if (i >= 0) g[k].splice(i, 1); }); if (g.nb) delete g.nb[a.pid]; delete g.lj[a.pid];
+      }
       room.ban[a.pid] = 1; if (kp.ph) room.ban['n' + kp.ph] = 1; ['a', 'b'].forEach(function (x) { if (room.cap[x] === a.pid) delete room.cap[x]; }); delete P[a.pid];
+      return done();
+    }
+    if (t === 'ap') { // v2.5.0: «🎮 ഞാനും കളിക്കുന്നു» - the admin plays as a normal player (lobby only; off = the old way)
+      if (!isAdmin(room, a.by) || room.solo || !room.adm) return err('അഡ്മിന് മാത്രം');
+      if (room.status !== 'lobby') return err('കളി തുടങ്ങിയാൽ മാറ്റാൻ പറ്റില്ല');
+      var apl = P[room.adm]; if (!apl) return err('?');
+      if (!a.on) { if (room.cap && room.cap[apl.role] === room.adm) delete room.cap[apl.role]; delete room.ap; apl.role = 's'; return done(); }
+      if (R.validPh(a.ph)) { if (Object.keys(P).some(function (id) { return id !== room.adm && P[id].ph === a.ph; })) return err('ഈ ഫോൺ നമ്പർ ഇതിനകം ഈ റൂമിൽ ഉണ്ട്'); apl.ph = a.ph; }
+      if (!R.validPh(apl.ph)) return err('കളിക്കാൻ നിങ്ങളുടെ 10 അക്ക മൊബൈൽ നമ്പർ വേണം');
+      room.ap = 1; var tm2 = teamIds(room, 'a').length <= teamIds(room, 'b').length ? 'a' : 'b';
+      if (teamIds(room, tm2).length >= MAX_TEAM) { delete room.ap; return err('രണ്ട് ടീമിലും 11 പേർ ആയി'); }
+      apl.role = tm2;
+      return done();
+    }
+    if (t === 'req') { // v2.5.0: a spectator / newcomer asks to join the running game; the admin approves ('admit')
+      var rp = P[a.by]; if (!rp || room.solo || !g || room.status !== 'racing') return err('?');
+      if (a.by === room.adm || (g.ta.indexOf(a.by) >= 0 || g.tb.indexOf(a.by) >= 0)) return err('?');
+      if (R.validPh(a.ph)) { if (room.ban['n' + a.ph]) return err('അഡ്മിൻ ഈ നമ്പർ നീക്കിയിരിക്കുന്നു'); if (Object.keys(P).some(function (id) { return id !== a.by && P[id].ph === a.ph; })) return err('ഈ ഫോൺ നമ്പർ ഇതിനകം ഈ റൂമിൽ ഉണ്ട്'); rp.ph = a.ph; }
+      if (!R.validPh(rp.ph)) return err('കളിക്കാൻ പേരും 10 അക്ക ഫോൺ നമ്പറും വേണം');
+      rp.rq = 1; return done();
+    }
+    if (t === 'admit') { // v2.5.0: the admin lets a newcomer into the running game: team = a.team (default: the smaller team); end of that team's batting order
+      if (!isAdmin(room, a.by) || !g || room.status !== 'racing') return err('അഡ്മിന് മാത്രം');
+      var np = P[a.pid]; if (!np || !np.rq || a.pid === room.adm || (g.ta.indexOf(a.pid) >= 0 || g.tb.indexOf(a.pid) >= 0)) return err('?');
+      var nt = a.team === 'a' || a.team === 'b' ? a.team : (g.ta.length <= g.tb.length ? 'a' : 'b');
+      if (team(g, nt).length >= MAX_TEAM) return err('ഈ ടീമിൽ 11 പേർ ആയി');
+      team(g, nt).push(a.pid); np.role = nt; delete np.rq; g.nm[a.pid] = String(np.name || '').slice(0, 20);
+      g.lj = g.lj || {}; g.lj[a.pid] = 1; g.jn = { id: a.pid, n: String(np.name || '').slice(0, 20), k: (g.jn && +g.jn.k || 0) + 1, at: now };
+      if (I && I.bowl === nt && g.phase !== 'done') { g.nb = g.nb || {}; g.nb[a.pid] = 1; } // joins the bowling team: bowls only after the captain allows it (from the next over)
       return done();
     }
     if (t === 'start') {
@@ -186,7 +223,7 @@
       if (g.phase === 'choose') return reduce(room, { type: 'choose', pick: 'bat', by: 'solo', now: now }, qs);
       if (g.phase === 'openers') { var bt = team(g, I.bat); setOpeners(g, I, bt[0], bt[1] || ''); autoSteps(room); return done(); }
       if (g.phase === 'next') { comeIn(g, I, unbatted(g, I)[0]); autoSteps(room); return done(); }
-      if (g.phase === 'bowler') { var bl = team(g, I.bowl), pick = bl.filter(function (id) { return id !== I.prev; })[0] || bl[0]; I.bowler = pick; I.ov = []; g.phase = 'bowl'; return done(); }
+      if (g.phase === 'bowler') { var bl = bowlers(g, I), pick = bl.filter(function (id) { return id !== I.prev; })[0] || bl[0]; I.bowler = pick; I.ov = []; g.phase = 'bowl'; return done(); }
       if (g.phase === 'bowl' || g.phase === 'shot' || g.phase === 'verify') { if (g.cur && g.cur.ref && g.used.indexOf(g.cur.ref) < 0) g.used.push(g.cur.ref); g.cur = g.cur || {}; ball(room, '0', now); return done(); }
       return err('?');
     }
@@ -194,6 +231,11 @@
       if (g.phase === 'verify' && ansLate(room, now)) { g.cur.why = 't'; ball(room, g.cur.tr === 6 ? 'co' : 'ro', now); return done(); }
       if (g.phase !== 'shot' || !shotLate(room, now)) return err('?');
       g.cur.ms = now - g.cur.at; ball(room, 'cb', now); return done();
+    }
+    if (t === 'allowBowl') { // v2.5.0: the bowling captain lets a late joiner bowl (selectable from the next bowler choice = next over)
+      if (!I || !(a.by === capOf(room, I.bowl) || room.solo)) return err('ബൗളിംഗ് ടീമിന്റെ ക്യാപ്റ്റന് മാത്രം');
+      if (!g.nb || !g.nb[a.pid] || team(g, I.bowl).indexOf(a.pid) < 0) return err('?');
+      delete g.nb[a.pid]; return done();
     }
     if (!canAct(room, a)) return err('ഇപ്പോൾ നിങ്ങളുടെ ഊഴം അല്ല');
     g.act = now;
@@ -216,6 +258,7 @@
     if (t === 'bowler') {
       if (g.phase !== 'bowler') return err('?');
       if (team(g, I.bowl).indexOf(a.pid) < 0) return err('ബൗളിംഗ് ടീമിലെ ആളെ തിരഞ്ഞെടുക്കുക');
+      if (g.nb && g.nb[a.pid]) return err('ക്യാപ്റ്റൻ അനുവദിച്ചാൽ അടുത്ത ഓവർ മുതൽ ബൗൾ ചെയ്യാം');
       if (a.pid === I.prev && I.balls > 0 && !a.allow) return err('ഇതേ ബൗളർ തുടർച്ചയായി രണ്ടാം ഓവർ എറിയാൻ ക്യാപ്റ്റന്റെ അനുമതി വേണം');
       I.bowler = a.pid; I.ov = []; g.cons = a.pid === I.prev && I.balls > 0 ? 1 : 0; g.phase = 'bowl'; return done();
     }
@@ -250,6 +293,6 @@
   }
   var api = { OVERS: OVERS, BALLS: BALLS, MAX_TEAM: MAX_TEAM, ROOM_V: ROOM_V, GM: GM, SHOT_MS: SHOT_MS, GRACE_MS: GRACE_MS, SKIP_MS: SKIP_MS, ANS_MS: ANS_MS, ZONES: ZONES,
     pool: pool, playable: playable, runsFor: runsFor, other: other, teamIds: teamIds, newRoom: newRoom, normalize: normalize, isAdmin: isAdmin, actor: actor, inn: inn,
-    team: team, capOf: capOf, unbatted: unbatted, oversTxt: oversTxt, reduce: reduce, idle: idle, shotLate: shotLate, ansLate: ansLate, botShot: botShot, qOf: qOf, clone: clone, shuffle: shuffle, rnd: rnd };
+    team: team, capOf: capOf, bowlers: bowlers, unbatted: unbatted, oversTxt: oversTxt, reduce: reduce, idle: idle, shotLate: shotLate, ansLate: ansLate, botShot: botShot, qOf: qOf, clone: clone, shuffle: shuffle, rnd: rnd };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.CQ = api;
 })(this);

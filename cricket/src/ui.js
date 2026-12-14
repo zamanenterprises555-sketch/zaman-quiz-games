@@ -1,3 +1,20 @@
+var LJCFG = { eng: T, run: 'racing', // v2.5.0
+  inGame: function (r, id) { var g = r.g; return !!g && (g.ta.indexOf(id) >= 0 || g.tb.indexOf(id) >= 0); },
+  full: function (r) { var g = r.g; return g.ta.length >= T.MAX_TEAM && g.tb.length >= T.MAX_TEAM; },
+  admitBtns: function (r, id) { var g = r.g, I = T.inn(g), sug = g.ta.length <= g.tb.length ? 'a' : 'b';
+    var b = function (t, lbl) { return '<button class="btn ' + (t === sug ? 'gold' : 'sec') + ' sm" data-act="ljAdmit" data-id="' + esc(id) + '" data-t="' + t + '"' + (T.team(g, t).length >= T.MAX_TEAM ? ' disabled' : '') + '>' + lbl + (t === sug ? ' ⭐' : '') + '</button>'; };
+    return I ? b(I.bat, '🏏 ബാറ്റിംഗ് ടീമിൽ') + b(I.bowl, '🎯 ബൗളിംഗ് ടീമിൽ') : b('a', '→ ' + TN.a) + b('b', '→ ' + TN.b); },
+  admitNote: '⭐ = ആളെണ്ണം കുറഞ്ഞ ടീം (നിർദ്ദേശം). ബാറ്റിംഗ് ടീമിൽ: ബാറ്റിംഗ് ക്രമത്തിന്റെ അവസാനം. ബൗളിംഗ് ടീമിൽ: ഫീൽഡിംഗിൽ ഉടൻ; ക്യാപ്റ്റൻ അനുവദിച്ചാൽ അടുത്ത ഓവർ മുതൽ ബൗൾ ചെയ്യാം; ഇന്നിംഗ്സ് മാറുമ്പോൾ ബാറ്റിംഗ് ക്രമത്തിന്റെ അവസാനം.',
+  whereTxt: 'അഡ്മിൻ ബാറ്റിംഗ് ടീമിലോ ബൗളിംഗ് ടീമിലോ ചേർക്കും (ബാറ്റിംഗ് ക്രമത്തിന്റെ അവസാനം)',
+  apOnTxt: 'നിങ്ങൾ ഒരു ടീമിൽ സാധാരണ കളിക്കാരനായി കളിക്കും (ടീം മാറ്റാൻ നിങ്ങളുടെ പേരിന് നേരെയുള്ള ബട്ടൺ).' };
+function ljBowlHtml(r) { // v2.5.0: a late joiner of the bowling team bowls only after the bowling captain allows it (from the next over)
+  var g = r.g, I = T.inn(g); if (!I || !g.nb) return '';
+  var ids = Object.keys(g.nb).filter(function (id) { return g.nb[id] && T.team(g, I.bowl).indexOf(id) >= 0; }); if (!ids.length) return '';
+  var h = '';
+  if (S.me === T.capOf(r, I.bowl) || S.solo) h += '<div class="card ljbowl" id="ljBowl"><h3>👑 ക്യാപ്റ്റൻ: പുതിയ കളിക്കാരൻ ബൗൾ ചെയ്യണോ?</h3>' + ids.map(function (id) { return '<div class="prow"><span class="pn">🎯 ' + esc(nm(id)) + '</span><button class="btn gold sm" data-act="ljAllowBowl" data-id="' + esc(id) + '">✅ ബൗൾ ചെയ്യാൻ അനുവദിക്കുക</button></div>'; }).join('') + '<p class="small">അനുവദിച്ചാൽ അടുത്ത ഓവർ മുതൽ ബൗളറായി തിരഞ്ഞെടുക്കാം. ഇപ്പോഴത്തെ ഓവർ ഇപ്പോഴത്തെ ബൗളർ തന്നെ തീർക്കും.</p></div>';
+  if (ids.indexOf(S.me) >= 0) h += '<div class="card wait ljbowlme" id="ljBowlMe">🎯 നിങ്ങൾ ബൗളിംഗ് ടീമിൽ ചേർന്നു, ഫീൽഡിംഗിൽ ഉണ്ട്. <b>ക്യാപ്റ്റൻ അനുവദിച്ചാൽ അടുത്ത ഓവർ മുതൽ ബൗൾ ചെയ്യാം</b>.</div>';
+  return h;
+}
 // ------------------------------------------------------------ pictures (objects only: bat, ball, stumps, coin, trophy)
 function batSvg(w) { return '<svg viewBox="0 0 24 64" width="' + (w || 14) + '" aria-hidden="true"><rect x="9" y="2" width="6" height="18" rx="2" fill="#5d4037"/><path d="M5 20 H19 V58 Q12 64 5 58Z" fill="#e0b97a" stroke="#8d6e63" stroke-width="1.5"/></svg>'; }
 function ballSvg(w) { return '<svg viewBox="0 0 32 32" width="' + (w || 18) + '" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="#c62828" stroke="#7f0000" stroke-width="1.5"/><path d="M9 5 Q16 16 9 27 M23 5 Q16 16 23 27" fill="none" stroke="#fff" stroke-width="1.4" stroke-dasharray="2 2"/></svg>'; }
@@ -57,7 +74,7 @@ function rulesHtml() {
     '<li>🔁 1 റൺ, 3 റൺസ്, ഓവർ അവസാനം: സ്ട്രൈക്ക് മാറും.</li>' +
     '<li>🏆 രണ്ടാം ഇന്നിംഗ്സിൽ ടാർഗറ്റ് മറികടക്കുന്ന ആ നിമിഷം ചേസ് ചെയ്യുന്ന ടീം ജയിക്കും. കഴിഞ്ഞില്ലെങ്കിൽ ആദ്യ ടീം ജയിക്കും. റൺസ് തുല്യമായാൽ ടൈ.</li>' +
     '<li>📝 ചോദ്യങ്ങൾ റിപ്പയർ റാലിയിലെ അതേ ചോദ്യങ്ങൾ. ഇവിടെ ചേർക്കുന്നത് റാലിയിലും ട്രഷർ ഹണ്ടിലും വരും.</li>' +
-    '</ul></details>';
+    '<li>🎮 <b>അഡ്മിനും കളിക്കാം</b>: ലോബിയിൽ അഡ്മിൻ «🎮 ഞാനും കളിക്കുന്നു» ഓൺ ആക്കിയാൽ സാധാരണ കളിക്കാരനെപ്പോലെ കളിക്കും, അഡ്മിൻ നിയന്ത്രണങ്ങളും ഉണ്ടാകും. സാധാരണ ഓഫ്. കളി തുടങ്ങിയാൽ മാറ്റാൻ പറ്റില്ല. അഡ്മിന് സ്വന്തം ചോദ്യമോ ഉത്തരമോ മുൻകൂട്ടി കാണില്ല.</li><li>🙋 <b>കളി തുടങ്ങിയ ശേഷവും ചേരാം</b>: റൂം കോഡ് നൽകി ചേരുക, അല്ലെങ്കിൽ കാണുന്നവർ «🙋 കളിയിൽ ചേരണം» അമർത്തുക. അഡ്മിൻ അനുവദിക്കണം (അഡ്മിന് നീക്കാനും പറ്റും). അഡ്മിൻ «🏏 ബാറ്റിംഗ് ടീമിൽ» അല്ലെങ്കിൽ «🎯 ബൗളിംഗ് ടീമിൽ» ചേർക്കും; ആ ടീമിന്റെ ബാറ്റിംഗ് ക്രമത്തിന്റെ അവസാനം. ബൗളിംഗ് ടീമിൽ ചേർന്നാൽ ഫീൽഡിംഗിൽ ഉടൻ; ക്യാപ്റ്റൻ അനുവദിച്ചാൽ അടുത്ത ഓവർ മുതൽ ബൗൾ ചെയ്യാം. എല്ലാവർക്കും «പേര് കളിയിൽ ചേർന്നു» എന്ന് കാണിക്കും.</li></ul></details>';
 }
 function academyBtn() { return '<a class="btn gold academy" href="' + ACADEMY + '" target="_blank" rel="noopener">🎓 Zaman Smartphone Repair Academy-യിൽ ചേരൂ</a>'; }
 function renderHome() {
@@ -101,12 +118,13 @@ function renderLobby() {
     '<div class="row"><button class="btn sec sm" data-act="copyLink">🔗 ലിങ്ക് കോപ്പി</button><a class="btn sec sm" href="https://wa.me/?text=' + encodeURIComponent('Zaman Cricket Quiz-ൽ എന്നോടൊപ്പം കളിക്കൂ! റൂം കോഡ്: ' + r.code + ' ' + link) + '" target="_blank" rel="noopener">WhatsApp</a></div>' +
     '<button class="btn sec sm" data-act="myLink" style="margin-top:8px">🔑 എന്റെ റീജോയിൻ ലിങ്ക്</button></div>';
   h += teamCard(r, 'a', admin) + teamCard(r, 'b', admin);
-  if (r.adm) h += '<div class="card"><div class="prow"><span class="pn">🛡️ ' + esc(nm(r.adm)) + (r.adm === S.me ? ' (ഞാൻ)' : '') + '</span><span class="tag gold">അഡ്മിൻ · കളിക്കില്ല</span></div></div>';
+  if (r.adm) h += '<div class="card"><div class="prow"><span class="pn">🛡️ ' + esc(nm(r.adm)) + (r.adm === S.me ? ' (ഞാൻ)' : '') + '</span>' + (r.ap ? '<span class="tag gold">അഡ്മിൻ · 🎮 കളിക്കുന്നു</span>' : '<span class="tag gold">അഡ്മിൻ · കളിക്കില്ല</span>') + '</div></div>';
   if (specs.length) h += '<div class="card"><h3>👀 കാണികൾ (' + specs.length + ')</h3>' + specs.map(function (id) { var p = r.players[id]; return '<div class="prow"><span class="pn">' + esc(p.name) + (id === S.me ? ' (ഞാൻ)' : '') + '</span>' + (admin ? '<span class="admbtns"><button class="btn sec sm" data-act="role" data-id="' + esc(id) + '" data-r="a">→ A</button><button class="btn sec sm" data-act="role" data-id="' + esc(id) + '" data-r="b">→ B</button><button class="btn sec sm kick" data-act="kick" data-id="' + esc(id) + '">നീക്കുക</button></span>' : '') + '</div>'; }).join('') + '</div>';
   if (!admin && S.me !== r.adm) h += '<div class="card myteam"><h3>എന്റെ ടീം</h3>' + (E.validPh(me.ph) ? '' : '<label class="lbl">കളിക്കാൻ മൊബൈൽ നമ്പർ (10 അക്കം)</label><input id="lobPh" type="tel" inputmode="numeric" maxlength="14" value="' + esc(LS.get('zrr_phone', '')) + '">') +
     '<div class="row3">' + ['a', 'b'].map(function (t) { return '<button class="btn' + (me.role === t ? ' gold' : ' sec') + '" data-act="role" data-r="' + t + '">' + (me.role === t ? '✓ ' : '') + TN[t] + '</button>'; }).join('') + '<button class="btn' + (me.role === 's' ? ' gold' : ' sec') + '" data-act="role" data-r="s">👀 കാണി</button></div></div>';
+  h += apHtml(r); // v2.5.0
   h += '<div class="card"><h3>ചോദ്യ സെറ്റ്</h3>' + (admin ? '' : '<p class="small">അഡ്മിൻ തിരഞ്ഞെടുക്കും.</p>') + setPicker(r.set, admin, 'roomSet') + '</div>';
-  if (admin) h += '<div class="card admnote"><p>🛡️ <b>നിങ്ങൾ അഡ്മിൻ. നിങ്ങൾ കളിക്കില്ല.</b> കളിക്കാരെ ടീമിലേക്ക് മാറ്റാം, 👑 തൊട്ട് ക്യാപ്റ്റനെ തീരുമാനിക്കാം. കളി സമയത്ത് ആരെങ്കിലും അനങ്ങാതെ നിന്നാൽ «⏭️ ഒഴിവാക്കുക».</p></div>' +
+  if (admin) h += '<div class="card admnote"><p>🛡️ <b>നിങ്ങൾ അഡ്മിൻ. ' + (r.ap ? 'നിങ്ങളും കളിക്കുന്നു 🎮' : 'നിങ്ങൾ കളിക്കില്ല') + '.</b> കളിക്കാരെ ടീമിലേക്ക് മാറ്റാം, 👑 തൊട്ട് ക്യാപ്റ്റനെ തീരുമാനിക്കാം. കളി സമയത്ത് ആരെങ്കിലും അനങ്ങാതെ നിന്നാൽ «⏭️ ഒഴിവാക്കുക».</p></div>' +
     (isAdmPhone() ? '<button class="btn sec" data-act="addqRace">➕ ചോദ്യം ചേർക്കുക</button>' : '') +
     '<button class="btn gold" data-act="start"' + (ready ? '' : ' disabled') + '>🪙 ടോസ് ഇട്ട് മാച്ച് തുടങ്ങുക</button>' + (ready ? '' : '<p class="small center">രണ്ട് ടീമിലും കുറഞ്ഞത് ഒരാൾ വേണം</p>');
   else if (!r.adm) h += '<div class="card wait">🛡️ അഡ്മിൻ ഇതുവരെ റൂമിൽ ഇല്ല. അഡ്മിൻ ജോയിൻ ചെയ്താലേ കളി തുടങ്ങൂ.' + (canClaim(r) ? '<button class="btn" data-act="claimRoom">🛡️ ഞാൻ അഡ്മിൻ</button>' : '') + '</div>';
@@ -160,7 +178,7 @@ function stepHtml(r) { // what happens now
     return h;
   }
   if (g.phase === 'bowler') {
-    if (mine) h += '<div class="card pick" id="bowlerPick"><h3>👑 ഓവർ ' + (Math.floor(I.balls / T.BALLS) + 1) + ': ബൗളറെ തിരഞ്ഞെടുക്കൂ</h3>' + T.team(g, I.bowl).map(function (id) { var again = id === I.prev && I.balls > 0, w = I.bw[id]; return '<button class="btn ' + (again ? 'warnb' : 'sec') + '" data-act="bowler" data-id="' + esc(id) + '">⚾ ' + esc(nm(id)) + (w ? ' <small>(' + T.oversTxt(w.b) + ' ഓ, ' + w.r + ' റൺ, ' + w.w + ' വി)</small>' : '') + (again ? '<small class="again">⚠️ കഴിഞ്ഞ ഓവർ എറിഞ്ഞു. തുടർച്ചയായി എറിയാൻ ക്യാപ്റ്റന്റെ അനുമതി വേണം</small>' : '') + '</button>'; }).join('') + '</div>';
+    if (mine) h += '<div class="card pick" id="bowlerPick"><h3>👑 ഓവർ ' + (Math.floor(I.balls / T.BALLS) + 1) + ': ബൗളറെ തിരഞ്ഞെടുക്കൂ</h3>' + T.team(g, I.bowl).map(function (id) { if (g.nb && g.nb[id]) return '<button class="btn sec" disabled>⏳ ' + esc(nm(id)) + ' <small>(ക്യാപ്റ്റൻ ഇതുവരെ അനുവദിച്ചില്ല)</small></button>'; var again = id === I.prev && I.balls > 0, w = I.bw[id]; return '<button class="btn ' + (again ? 'warnb' : 'sec') + '" data-act="bowler" data-id="' + esc(id) + '">⚾ ' + esc(nm(id)) + (w ? ' <small>(' + T.oversTxt(w.b) + ' ഓ, ' + w.r + ' റൺ, ' + w.w + ' വി)</small>' : '') + (again ? '<small class="again">⚠️ കഴിഞ്ഞ ഓവർ എറിഞ്ഞു. തുടർച്ചയായി എറിയാൻ ക്യാപ്റ്റന്റെ അനുമതി വേണം</small>' : '') + '</button>'; }).join('') + '</div>';
     else h += waitTxt(esc(nm(who)) + ' (' + TN[I.bowl] + ' ക്യാപ്റ്റൻ) ബൗളറെ തിരഞ്ഞെടുക്കുന്നു…');
     return h;
   }
@@ -178,7 +196,7 @@ function stepHtml(r) { // what happens now
     h += '<div class="card shot' + (mine ? ' mine' : '') + '" id="shotCard"><div class="tmh">' + (mine ? '🏏 <b>നിങ്ങൾ ബാറ്റ് ചെയ്യുന്നു!</b>' : '🏏 <b>' + esc(nm(I.st)) + '</b> ബാറ്റ് ചെയ്യുന്നു') + '<span class="clock">⏱️ <span id="shotLeft">' + (Math.max(0, T.SHOT_MS - el) / 1000).toFixed(1) + '</span> സെ</span></div>' +
       '<div class="tbar"><i id="shotBar" style="width:' + Math.min(100, el / 100) + '%"></i></div><div class="small">ഇപ്പോൾ തൊട്ടാൽ: <b id="zoneNow">' + (T.runsFor(el) || 'ബൗൾഡ്') + '</b></div>' +
       (q.img ? imgHtml(q.img) : '') + '<div class="qread">' + esc(q.q) + '</div><div class="opts4">' + ord.map(function (oi, i) { return '<button class="opt"' + (mine ? ' data-act="opt" data-oi="' + oi + '"' : ' disabled') + '><b>' + 'ABCD'[i] + '</b> ' + esc(q.o[oi]) + '</button>'; }).join('') + '</div>' + zonesHtml() +
-      (mine ? '<p class="small">തെറ്റായ ഓപ്ഷനോ 10 സെക്കൻഡ് കഴിഞ്ഞാലോ ക്ലീൻ ബൗൾഡ്.</p>' : (admin && !S.solo ? '<p class="small">ശരി: ' + esc(q.o[q.a]) + '</p>' : '')) + '</div>';
+      (mine ? '<p class="small">തെറ്റായ ഓപ്ഷനോ 10 സെക്കൻഡ് കഴിഞ്ഞാലോ ക്ലീൻ ബൗൾഡ്.</p>' : (admin && !S.solo && !r.ap ? '<p class="small">ശരി: ' + esc(q.o[q.a]) + '</p>' : '')) + '</div>';
     return h;
   }
   if (g.phase === 'verify') {
@@ -203,7 +221,8 @@ function micBtn(w) { return micOn() ? '<button type="button" class="micbtn' + (S
 function micNoteText() { return S.micDeny ? '🎤 മൈക്ക് കിട്ടിയില്ല. ടൈപ്പ് ചെയ്താൽ മതി.' : S.mic ? '🔴 കേൾക്കുന്നു… പറഞ്ഞു കഴിഞ്ഞാൽ ⏹ തൊടുക' : ''; }
 function renderGame() {
   var r = S.room, admin = amAdmin(), h = '';
-  h += scoreHtml(r) + lastHtml(r) + stepHtml(r) + commHtml(r);
+  ljToast(r);
+  h += scoreHtml(r) + ljJoinedHtml(r) + lastHtml(r) + stepHtml(r) + ljBowlHtml(r) + ljAdminHtml(r) + ljSpecHtml(r) + commHtml(r);
   if (admin && !S.solo) h += takeoverHtml() + '<div class="card"><button class="btn sec" data-act="reset">⏹️ മാച്ച് നിർത്തി ലോബിയിലേക്ക്</button></div>';
   h += '<button class="btn sec" data-act="leave">' + (S.solo ? 'സോളോ നിർത്തുക' : 'റൂം വിടുക') + '</button>';
   if (S.mic && !(r.g.phase === 'verify' && myTurn())) stopMic(); // the ball is over: the microphone is off

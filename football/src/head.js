@@ -19,7 +19,7 @@ var firebaseConfig = {
 };
 var ACADEMY = 'https://zamanenterprises555-sketch.github.io/zaman-smartphone-repair-academy/';
 var ROOMS = 'footballRooms/', CHAT = 'footballChat/', PF = 'f'; // admin proofs for a room: rallyProof/f{CODE}, rallySProof/f{CODE}
-var APP_V = '2.1.0';
+var APP_V = '2.2.0';
 var E = window.Engine, T = window.FQ, BASE_QS = (typeof questionSets !== 'undefined') ? questionSets : {}, QS = BASE_QS;
 var db = null;
 try { if (window.firebase) { firebase.initializeApp(firebaseConfig); db = firebase.database(); var emu = null; try { emu = JSON.parse(localStorage.getItem('zrr_emu') || 'null'); } catch (e) {} if (emu && emu.h) db.useEmulator(emu.h, emu.p); } } catch (e) { db = null; } // zrr_emu: local testing only

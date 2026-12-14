@@ -29,6 +29,6 @@ shared = sub(shared, 'function maybeMigrate() {', 'function maybeMigrate() { ret
 shared = sub(shared, 'റേസ് നടക്കുമ്പോഴും ചേർക്കാം. <b>ഇപ്പോഴത്തെ റേസിലെ ചോദ്യങ്ങൾ മാറില്ല</b>', 'കളി നടക്കുമ്പോഴും ചേർക്കാം. <b>ഇപ്പോഴത്തെ കളിയിലെ ചോദ്യങ്ങൾ മാറില്ല</b>')
 src = lambda n: open(os.path.join(HUB, 'treasure/src', n), encoding='utf-8').read()
 out = src('head.js') + '\n// ======================= shared with Repair Rally (copied from rally/app.js by tools/build_treasure.py) =======================\n' + \
-      shared + '// ======================= end of shared part =======================\n\n' + src('game.js') + src('ui.js') + src('tail.js')
+      shared + '// ======================= end of shared part =======================\n\n' + src('game.js') + src('ui.js') + open(os.path.join(HUB, 'tools/lj_ui.js'), encoding='utf-8').read() + src('tail.js')
 open(os.path.join(HUB, 'treasure/app.js'), 'w', encoding='utf-8').write(out)
 print('treasure/app.js', len(out), 'chars; shared part', len(shared), 'chars')

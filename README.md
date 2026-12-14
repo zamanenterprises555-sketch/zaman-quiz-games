@@ -7,10 +7,10 @@ Live: https://zamanenterprises555-sketch.github.io/zaman-quiz-games/
 
 | Folder | Game | Source repo (still live, unchanged) |
 |---|---|---|
-| `cricket/` | Zaman Cricket Quiz (v2.2.1) | built here: cricket/src/ + cricket/cengine.js + shared admin/question code of rally/app.js (tools/build_cricket.py) |
-| `football/` | Zaman Football Quiz (v2.1.0) | built here since hub v2.4.0: `football/src/` + `football/fengine.js` + shared admin/question code of `rally/app.js` (`tools/build_football.py`) |
-| `rally/` | Zaman Repair Rally | zaman-repair-rally |
-| `treasure/` | Zaman Treasure Hunt (v1.4.0) | built here: `treasure/src/` + shared admin/question code of `rally/app.js` (`tools/build_treasure.py`) |
+| `cricket/` | Zaman Cricket Quiz (v2.3.0) | built here: cricket/src/ + cricket/cengine.js + shared admin/question code of rally/app.js (tools/build_cricket.py) |
+| `football/` | Zaman Football Quiz (v2.2.0) | built here since hub v2.4.0: `football/src/` + `football/fengine.js` + shared admin/question code of `rally/app.js` (`tools/build_football.py`) |
+| `rally/` | Zaman Repair Rally (v4.3.0) | zaman-repair-rally |
+| `treasure/` | Zaman Treasure Hunt (v1.5.0) | built here: `treasure/src/` + shared admin/question code of `rally/app.js` (`tools/build_treasure.py`) |
 
 * Each game is copied unchanged (rooms, admin / sub-admin logic, verify queue, takeover, score cards …). Only the page head
   (manifest link) and a "🏠 Home" bar were added, and the game's own service-worker registration was removed (`tools/sync_games.py`).
@@ -27,6 +27,33 @@ Firebase Console → Realtime Database → Rules. Rebuild with `python3 tools/bu
 * `tools/build_rules.py` – merge + minify the rules.
 * `tests/hub.e2e.js` – phone-size checks (home, back bar, one manifest/service worker, room creation) on the Firebase **emulator** only.
   The games' own test suites run against `/cricket/`, `/football/`, `/rally/` via `BASE=…`.
+
+## Hub v2.5.0: «🎮 ഞാനും കളിക്കുന്നു» + late join (all four games)
+
+Versions: Rally v4.3.0, Cricket v2.3.0, Treasure Hunt v1.5.0, Football v2.2.0. Play rules otherwise unchanged. **No Firebase rules change.**
+
+* **Admin can also play** (room.ap): admin-only lobby toggle «🎮 ഞാനും കളിക്കുന്നു», OFF by default (= the old way), locked once the game starts
+  (the engines refuse 'ap' outside the lobby). ON needs the admin's 10-digit phone (rooms need it for every player). The admin keeps every admin control.
+  * Rally: the admin gets a car. His OWN answers (checkpoint and pit-stop repair) are never approved by himself: they are not in his queue, a manual
+    'mark' on his own car is refused, and the app judges them (picked option = the right option; Rally answers are option picks, so this is the
+    exact form of the lenient check) with the normal admin proof (verify-queue rooms first get ans.sh like any answer). Other players are judged by the admin as before.
+    Questions he has not reached yet are hidden in his admin panel (🔒, only the app's right/wrong tag is shown).
+  * Treasure Hunt: the admin has doors and turns; the admin-only «question + right answer of the current reader» box is hidden while he plays.
+  * Cricket / Football: the admin takes a team slot (smaller team; he can move himself with the team buttons). Admin-only right answers
+    (Cricket shot card, Football attackers list) are hidden while he plays.
+* **Late join** (players[id].rq → 'admit' / 'kick'): a newcomer with the room code (or a spectator pressing «🙋 കളിയിൽ ചേരണം») asks; the admin approves
+  in the «🙋 കളിയിൽ ചേരാൻ ചോദിക്കുന്നവർ» card or removes him. Everybody sees «<പേര്> കളിയിൽ ചേർന്നു» (card + toast, g.jn).
+  * Rally: a new car at the start line (0 marks, question 1 of the game; the new car passes the existing Firebase car rules). Max 11 cars.
+  * Treasure Hunt: door 1, added at the END of the current round's turn order. During a final round he joins at door 1 as a normal player
+    (doors 1-4 are played normally during a final round anyway); the treasure is decided after his turn in that round.
+  * Cricket: «🏏 ബാറ്റിംഗ് ടീമിൽ» / «🎯 ബൗളിംഗ് ടീമിൽ» (⭐ suggestion = smaller team), end of that team's batting order. A bowling-team newcomer fields at once but
+    bowls only after the bowling team's CAPTAIN allows it («✅ ബൗൾ ചെയ്യാൻ അനുവദിക്കുക», g.nb); the current over is finished by the current bowler and he is
+    selectable from the next bowler choice. He bats when the innings switch. Lobby moves keep the existing two-team buttons.
+  * Football: the smaller team (or the admin's choice), plays from the team's NEXT attack (never mid-attack).
+  * A late joiner can be removed by the admin (Cricket: while not batting/bowling and not yet batted this innings; Football: while not in the running attack).
+* Code: engines (rally/engine.js, cricket/cengine.js, treasure/tengine.js, football/fengine.js); shared UI tools/lj_ui.js (added to cricket/football/treasure
+  by their build scripts; pasted into rally/app.js — note: tools/sync_games.py would overwrite these Rally changes if Rally is synced again from its old repo).
+* Tests: tests/lj.engine.test.js (all four engines), tests/lj.view.e2e.js (lobby toggle, requests, newcomer / spectator views, joined line, Cricket captain consent, Rally lock + own-answer check).
 
 ## Hub v2.4.1 / Football Quiz v2.1.0
 

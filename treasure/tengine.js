@@ -31,7 +31,7 @@
     return fresh.concat(old).slice(0, DOORS);
   }
   function racerIds(room) {
-    return Object.keys(room.players || {}).filter(function (id) { return room.players[id].role === 'r' && id !== room.adm; })
+    return Object.keys(room.players || {}).filter(function (id) { return room.players[id].role === 'r' && (id !== room.adm || !!room.ap); })
       .sort(function (a, b) { return (room.players[a].joinedAt || 0) - (room.players[b].joinedAt || 0) || (a < b ? -1 : 1); });
   }
   function freeColor(room) { var used = {}; racerIds(room).forEach(function (id) { used[room.players[id].col] = 1; }); for (var i = 0; i < R.COLORS.length; i++) if (!used[i]) return i; return 0; }
@@ -115,7 +115,10 @@
   function canAct(room, a) { var g = room.g; return !!g && g.phase === 'play' && a.pid === g.turn && (a.by === a.pid || room.solo); }
   function idle(room, now) { var g = room.g; return !!g && g.phase === 'play' && now - (g.act || 0) >= SKIP_MS; }
 
+  // v2.5.0 (hub): room.ap = the admin plays too (lobby toggle, locked at the start); late join: a newcomer / spectator asks (players[id].rq = 1),
+  // the admin approves ('admit') or removes ('kick'); g.jn = the last newcomer (everybody sees «<name> കളിയിൽ ചേർന്നു»), g.lj = late joiners.
   function reduce(roomIn, a, qs) {
+    function done() { return { room: room }; }
     var room = normalize(clone(roomIn)), P = room.players, g = room.g, t = a.type, now = a.now || 0;
     function err(m) { return { error: m }; }
     if (t === 'join') {
@@ -134,6 +137,7 @@
       var asR = room.status === 'lobby' && racerIds(room).length < MAX_RACERS && !a.spec && a.pid !== room.adm && (room.solo || !!ph);
       P[a.pid] = { name: String(a.name || 'കളിക്കാരൻ').slice(0, 20), role: asR ? 'r' : 's', col: asR ? freeColor(room) : 0, online: true, joinedAt: now };
       if (ph) P[a.pid].ph = ph; if (a.th) P[a.pid].th = a.th;
+      if (!room.solo && room.g && room.status === 'racing' && !a.spec && a.pid !== room.adm && ph && P[a.pid].role === 's') P[a.pid].rq = 1; // v2.5.0 late join: asks the admin
       return { room: room };
     }
     if (t === 'role') {
@@ -141,13 +145,13 @@
       if (!pp || room.status !== 'lobby') return err('ലോബിയിൽ മാത്രം മാറ്റാം');
       if (who !== a.by && !isAdmin(room, a.by)) return err('അഡ്മിന് മാത്രം');
       if (a.role === 'r') {
-        if (who === room.adm) return err('അഡ്മിൻ കളിക്കില്ല');
+        if (who === room.adm && !room.ap) return err('അഡ്മിൻ കളിക്കില്ല. ആദ്യം «🎮 ഞാനും കളിക്കുന്നു» ഓൺ ചെയ്യുക');
         if (R.validPh(a.ph) && who === a.by) { if (Object.keys(P).some(function (id) { return id !== who && P[id].ph === a.ph; })) return err('ഈ ഫോൺ നമ്പർ ഇതിനകം ഈ റൂമിൽ ഉണ്ട്'); if (room.ban['n' + a.ph]) return err('അഡ്മിൻ ഈ നമ്പർ നീക്കിയിരിക്കുന്നു'); pp.ph = a.ph; }
         if (!room.solo && !R.validPh(pp.ph)) return err('കളിക്കാൻ പേരും 10 അക്ക ഫോൺ നമ്പറും വേണം');
         if (pp.role === 'r') return { room: room };
         if (racerIds(room).length >= MAX_RACERS) return err('11 കളിക്കാർ ആയി. കാണിയായി ഇരിക്കാം');
         pp.col = freeColor(room); pp.role = 'r';
-      } else pp.role = 's';
+      } else { pp.role = 's'; if (who === room.adm) delete room.ap; }
       return { room: room };
     }
     if (t === 'setSet') {
@@ -165,6 +169,34 @@
         else if (g.turn === a.pid) advance(room, now, qs);
       }
       return { room: room };
+    }
+    if (t === 'ap') { // v2.5.0: «🎮 ഞാനും കളിക്കുന്നു» - the admin plays as a normal player (lobby only; off = the old way)
+      if (!isAdmin(room, a.by) || room.solo || !room.adm) return err('അഡ്മിന് മാത്രം');
+      if (room.status !== 'lobby') return err('കളി തുടങ്ങിയാൽ മാറ്റാൻ പറ്റില്ല');
+      var apl = P[room.adm]; if (!apl) return err('?');
+      if (!a.on) { delete room.ap; apl.role = 's'; return done(); }
+      if (R.validPh(a.ph)) { if (Object.keys(P).some(function (id) { return id !== room.adm && P[id].ph === a.ph; })) return err('ഈ ഫോൺ നമ്പർ ഇതിനകം ഈ റൂമിൽ ഉണ്ട്'); apl.ph = a.ph; }
+      if (!R.validPh(apl.ph)) return err('കളിക്കാൻ നിങ്ങളുടെ 10 അക്ക മൊബൈൽ നമ്പർ വേണം');
+      room.ap = 1; if (racerIds(room).length >= MAX_RACERS) { delete room.ap; return err('11 കളിക്കാർ ആയി'); }
+      apl.col = freeColor(room); apl.role = 'r';
+      return done();
+    }
+    if (t === 'req') { // v2.5.0: a spectator / newcomer asks to join the running game; the admin approves ('admit')
+      var rp = P[a.by]; if (!rp || room.solo || !g || room.status !== 'racing') return err('?');
+      if (a.by === room.adm || inGame(room, a.by)) return err('?');
+      if (R.validPh(a.ph)) { if (room.ban['n' + a.ph]) return err('അഡ്മിൻ ഈ നമ്പർ നീക്കിയിരിക്കുന്നു'); if (Object.keys(P).some(function (id) { return id !== a.by && P[id].ph === a.ph; })) return err('ഈ ഫോൺ നമ്പർ ഇതിനകം ഈ റൂമിൽ ഉണ്ട്'); rp.ph = a.ph; }
+      if (!R.validPh(rp.ph)) return err('കളിക്കാൻ പേരും 10 അക്ക ഫോൺ നമ്പറും വേണം');
+      rp.rq = 1; return done();
+    }
+    if (t === 'admit') { // v2.5.0: the admin lets a newcomer in: door 1, added at the END of this round's turn order (also during a final round:
+      // he simply plays door 1 like everybody still at doors 1-4)
+      if (!isAdmin(room, a.by) || !g || room.status !== 'racing' || g.phase !== 'play') return err('അഡ്മിന് മാത്രം');
+      var np = P[a.pid]; if (!np || !np.rq || a.pid === room.adm || g.all.indexOf(a.pid) >= 0) return err('?');
+      if (g.order.length >= MAX_RACERS || g.all.filter(function (id) { return inGame(room, id); }).length >= MAX_RACERS) return err('11 കളിക്കാർ ആയി');
+      np.col = freeColor(room); np.role = 'r'; delete np.rq;
+      g.all.push(a.pid); g.order.push(a.pid); g.dr[a.pid] = 0; g.tt[a.pid] = 0; g.wr[a.pid] = 0; g.nm[a.pid] = String(np.name || '').slice(0, 20);
+      g.lj = g.lj || {}; g.lj[a.pid] = 1; g.jn = { id: a.pid, n: String(np.name || '').slice(0, 20), k: (g.jn && +g.jn.k || 0) + 1, at: now };
+      return done();
     }
     if (t === 'start') {
       if (!isAdmin(room, a.by) || room.status !== 'lobby') return err('അഡ്മിന് മാത്രം');

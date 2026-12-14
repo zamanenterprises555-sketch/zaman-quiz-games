@@ -1,3 +1,10 @@
+var LJCFG = { eng: T, run: 'playing', // v2.5.0
+  inGame: function (r, id) { var g = r.g; return !!g && (g.ta.indexOf(id) >= 0 || g.tb.indexOf(id) >= 0); },
+  full: function (r) { var g = r.g; return g.ta.length >= T.MAX_TEAM && g.tb.length >= T.MAX_TEAM; },
+  admitBtns: function (r, id) { var g = r.g, sug = g.ta.length <= g.tb.length ? 'a' : 'b'; return ['a', 'b'].map(function (t) { return '<button class="btn ' + (t === sug ? 'gold' : 'sec') + ' sm" data-act="ljAdmit" data-id="' + esc(id) + '" data-t="' + t + '"' + (T.team(g, t).length >= T.MAX_TEAM ? ' disabled' : '') + '>→ ' + TN[t] + (t === sug ? ' ⭐' : '') + '</button>'; }).join(''); },
+  admitNote: '⭐ = ആളെണ്ണം കുറഞ്ഞ ടീം (നിർദ്ദേശം). ചേർന്നയാൾ ആ ടീമിന്റെ അടുത്ത ആക്രമണം മുതൽ കളിക്കും; ഇപ്പോൾ നടക്കുന്ന ആക്രമണത്തിന്റെ നടുവിൽ ഇല്ല.',
+  whereTxt: 'ആളെണ്ണം കുറഞ്ഞ ടീമിൽ (അഡ്മിന് മാറ്റാം), അടുത്ത ആക്രമണം മുതൽ കളിക്കാം',
+  apOnTxt: 'നിങ്ങൾ ഒരു ടീമിൽ സാധാരണ കളിക്കാരനായി കളിക്കും (ടീം മാറ്റാൻ നിങ്ങളുടെ പേരിന് നേരെയുള്ള ബട്ടൺ).' };
 // ------------------------------------------------------------ pictures (objects only: ball, goal, coin, trophy, field; no living beings)
 function ballSvg(w) { return '<svg viewBox="0 0 32 32" width="' + (w || 18) + '" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="#fff" stroke="#263238" stroke-width="1.5"/><path d="M16 9 L22 13 L20 20 L12 20 L10 13Z" fill="#263238"/><path d="M16 9 V3 M22 13 L28 11 M20 20 L24 26 M12 20 L8 26 M10 13 L4 11" stroke="#263238" stroke-width="1.3"/></svg>'; }
 function goalSvg(w) { return '<svg viewBox="0 0 64 40" width="' + (w || 60) + '" aria-hidden="true"><rect x="4" y="4" width="56" height="34" fill="none" stroke="#fff" stroke-width="3"/><path d="M4 12 H60 M4 20 H60 M4 28 H60 M14 4 V38 M24 4 V38 M34 4 V38 M44 4 V38 M54 4 V38" stroke="rgba(255,255,255,.45)" stroke-width="1"/></svg>'; }
@@ -65,7 +72,7 @@ function rulesHtml(open) {
     '<li>📋 ഓരോ ആക്രമണത്തിനും ശേഷം ടീമിലെ <b>ആരൊക്കെ ശരിയാക്കി (✅), ആരൊക്കെ തെറ്റിച്ചു (❌)</b> എന്ന് എല്ലാവർക്കും കാണാം: ടൈപ്പ് ചെയ്ത ഉത്തരവും ശരിയുത്തരവും സഹിതം. ഒരാൾ തെറ്റിച്ചാൽ ആക്രമണം അപ്പോൾ തന്നെ തീരും; അതുവരെ ഉത്തരം കൊടുക്കാത്തവർക്ക് «ഉത്തരം കൊടുക്കും മുൻപേ ആക്രമണം തീർന്നു» എന്ന് കാണിക്കും. ഈ ഫലം കാണിക്കുന്ന 5 സെക്കൻഡും കളി സമയത്തിൽ പെടും.</li>' +
     '<li>🎯 20 മിനിറ്റ് കഴിഞ്ഞ് സമനിലയാണെങ്കിൽ <b>പെനാൽറ്റി ഷൂട്ടൗട്ട്</b>: ഓരോ ടീമിനും 5 കിക്ക്. ഓരോ കിക്കിനും ടീമിലെ ഒരാൾക്ക് (ഊഴമനുസരിച്ച്) ഒരു ചോദ്യം, ഒരു മിനിറ്റിനുള്ളിൽ ഉത്തരം ടൈപ്പ് ചെയ്യണം. ശരി = ഗോൾ. 5 കിക്ക് കഴിഞ്ഞും തുല്യമാണെങ്കിൽ ഓരോ ജോടി കിക്ക് വീതം (സഡൻ ഡെത്ത്).</li>' +
     '<li>📚 ചോദ്യങ്ങൾ റിപ്പയർ റാലിയിലെ അതേ ചോദ്യങ്ങൾ. ഇവിടെ ചേർക്കുന്നത് റാലിയിലും ക്രിക്കറ്റിലും ട്രഷർ ഹണ്ടിലും വരും.</li>' +
-    '</ul></details>';
+    '<li>🎮 <b>അഡ്മിനും കളിക്കാം</b>: ലോബിയിൽ അഡ്മിൻ «🎮 ഞാനും കളിക്കുന്നു» ഓൺ ആക്കിയാൽ സാധാരണ കളിക്കാരനെപ്പോലെ കളിക്കും, അഡ്മിൻ നിയന്ത്രണങ്ങളും ഉണ്ടാകും. സാധാരണ ഓഫ്. കളി തുടങ്ങിയാൽ മാറ്റാൻ പറ്റില്ല. അഡ്മിന് സ്വന്തം ചോദ്യമോ ഉത്തരമോ മുൻകൂട്ടി കാണില്ല.</li><li>🙋 <b>കളി തുടങ്ങിയ ശേഷവും ചേരാം</b>: റൂം കോഡ് നൽകി ചേരുക, അല്ലെങ്കിൽ കാണുന്നവർ «🙋 കളിയിൽ ചേരണം» അമർത്തുക. അഡ്മിൻ അനുവദിക്കണം (അഡ്മിന് നീക്കാനും പറ്റും). ആളെണ്ണം കുറഞ്ഞ ടീമിൽ ചേരും (അഡ്മിന് മാറ്റാം), അടുത്ത ആക്രമണം മുതൽ കളിക്കും; ആക്രമണത്തിന്റെ നടുവിൽ ഇല്ല. എല്ലാവർക്കും «പേര് കളിയിൽ ചേർന്നു» എന്ന് കാണിക്കും.</li></ul></details>';
 }
 function academyBtn() { return '<a class="btn gold academy" href="' + ACADEMY + '" target="_blank" rel="noopener">🎓 Zaman Smartphone Repair Academy-യിൽ ചേരൂ</a>'; }
 function renderHome() {
@@ -109,12 +116,13 @@ function renderLobby() {
     '<div class="row"><button class="btn sec sm" data-act="copyLink">🔗 ലിങ്ക് കോപ്പി</button><a class="btn sec sm" href="https://wa.me/?text=' + encodeURIComponent('Zaman Football Quiz-ൽ എന്നോടൊപ്പം കളിക്കൂ! റൂം കോഡ്: ' + r.code + ' ' + link) + '" target="_blank" rel="noopener">WhatsApp</a></div>' +
     '<button class="btn sec sm" data-act="myLink" style="margin-top:8px">🔑 എന്റെ റീജോയിൻ ലിങ്ക്</button></div>';
   h += teamCard(r, 'a', admin) + teamCard(r, 'b', admin);
-  if (r.adm) h += '<div class="card"><div class="prow"><span class="pn">🛡️ ' + esc(nm(r.adm)) + (r.adm === S.me ? ' (ഞാൻ)' : '') + '</span><span class="tag gold">അഡ്മിൻ · കളിക്കില്ല</span></div></div>';
+  if (r.adm) h += '<div class="card"><div class="prow"><span class="pn">🛡️ ' + esc(nm(r.adm)) + (r.adm === S.me ? ' (ഞാൻ)' : '') + '</span>' + (r.ap ? '<span class="tag gold">അഡ്മിൻ · 🎮 കളിക്കുന്നു</span>' : '<span class="tag gold">അഡ്മിൻ · കളിക്കില്ല</span>') + '</div></div>';
   if (specs.length) h += '<div class="card"><h3>👀 കാണികൾ (' + specs.length + ')</h3>' + specs.map(function (id) { var p = r.players[id]; return '<div class="prow"><span class="pn">' + esc(p.name) + (id === S.me ? ' (ഞാൻ)' : '') + (admin && p.ph ? '<small class="ph">📱 ' + esc(phTxt(p.ph)) + '</small>' : '') + '</span>' + (admin ? '<span class="admbtns"><button class="btn sec sm" data-act="role" data-id="' + esc(id) + '" data-r="a">→ A</button><button class="btn sec sm" data-act="role" data-id="' + esc(id) + '" data-r="b">→ B</button><button class="btn sec sm kick" data-act="kick" data-id="' + esc(id) + '">നീക്കുക</button></span>' : '') + '</div>'; }).join('') + '</div>';
   if (!admin && S.me !== r.adm) h += '<div class="card myteam"><h3>എന്റെ ടീം</h3>' + (E.validPh(me.ph) ? '' : '<label class="lbl">കളിക്കാൻ മൊബൈൽ നമ്പർ (10 അക്കം)</label><input id="lobPh" type="tel" inputmode="numeric" maxlength="14" value="' + esc(LS.get('zrr_phone', '')) + '">') +
     '<div class="row3">' + ['a', 'b'].map(function (t) { return '<button class="btn' + (me.role === t ? ' gold' : ' sec') + '" data-act="role" data-r="' + t + '">' + (me.role === t ? '✓ ' : '') + TN[t] + '</button>'; }).join('') + '<button class="btn' + (me.role === 's' ? ' gold' : ' sec') + '" data-act="role" data-r="s">👀 കാണി</button></div></div>';
+  h += apHtml(r); // v2.5.0
   h += '<div class="card"><h3>ചോദ്യ സെറ്റ്</h3>' + (admin ? '' : '<p class="small">അഡ്മിൻ തിരഞ്ഞെടുക്കും.</p>') + setPicker(r.set, admin, 'roomSet') + '</div>';
-  if (admin) h += '<div class="card admnote"><p>🛡️ <b>നിങ്ങൾ അഡ്മിൻ. നിങ്ങൾ കളിക്കില്ല.</b> കളിക്കാരെ ടീമിലേക്ക് മാറ്റാം, വേണ്ടാത്തവരെ നീക്കാം. ഹാഫ് ടൈമിൽ സെറ്റ് മാറ്റാം.</p></div>' +
+  if (admin) h += '<div class="card admnote"><p>🛡️ <b>നിങ്ങൾ അഡ്മിൻ. ' + (r.ap ? 'നിങ്ങളും കളിക്കുന്നു 🎮' : 'നിങ്ങൾ കളിക്കില്ല') + '.</b> കളിക്കാരെ ടീമിലേക്ക് മാറ്റാം, വേണ്ടാത്തവരെ നീക്കാം. ഹാഫ് ടൈമിൽ സെറ്റ് മാറ്റാം.</p></div>' +
     (isAdmPhone() ? '<button class="btn sec" data-act="addqRace">➕ ചോദ്യം ചേർക്കുക</button>' : '') +
     '<button class="btn gold" data-act="start"' + (ready ? '' : ' disabled') + '>🪙 ടോസ് ഇട്ട് മാച്ച് തുടങ്ങുക</button>' + (ready ? '' : '<p class="small center">രണ്ട് ടീമിലും കുറഞ്ഞത് ഒരാൾ വേണം</p>');
   else if (!r.adm) h += '<div class="card wait">🛡️ അഡ്മിൻ ഇതുവരെ റൂമിൽ ഇല്ല. അഡ്മിൻ ജോയിൻ ചെയ്താലേ കളി തുടങ്ങൂ.' + (canClaim(r) ? '<button class="btn" data-act="claimRoom">🛡️ ഞാൻ അഡ്മിൻ</button>' : '') + '</div>';
@@ -187,7 +195,7 @@ function stepHtml(r) { // what happens now
   } else {
     h += '<div class="card waitturn" id="watchCard"><div class="tmh">' + head + clk + '</div>' + bar + '<p class="small">' + (c.pen ? 'ഒരു മിനിറ്റിനുള്ളിൽ ശരിയുത്തരം = ഗോൾ.' : 'എല്ലാവരും ശരിയാക്കിയാൽ ഗോൾ. ഒരാൾ തെറ്റിച്ചാൽ ബോൾ ' + TN[T.other(c.t)] + '-ലേക്ക്.') + '</p></div>';
   }
-  h += '<div class="card att"><h3>' + head + '</h3>' + ids2.map(function (id) { var q = admin && !S.solo ? T.qOf(QS, c.qs[id]) : null; return '<div class="prow"><span class="pn">' + esc(nm(id)) + (id === S.me ? ' (ഞാൻ)' : '') + (q ? '<small class="adq">' + esc(q.q) + ' → <b>' + esc(q.o[q.a]) + '</b></small>' : '') + '</span>' + ansState(g, id) + '</div>'; }).join('') + '</div>';
+  h += '<div class="card att"><h3>' + head + '</h3>' + ids2.map(function (id) { var q = admin && !S.solo && !r.ap ? T.qOf(QS, c.qs[id]) : null; /* v2.5.0: a playing admin sees what a player sees */ return '<div class="prow"><span class="pn">' + esc(nm(id)) + (id === S.me ? ' (ഞാൻ)' : '') + (q ? '<small class="adq">' + esc(q.q) + ' → <b>' + esc(q.o[q.a]) + '</b></small>' : '') + '</span>' + ansState(g, id) + '</div>'; }).join('') + '</div>';
   return h;
 }
 function logHtml(r) {
@@ -196,7 +204,8 @@ function logHtml(r) {
 }
 function renderGame() {
   var r = S.room, admin = amAdmin(), h = '';
-  h += scoreHtml(r) + stepHtml(r) + logHtml(r);
+  ljToast(r);
+  h += scoreHtml(r) + ljJoinedHtml(r) + stepHtml(r) + ljAdminHtml(r) + ljSpecHtml(r) + logHtml(r);
   if (admin && !S.solo) h += takeoverHtml() + '<div class="card"><button class="btn sec" data-act="reset">⏹️ മാച്ച് നിർത്തി ലോബിയിലേക്ക്</button></div>';
   h += rulesHtml() + '<button class="btn sec" data-act="leave">' + (S.solo ? 'സോളോ നിർത്തുക' : 'റൂം വിടുക') + '</button>';
   var ae = document.activeElement, had = ae && ae.id === 'ansIn', cs = had ? ae.selectionStart : 0;

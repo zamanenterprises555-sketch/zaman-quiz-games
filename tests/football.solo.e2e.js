@@ -23,8 +23,8 @@ const myTurn = (p, ms) => until(p, s => s.status !== 'playing' || (s.phase === '
 (async () => {
   const b = await chromium.launch({ executablePath: process.env.PWX, args: ['--no-sandbox'] });
   const p = await phone(b);
-  await p.goto(BASE + 'football/'); await p.waitForFunction(() => window.ZFQ && ZFQ.V === '2.1.0', null, { timeout: 12000 }).catch(() => {});
-  ok(await p.evaluate(() => !!(window.ZFQ && ZFQ.V === '2.1.0')), 'football app v2.1.0 starts without Firebase (Solo works offline)');
+  await p.goto(BASE + 'football/'); await p.waitForFunction(() => window.ZFQ && ZFQ.V === '2.2.0', null, { timeout: 12000 }).catch(() => {});
+  ok(await p.evaluate(() => !!(window.ZFQ && ZFQ.V === '2.2.0')), 'football app v2.2.0 starts without Firebase (Solo works offline)');
   const rules = await p.evaluate(() => (document.querySelector('details.rules') || {}).textContent || '');
   ok(/ടോസ്/.test(rules) && /ഒരു മിനിറ്റ/.test(rules) && /എല്ലാവരും ശരിയാക്കിയാൽ ഗോൾ/.test(rules) && /ഒരാൾ തെറ്റിച്ചാൽ/.test(rules) && /20 മിനിറ്റ്/.test(rules) && /ഹാഫ് ടൈം/.test(rules) && /വീണ്ടും വരില്ല/.test(rules) && /പെനാൽറ്റി/.test(rules), 'Malayalam rules on the home screen: toss, 1 minute, all right = goal, one wrong = turnover, 20 min, half time, no repeats, penalties');
   ok(/ഉത്തരത്തിന്റെ ആശയം ശരിയായാൽ മതി; നമ്പറുകൾ കൃത്യമാകണം/.test(rules) && /ഉത്തരം കൊടുക്കും മുൻപേ ആക്രമണം തീർന്നു/.test(rules), 'rules: idea of the answer is enough, numbers exact; result list explained');

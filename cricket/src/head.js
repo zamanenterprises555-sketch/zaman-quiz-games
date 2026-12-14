@@ -17,7 +17,7 @@ var firebaseConfig = {
 };
 var ACADEMY = 'https://zamanenterprises555-sketch.github.io/zaman-smartphone-repair-academy/';
 var ROOMS = 'rooms/', PF = 'c'; // admin proofs for a room: rallyProof/c{CODE}, rallySProof/c{CODE}
-var APP_V = '2.2.1';
+var APP_V = '2.3.0';
 var E = window.Engine, T = window.CQ, BASE_QS = (typeof questionSets !== 'undefined') ? questionSets : {}, QS = BASE_QS;
 var db = null;
 try { if (window.firebase) { firebase.initializeApp(firebaseConfig); db = firebase.database(); var emu = null; try { emu = JSON.parse(localStorage.getItem('zrr_emu') || 'null'); } catch (e) {} if (emu && emu.h) db.useEmulator(emu.h, emu.p); } } catch (e) { db = null; } // zrr_emu: local testing only
@@ -31,7 +31,7 @@ var LS = {
 };
 var S = { cq: null, qErr: false, img: {}, imgWait: {}, ed: { set: 0, editId: null, img: null, imgChanged: false, a: -1 }, view: 'home', room: null, me: null, solo: false, ref: null, code: null, offset: 0,
   homeSet: null, pend: null, slots: null, makers: null, mkInfo: null, won: null, rulesOld: false, mkTab: '', rules42: false, admins: null, tryAt: {}, t: null, bot: {}, panelKey: '', chat: [], shown: {}, mic: null, micDeny: false };
-window.ZCQ = { S: S, T: T, E: E, V: APP_V, qs: function () { return QS; }, dispatch: function (a, s) { return dispatch(a, s); } };
+window.ZCQ = { S: S, T: T, E: E, V: APP_V, qs: function () { return QS; }, dispatch: function (a, s) { return dispatch(a, s); }, render: function () { render(); } };
 
 function deviceId() { var id = LS.get('zrr_pid'); if (!id) { id = 'p' + Math.random().toString(36).slice(2, 10); LS.set('zrr_pid', id); } return id; }
 function serverNow() { return Date.now() + (S.solo ? 0 : S.offset); }

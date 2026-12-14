@@ -121,7 +121,7 @@
   function marksFor(slot) { return slot < MARKS.length ? MARKS[slot] : MARK_REST; }
   // racers = players with a car. The room admin never has a car (controller only).
   function racerIds(room) {
-    return Object.keys(room.players || {}).filter(function (id) { return room.players[id].role === 'r' && id !== room.adm; })
+    return Object.keys(room.players || {}).filter(function (id) { return room.players[id].role === 'r' && (id !== room.adm || !!room.ap); })
       .sort(function (a, b) { return (room.players[a].joinedAt || 0) - (room.players[b].joinedAt || 0) || (a < b ? -1 : 1); });
   }
   function freeColor(room) {
@@ -195,11 +195,13 @@
   // v4.2 verify queue (room.vq): the admin sees ONE answer at a time; its window starts when it is SHOWN on the admin phone (ans.sh, server time)
   function deadline(room, id) { var an = room.g.ans[id]; if (!an || typeof an.at !== 'number') return Infinity; if (room.vq) return typeof an.sh === 'number' ? an.sh + windowMs(room, id) : Infinity; return an.at + windowMs(room, id); }
   function expired(room, id, now) { return !room.solo && answered(room, id) && now > deadline(room, id); }
-  function activeIds(room) { var g = room.g; return g.order.filter(function (id) { return id !== room.adm && !isDone(g.cars[id]); }); }
+  function activeIds(room) { var g = room.g; return g.order.filter(function (id) { return (id !== room.adm || !!room.ap) && !isDone(g.cars[id]); }); }
+  // v2.5.0: the room admin's OWN car (room.ap) is never in his queue: the app judges it (selfMark), he never approves himself
+  function judged(room, id) { return room.solo || id !== room.adm; }
   // the admin's queue: everyone who answered and waits for a decision, earliest press first
   function queue(room) {
     var g = room.g; if (!g || g.phase !== 'q') return [];
-    return activeIds(room).filter(function (id) { return answered(room, id); })
+    return activeIds(room).filter(function (id) { return answered(room, id) && judged(room, id); })
       .sort(function (a, b) { return pressAt(g.ans[a]) - pressAt(g.ans[b]) || (a < b ? -1 : 1); });
   }
   // marks the NEXT ശരി on this checkpoint question would get (5, 3, 2, 1); 0 in the pit
@@ -215,6 +217,7 @@
   function adminView(room, qs) {
     var g = room.g, groups = {}, keys = [];
     activeIds(room).forEach(function (id) {
+      if (!judged(room, id)) return;
       var c = g.cars[id], x = questionFor(room, id, qs); if (!x) return;
       var gk = x.pit ? 'pit|' + x.s + '|' + x.i : 'cp|' + c.q;
       var an = answered(room, id) ? g.ans[id] : null, q = x.q;
@@ -253,6 +256,8 @@
     g.card = ids.map(function (id, i) { var c = g.cars[id]; var row = { p: room.solo ? i + 1 : c.win, n: String(c.wn || (P[id] || {}).name || '').slice(0, 20), m: c.mk || 0 }; if (c.ph) row.ph = c.ph; return row; });
   }
 
+  // v2.5.0 (hub): room.ap = the admin plays too (lobby toggle, locked at the start); late join: a newcomer / spectator asks (players[id].rq = 1),
+  // the admin approves ('admit') or removes ('kick'); g.jn = the last newcomer (everybody sees «<name> കളിയിൽ ചേർന്നു»), g.lj = late joiners.
   function reduce(roomIn, a, qs) {
     var room = normalize(clone(roomIn)); var P = room.players; var g = room.g;
     function err(m) { return { error: m }; }
@@ -278,6 +283,7 @@
       P[a.pid] = { name: String(a.name || 'കളിക്കാരൻ').slice(0, 20), role: asRacer ? 'r' : 's', col: asRacer ? freeColor(room) : 0, online: true, joinedAt: nowT };
       if (ph) P[a.pid].ph = ph;
       if (a.th) P[a.pid].th = a.th;
+      if (!room.solo && room.g && room.status === 'racing' && !a.spec && a.pid !== room.adm && validPh(ph) && P[a.pid].role === 's') P[a.pid].rq = 1; // v2.5.0 late join: asks the admin
       return { room: room };
     }
     if (t === 'role') { // switch between racer and spectator in the lobby
@@ -285,13 +291,13 @@
       if (!pp || room.status !== 'lobby') return err('ലോബിയിൽ മാത്രം മാറ്റാം');
       if (who !== a.by && !isAdmin(room, a.by)) return err('അഡ്മിന് മാത്രം');
       if (a.role === 'r') {
-        if (who === room.adm) return err('അഡ്മിന് കാർ ഇല്ല');
+        if (who === room.adm && !room.ap) return err('അഡ്മിന് കാർ ഇല്ല. ആദ്യം «🎮 ഞാനും കളിക്കുന്നു» ഓൺ ചെയ്യുക');
         if (validPh(a.ph) && who === a.by) { var d2 = Object.keys(P).filter(function (id) { return id !== who && P[id].ph === a.ph; })[0]; if (d2) return err('ഈ ഫോൺ നമ്പർ ഇതിനകം ഈ റൂമിൽ ഉണ്ട്'); if (room.ban['n' + a.ph]) return err('അഡ്മിൻ ഈ നമ്പർ നീക്കിയിരിക്കുന്നു'); pp.ph = a.ph; }
         if (!room.solo && !validPh(pp.ph)) return err('റേസറാകാൻ പേരും 10 അക്ക ഫോൺ നമ്പറും വേണം');
         if (pp.role === 'r') return { room: room };
         if (racerIds(room).length >= MAX_RACERS) return err('11 റേസർമാർ ആയി. കാണിയായി ഇരിക്കാം');
         pp.col = freeColor(room); pp.role = 'r';
-      } else pp.role = 's';
+      } else { pp.role = 's'; if (who === room.adm) delete room.ap; }
       return { room: room };
     }
     if (t === 'setSet') {
@@ -299,6 +305,35 @@
       var gmS = +a.gm || firstGame(qs, a.set);
       if (!gamePlayable(qs, a.set, gmS)) return err('ഈ കളി ഉടൻ വരുന്നു');
       room.set = a.set; room.gm = gmS; return { room: room };
+    }
+    if (t === 'ap') { // v2.5.0: «🎮 ഞാനും കളിക്കുന്നു» - the admin plays as a normal player (lobby only; off = the old way)
+      if (!isAdmin(room, a.by) || room.solo || !room.adm) return err('അഡ്മിന് മാത്രം');
+      if (room.status !== 'lobby') return err('കളി തുടങ്ങിയാൽ മാറ്റാൻ പറ്റില്ല');
+      var apl = P[room.adm]; if (!apl) return err('?');
+      if (!a.on) { delete room.ap; apl.role = 's'; return { room: room }; }
+      if (validPh(a.ph)) { if (Object.keys(P).some(function (id) { return id !== room.adm && P[id].ph === a.ph; })) return err('ഈ ഫോൺ നമ്പർ ഇതിനകം ഈ റൂമിൽ ഉണ്ട്'); apl.ph = a.ph; }
+      if (!validPh(apl.ph)) return err('കളിക്കാൻ നിങ്ങളുടെ 10 അക്ക മൊബൈൽ നമ്പർ വേണം');
+      room.ap = 1; if (racerIds(room).length >= MAX_RACERS) { delete room.ap; return err('11 റേസർമാർ ആയി'); }
+      apl.col = freeColor(room); apl.role = 'r';
+      return { room: room };
+    }
+    if (t === 'req') { // v2.5.0: a spectator / newcomer asks to join the running game; the admin approves ('admit')
+      var rp = P[a.by]; if (!rp || room.solo || !g || room.status !== 'racing') return err('?');
+      if (a.by === room.adm || !!g.cars[a.by]) return err('?');
+      if (validPh(a.ph)) { if (room.ban['n' + a.ph]) return err('അഡ്മിൻ ഈ നമ്പർ നീക്കിയിരിക്കുന്നു'); if (Object.keys(P).some(function (id) { return id !== a.by && P[id].ph === a.ph; })) return err('ഈ ഫോൺ നമ്പർ ഇതിനകം ഈ റൂമിൽ ഉണ്ട്'); rp.ph = a.ph; }
+      if (!validPh(rp.ph)) return err('കളിക്കാൻ പേരും 10 അക്ക ഫോൺ നമ്പറും വേണം');
+      rp.rq = 1; return { room: room };
+    }
+    if (t === 'admit') { // v2.5.0: the admin lets a newcomer in: a NEW car at the start line (0 marks, question 1 of this game)
+      if (!isAdmin(room, a.by) || !g || room.status !== 'racing') return err('അഡ്മിന് മാത്രം');
+      var np = P[a.pid]; if (!np || !np.rq || a.pid === room.adm || g.cars[a.pid]) return err('?');
+      if (!room.solo && !validPh(np.ph)) return err('?');
+      if (g.order.length >= MAX_RACERS) return err('11 കാറുകൾ ആയി');
+      var nc = { d: 0, b: BAT_START, st: 0, pit: 0, fin: 0, fr: -1, ok: 0, tt: 0, nit: 0, brk: 0, lane: g.order.length, mk: 0, rn: ROUNDS, q: 0, pq: 0, qa: g.phase === 'count' ? g.startAt : nowT };
+      if (validPh(np.ph)) nc.ph = np.ph;
+      np.col = freeColor(room); np.role = 'r'; delete np.rq; g.cars[a.pid] = nc; g.order.push(a.pid); g.miss[a.pid] = g.miss[a.pid] || []; g.seq = (g.seq || 0) + 1;
+      g.lj = g.lj || {}; g.lj[a.pid] = 1; g.jn = { id: a.pid, n: String(np.name || '').slice(0, 20), k: (g.jn && +g.jn.k || 0) + 1, at: nowT };
+      return { room: room };
     }
     if (t === 'start') {
       if (!isAdmin(room, a.by)) return err('അഡ്മിന് മാത്രം തുടങ്ങാം');
@@ -355,13 +390,17 @@
       if (!isAdmin(room, a.by)) return err('അഡ്മിന് മാത്രം');
       if (g.phase !== 'q') return err('wait');
       var id = a.pid, c = g.cars[id]; if (!c || isDone(c)) return err('?');
-      var v = +a.v; if (v !== MK_OK && v !== MK_BAD) return err('?');
+      var v = +a.v, self = !judged(room, id);
       if (!answered(room, id)) return err('ഉത്തരം നൽകിയിട്ടില്ല');
+      if (self && !a.auto) return err('നിങ്ങളുടെ സ്വന്തം ഉത്തരം ആപ്പ് തന്നെ പരിശോധിക്കും');
+      if (self) { var xs = questionFor(room, id, qs), qz = xs && xs.q; v = qz && +g.ans[id].i === +qz.a ? MK_OK : MK_BAD; if (v === MK_BAD) a.late = 0; } // v2.5.0: the app checks the admin's own answer (picked option = right option)
+      if (v !== MK_OK && v !== MK_BAD) return err('?');
       if (a.k != null && a.k !== qkey(c)) return err('ഈ ചോദ്യം മാറി');
       var late = !room.solo && nowT > deadline(room, id);
       if (a.late && (v !== MK_BAD || !late)) return err('?'); // automatic pit stop only after the window
-      if (!a.late && queue(room)[0] !== id) return err('ക്രമം: ആദ്യം ഉത്തരം നൽകിയ ആൾക്ക് ആദ്യം തീരുമാനം');
+      if (!a.late && !self && queue(room)[0] !== id) return err('ക്രമം: ആദ്യം ഉത്തരം നൽകിയ ആൾക്ക് ആദ്യം തീരുമാനം');
       if (v === MK_OK && room.vq && !room.solo && typeof g.ans[id].sh !== 'number') return err('ഒരു നിമിഷം: ഉത്തരം അഡ്മിൻ ഫോണിൽ കാണിച്ചു തുടങ്ങുന്നു');
+      if (v === MK_OK && late && self) v = MK_BAD; // too slow (should not happen: the app checks at once)
       if (v === MK_OK && late) return err('⏱️ സമയം കഴിഞ്ഞു: ശരി കൊടുക്കാൻ പറ്റില്ല, കാർ പിറ്റ് സ്റ്റോപ്പിലേക്ക്');
       var an = g.ans[id], x = questionFor(room, id, qs), q = x.q || { q: '', o: [] };
       c.dk = String(a.nonce || ('d' + nowT + '-' + g.seq)); // decision id (Firebase rules: marks change only with a new admin decision)
@@ -399,7 +438,7 @@
       var cw = g.cars[a.pid]; if (!cw || cw.out || cw.win) return err('?');
       if (!isComplete(cw)) return err('എല്ലാ ചോദ്യവും കഴിഞ്ഞിട്ടില്ല');
       g.winN = (g.winN || 0) + 1; cw.win = g.winN; cw.wn = String((P[a.pid] || {}).name || '').slice(0, 20);
-      delete P[a.pid]; delete g.ans[a.pid]; g.seq++;
+      if (a.pid === room.adm) P[a.pid].role = 's'; else delete P[a.pid]; delete g.ans[a.pid]; g.seq++; // the admin's own car (room.ap): he stays in the room as admin
       finishIfDone(room);
       return { room: room };
     }
@@ -424,7 +463,7 @@
     setType: setType, isMcq: isMcq, listSets: listSets, setPlayable: setPlayable, gamePlayable: gamePlayable, gameCount: gameCount, setGames: setGames, firstGame: firstGame, nextGame: nextGame, gameRefs: gameRefs, roundsOf: roundsOf, setNumber: setNumber, optName: optName,
     customSets: customSets, mergeSets: mergeSets, nextCustomSet: nextCustomSet,
     newRoom: newRoom, normalize: normalize, reduce: reduce, racerIds: racerIds, ranking: ranking, questionFor: questionFor, qOf: qOf, permute: permute, qkey: qkey, isDone: isDone,
-    activeIds: activeIds, answered: answered, adminView: adminView, isAdmin: isAdmin, clone: clone
+    activeIds: activeIds, judged: judged, answered: answered, adminView: adminView, isAdmin: isAdmin, clone: clone
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Engine = api;
 })(this);

@@ -18,7 +18,7 @@ var firebaseConfig = {
 };
 var ACADEMY = 'https://zamanenterprises555-sketch.github.io/zaman-smartphone-repair-academy/';
 var ROOMS = 'rallyRooms/', CHAT = 'rallyChat/';
-var APP_V = '4.2.1';
+var APP_V = '4.3.0';
 var E = window.Engine, BASE_QS = (typeof questionSets !== 'undefined') ? questionSets : {}, QS = BASE_QS;
 var db = null;
 try { if (window.firebase) { firebase.initializeApp(firebaseConfig); db = firebase.database(); var emu = null; try { emu = JSON.parse(localStorage.getItem('zrr_emu') || 'null'); } catch (e) {} if (emu && emu.h) db.useEmulator(emu.h, emu.p); } } catch (e) { db = null; } // zrr_emu: local rules testing only
@@ -32,7 +32,7 @@ var LS = {
 };
 var S = { cq: null, qErr: false, img: {}, imgWait: {}, ed: { set: 0, editId: null, img: null, imgChanged: false, a: -1 }, view: 'home', bot: null, room: null, me: null, solo: false, ref: null, code: null, offset: 0, chat: [], chatUnread: 0, chatOpen: false, wasReading: null, spokenSeq: null, popSeq: null, panelKey: '', tick: null, tryAt: {}, homeSet: null, mySel: null, pend: null, slots: null, makers: null, mkInfo: null, cards: null, lateDone: {}, won: null, rulesOld: false, mkTab: '', rules42: false, admins: null, shTry: {} };
 function chatLocked() { var g = S.room && S.room.g; return !!(S.room && S.room.status === 'racing' && g && g.phase === 'q'); }
-window.ZRR = { S: S, E: E, chatLocked: chatLocked, V: APP_V, qs: function () { return QS; }, dispatch: function (a, s) { return dispatch(a, s); } };
+window.ZRR = { S: S, E: E, chatLocked: chatLocked, V: APP_V, qs: function () { return QS; }, dispatch: function (a, s) { return dispatch(a, s); }, render: function () { render(); } };
 
 function deviceId() { var id = LS.get('zrr_pid'); if (!id) { id = 'p' + Math.random().toString(36).slice(2, 10); LS.set('zrr_pid', id); } return id; }
 function serverNow() { return Date.now() + (S.solo ? 0 : S.offset); }
@@ -507,7 +507,7 @@ function tick() {
     var left = Math.ceil((g.startAt - now) / 1000), el = $('#countN'); if (el) el.textContent = left > 0 ? left : '…';
     if (now >= g.startAt) tryStep('go');
   } else if (g.phase === 'q' && S.solo) botTick(now); // no timer: each car waits for its own answer and the admin's decision
-  else if (g.phase === 'q' && amAdmin()) { stampShown(); winTick(now); autoLate(now); }
+  else if (g.phase === 'q' && amAdmin()) { stampShown(); winTick(now); autoLate(now); autoSelf(); }
 }
 // verify window countdowns on the admin screen (no re-render: only the numbers change)
 function winTick(now) {
@@ -635,7 +635,7 @@ function rulesHtml() {
     '<li>🏁 <b>ഫിനിഷ് ലൈൻ ഇല്ല.</b> കളിയിലെ 5 ചോദ്യവും കഴിഞ്ഞാൽ നിങ്ങൾ പൂർത്തിയാക്കി. അഡ്മിൻ «🏆 വിജയി» അമർത്തുന്ന ക്രമത്തിൽ സ്ഥാനം 1, 2, 3… കിട്ടും, നിങ്ങൾ റൂമിൽ നിന്ന് പുറത്താകും. എല്ലാവരും പോയാൽ സ്കോർ കാർഡ് (സെറ്റ്, കളി, സ്ഥാനം, പേര്, മാർക്ക്) കാണാം.</li><li>▶ <b>അടുത്ത കളി:</b> കളി കഴിഞ്ഞാൽ അഡ്മിൻ «▶ അടുത്ത കളി» അമർത്തും. അതേ റൂമിൽ തന്നെ, കോഡ് വീണ്ടും അടിക്കാതെ, പുറത്തായ വിജയികളുടെ ഫോണും തനിയെ തിരികെ വരും.</li>' +
     '<li>കളി കഴിഞ്ഞാൽ മാർക്ക് ആ ഫോൺ നമ്പറിന്റെ ആകെ സ്റ്റാൻഡിംഗിൽ ചേരും.</li>' +
     '<li>ഒരു റൂമിൽ 2 മുതൽ 11 വരെ റേസർമാർ (അഡ്മിനെ എണ്ണില്ല). സോളോയിൽ നിങ്ങൾ തന്നെ അഡ്മിൻ (സമയപരിധി ഇല്ല), എല്ലാ കാറും കളിയിലെ 5 ചോദ്യം കഴിഞ്ഞാൽ മാർക്ക് അനുസരിച്ച് സ്ഥാനം.</li>' +
-    '<li>റേസ് നടക്കുമ്പോൾ ചാറ്റ് പൂട്ടിയിരിക്കും.</li></ul></details>';
+    '<li>റേസ് നടക്കുമ്പോൾ ചാറ്റ് പൂട്ടിയിരിക്കും.</li><li>🎮 <b>അഡ്മിനും കളിക്കാം</b>: ലോബിയിൽ അഡ്മിൻ «🎮 ഞാനും കളിക്കുന്നു» ഓൺ ആക്കിയാൽ അഡ്മിനും കാർ ഉണ്ടാകും, അഡ്മിൻ നിയന്ത്രണങ്ങളും ഉണ്ടാകും. സാധാരണ ഓഫ്. കളി തുടങ്ങിയാൽ മാറ്റാൻ പറ്റില്ല. അഡ്മിന്റെ സ്വന്തം ഉത്തരം (പിറ്റ് സ്റ്റോപ്പിലെ റിപ്പയർ ഉൾപ്പെടെ) അഡ്മിൻ അംഗീകരിക്കില്ല, ആപ്പ് തന്നെ പരിശോധിക്കും. മറ്റുള്ളവരുടെ ഉത്തരങ്ങൾ അഡ്മിൻ തന്നെ നോക്കും.</li><li>🙋 <b>റേസ് തുടങ്ങിയ ശേഷവും ചേരാം</b>: റൂം കോഡ് നൽകി ചേരുക, അല്ലെങ്കിൽ കാണുന്നവർ «🙋 കളിയിൽ ചേരണം» അമർത്തുക. അഡ്മിൻ അനുവദിച്ചാൽ സ്റ്റാർട്ട് ലൈനിൽ പുതിയ കാർ (അഡ്മിന് നീക്കാനും പറ്റും). എല്ലാവർക്കും «പേര് കളിയിൽ ചേർന്നു» എന്ന് കാണിക്കും.</li></ul></details>';
 }
 function academyBtn() { return '<a class="btn gold academy" href="' + ACADEMY + '" target="_blank" rel="noopener">🎓 Zaman Smartphone Repair Academy-യിൽ ചേരൂ</a>'; }
 function pickHomeSet(name) {
@@ -689,12 +689,13 @@ function renderLobby() {
     var p = r.players[id];
     return '<div class="prow">' + carSvg(col(p.col), 38) + '<span class="pn">' + esc(p.name) + (id === S.me ? ' (ഞാൻ)' : '') + (admin && p.ph ? '<small class="ph">📱 ' + esc(phTxt(p.ph)) + '</small>' : '') + '</span>' + (p.online ? '' : '<span class="tag">ഓഫ്‌ലൈൻ</span>') + (admin ? '<button class="btn sec sm kick" data-act="kick" data-id="' + esc(id) + '">നീക്കുക</button>' : '') + '</div>';
   }).join('') + (racers.length < 2 ? '<p class="mut">കുറഞ്ഞത് 2 റേസർമാർ വേണം. കോഡ് / ലിങ്ക് കൂട്ടുകാർക്ക് അയക്കൂ.</p>' : '') + '</div>';
-  if (r.adm) h += '<div class="card"><div class="prow"><span class="pn">🛡️ ' + esc(nm(r.adm)) + (r.adm === S.me ? ' (ഞാൻ)' : '') + '</span><span class="tag gold">അഡ്മിൻ · കാർ ഇല്ല</span></div></div>';
+  if (r.adm) h += '<div class="card"><div class="prow"><span class="pn">🛡️ ' + esc(nm(r.adm)) + (r.adm === S.me ? ' (ഞാൻ)' : '') + '</span>' + (r.ap ? '<span class="tag gold">അഡ്മിൻ · 🎮 കാർ ഉണ്ട്</span>' : '<span class="tag gold">അഡ്മിൻ · കാർ ഇല്ല</span>') + '</div></div>';
   specs = specs.filter(function (id) { return id !== r.adm; });
   if (specs.length) h += '<div class="card"><h3>👀 കാണികൾ (' + specs.length + ')</h3>' + specs.map(function (id) { var p = r.players[id]; return '<div class="prow"><span class="pn">' + esc(p.name) + (id === S.me ? ' (ഞാൻ)' : '') + '</span>' + (p.online ? '' : '<span class="tag">ഓഫ്‌ലൈൻ</span>') + (admin ? '<button class="btn sec sm kick" data-act="kick" data-id="' + esc(id) + '">നീക്കുക</button>' : '') + '</div>'; }).join('') + '</div>';
   if (!admin) h += '<div class="card">' + (me.role === 'r' ? '<button class="btn sec" data-act="role" data-r="s">👀 കാണിയായി മാറുക</button>' : (racers.length < E.MAX_RACERS ? (E.validPh(me.ph) ? '' : '<label class="lbl">റേസറാകാൻ മൊബൈൽ നമ്പർ (10 അക്കം)</label><input id="lobPh" type="tel" inputmode="numeric" maxlength="14" value="' + esc(LS.get('zrr_phone', '')) + '">') + '<button class="btn" data-act="role" data-r="r">🏎️ റേസറായി ചേരുക</button>' : '<p class="mut">11 റേസർമാർ ആയി. നിങ്ങൾ കാണിയാണ്.</p>')) + '</div>';
+  h += apHtml(r); // v2.5.0
   h += '<div class="card"><h3>ചോദ്യ സെറ്റും കളിയും</h3>' + (admin ? '' : '<p class="small">അഡ്മിൻ തിരഞ്ഞെടുക്കും.</p>') + setGamePicker(r.set, r.gm || E.firstGame(QS, r.set), admin, 'roomSet', 'roomGame') + '<p class="small">ഇത്തവണത്തെ കളി: <b>' + esc(gameTitle(r.set, r.gm || E.firstGame(QS, r.set))) + '</b></p></div>';
-  if (admin) h += '<div class="card admnote"><p>🛡️ <b>നിങ്ങൾ അഡ്മിൻ. നിങ്ങൾക്ക് കാർ ഇല്ല</b>, നിങ്ങൾ കളിക്കില്ല; റേസ് നിയന്ത്രിക്കാൻ മാത്രം.</p><p class="small">റേസ് സമയത്ത് ട്രാക്കും «സ്ഥാനങ്ങൾ»-ഉം ഓരോരുത്തരുടെയും മാർക്കും നിങ്ങളുടെ സ്ക്രീനിൽ എപ്പോഴും കാണാം. ഉത്തരം അമർത്തിയ ക്രമത്തിൽ ഒരാളെ മാത്രം കാണിക്കും; അയാൾക്ക് തീരുമാനം കൊടുത്താൽ അടുത്ത ആൾ. അറിയാത്ത നമ്പർ ഉണ്ടെങ്കിൽ «നീക്കുക».</p></div><button class="btn gold" data-act="start"' + (racers.length < 2 ? ' disabled' : '') + '>🏁 റേസ് തുടങ്ങുക</button>' + (racers.length < 2 ? '<p class="small center">കുറഞ്ഞത് 2 റേസർമാർ വേണം (അഡ്മിനെ എണ്ണില്ല)</p>' : '');
+  if (admin) h += '<div class="card admnote"><p>🛡️ ' + (r.ap ? '<b>നിങ്ങൾ അഡ്മിൻ. 🎮 നിങ്ങൾക്കും കാർ ഉണ്ട്</b>; സ്വന്തം ഉത്തരം ആപ്പ് പരിശോധിക്കും.' : '<b>നിങ്ങൾ അഡ്മിൻ. നിങ്ങൾക്ക് കാർ ഇല്ല</b>, നിങ്ങൾ കളിക്കില്ല; റേസ് നിയന്ത്രിക്കാൻ മാത്രം.') + '</p><p class="small">റേസ് സമയത്ത് ട്രാക്കും «സ്ഥാനങ്ങൾ»-ഉം ഓരോരുത്തരുടെയും മാർക്കും നിങ്ങളുടെ സ്ക്രീനിൽ എപ്പോഴും കാണാം. ഉത്തരം അമർത്തിയ ക്രമത്തിൽ ഒരാളെ മാത്രം കാണിക്കും; അയാൾക്ക് തീരുമാനം കൊടുത്താൽ അടുത്ത ആൾ. അറിയാത്ത നമ്പർ ഉണ്ടെങ്കിൽ «നീക്കുക».</p></div><button class="btn gold" data-act="start"' + (racers.length < 2 ? ' disabled' : '') + '>🏁 റേസ് തുടങ്ങുക</button>' + (racers.length < 2 ? '<p class="small center">കുറഞ്ഞത് 2 റേസർമാർ വേണം (അഡ്മിനെ എണ്ണില്ല)</p>' : '');
   else if (!r.adm) h += '<div class="card wait">🛡️ അഡ്മിൻ ഇതുവരെ റൂമിൽ ഇല്ല. അഡ്മിൻ ജോയിൻ ചെയ്താലേ റേസ് തുടങ്ങൂ.' + (canClaim(r) ? '<button class="btn" data-act="claimRoom">🛡️ ഞാൻ അഡ്മിൻ</button>' : '') + '</div>';
   else h += '<div class="card wait">⏳ അഡ്മിൻ (' + esc(nm(r.adm)) + ') റേസ് തുടങ്ങാൻ കാത്തിരിക്കുന്നു…' + (isAdmPhone() && canClaim(r) ? '<button class="btn sec sm" data-act="claimRoom" style="margin-top:8px">👑 ഈ റൂം ഞാൻ ഏറ്റെടുക്കാം</button>' : '') + '</div>';
   h += rulesHtml() + '<button class="btn sec" data-act="leave">റൂം വിടുക</button>';
@@ -703,7 +704,7 @@ function renderLobby() {
 function myCar() { var g = S.room.g; return g.cars[S.me] || null; }
 function renderGame() {
   var r = S.room, g = r.g, c = myCar();
-  if (!$('#lapline')) $('#game').innerHTML = '<div id="lapline" class="lapline"></div><div id="panel"></div><div id="adm"></div><div id="board"><div id="racebar" class="card racebar"></div><div id="lead" class="card lead"></div></div><div id="gameFoot"></div>';
+  if (!$('#lapline')) $('#game').innerHTML = '<div id="lapline" class="lapline"></div><div id="lj"></div><div id="panel"></div><div id="adm"></div><div id="board"><div id="racebar" class="card racebar"></div><div id="lead" class="card lead"></div></div><div id="gameFoot"></div>';
   var thinking = g.phase === 'q' && c && !E.isDone(c) && !E.answered(r, S.me);
   renderLapline();
   // while I am answering, only the question is on screen; after answering (waiting) the race bar + leaderboard show
@@ -711,6 +712,7 @@ function renderGame() {
   if (!thinking) { renderRaceBar(S.boardSeq !== g.seq && S.boardSeq != null); renderLead(); S.boardSeq = g.seq; }
   prefetchRace();
   renderPanel(); renderAdmin();
+  ljToast(r); var lje = $('#lj'); if (lje) { var lh = ljJoinedHtml(r) + ljAdminHtml(r) + ljSpecHtml(r), lk = lh.replace(/value="[^"]*"/g, ''); if (lje.dataset.k !== lk) { lje.dataset.k = lk; lje.innerHTML = lh; } } // v2.5.0
   var lr = c && c.lr, n2 = lr ? lr.n2 : 0;
   if (S.lastLr == null) S.lastLr = n2; else if (n2 !== S.lastLr) { S.lastLr = n2; resultSound(lr); }
   var k = c && !E.isDone(c) ? E.qkey(c) + ':' + n2 : '';
@@ -792,6 +794,7 @@ function renderPanel() {
       var tag = c.pit ? '<div class="tagline pit">🔧 പിറ്റ് സ്റ്റോപ്പ്: റിപ്പയർ ചോദ്യം. അഡ്മിൻ ശരി തന്നാൽ കാർ തിരികെ റേസിൽ</div>' : '<div class="tagline">ചോദ്യം ' + (c.q + 1) + '/' + E.roundsOf(c) + ' · സമയപരിധി ഇല്ല</div>';
       h += '<div class="card qcard">' + tag + '<div class="qhead nq"><button class="btn sec sm" data-act="speakQ">🗣️ വീണ്ടും കേൾക്കുക</button></div>';
       if (!done) h += qCard(x, 'answer');
+      else if (r.adm === S.me && !S.solo) h += qCard(x, 'view', (g.ans[S.me] || {}).i) + '<div class="wait waitp" id="selfCheck">✅ ഉത്തരം കിട്ടി.<br>🤖 നിങ്ങൾ അഡ്മിൻ ആയതിനാൽ സ്വന്തം ഉത്തരം ആപ്പ് തന്നെ പരിശോധിക്കുന്നു…</div>';
       else h += qCard(x, 'view', (g.ans[S.me] || {}).i) + '<div class="wait waitp">✅ ഉത്തരം കിട്ടി.<br>⏳ അഡ്മിന്റെ അനുവാദം കാത്തിരിക്കുന്നു…<div class="small">അഡ്മിൻ ശരി തന്നാൽ നിങ്ങളുടെ കാർ മുന്നോട്ട് പോകും, ഉടൻ അടുത്ത ചോദ്യം വരും. മറ്റുള്ളവരെ കാത്തിരിക്കേണ്ട.</div></div>';
       h += '</div>';
     } else if (c && E.isComplete(c)) h += '<div class="card wait done30">✅ ' + E.roundsOf(c) + ' ചോദ്യവും കഴിഞ്ഞു! ⭐ <b>' + (c.mk || 0) + '</b> മാർക്ക്.<div class="small">' + (S.solo ? 'മറ്റ് കാറുകൾ കഴിയുന്നതു വരെ കാത്തിരിക്കുക.' : 'അഡ്മിൻ 🏆 സ്ഥാനം തരുന്നതു വരെ കാത്തിരിക്കുക. സ്ഥാനം കിട്ടിയാൽ നിങ്ങൾ റൂമിൽ നിന്ന് പുറത്താകും.') + '</div></div>';
@@ -805,6 +808,74 @@ function renderPanel() {
   $('#panel').innerHTML = h;
   var gf = $('#gameFoot'); if (gf && !gf.innerHTML) gf.innerHTML = '<button class="btn sec sm leavebtn" data-act="leave">' + (S.solo ? 'സോളോ നിർത്തുക' : 'റൂം വിടുക') + '</button>';
   tick();
+}
+// ======================= v2.5.0 (hub): «🎮 ഞാനും കളിക്കുന്നു» + late join =======================
+// Shared by all four games (tools/lj_ui.js; Rally has the same code pasted into rally/app.js). Each game sets LJCFG:
+//  run (room status while playing), inGame(r, id), full(r), admitBtns(r, id), admitNote, whereTxt, apOnTxt.
+// The admin's lobby toggle (room.ap, off by default, locked once the game starts), the admin's «join requests» card
+// (approve = 'admit' / remove = 'kick'), the spectator's «🙋 കളിയിൽ ചേരണം», and «<പേര്> കളിയിൽ ചേർന്നു» for everybody.
+var LJ = { seen: null, ph: '' };
+function ljPhInput(id, label) { return '<label class="lbl" for="' + id + '">' + label + '</label><input id="' + id + '" class="ljph" type="tel" inputmode="numeric" maxlength="14" value="' + esc(LJ.ph || LS.get('zrr_phone', '')) + '">'; }
+function apHtml(r) { // lobby: admin only
+  if (S.solo || !r.adm || r.adm !== S.me) return '';
+  var me = r.players[S.me] || {}, on = !!r.ap;
+  return '<div class="card aptog' + (on ? ' on' : '') + '" id="apCard"><button class="btn ' + (on ? 'gold' : 'sec') + ' aptbtn" data-act="ljAp" id="apBtn" aria-pressed="' + on + '"><span class="sw' + (on ? ' on' : '') + '" aria-hidden="true"><i></i></span> 🎮 ഞാനും കളിക്കുന്നു <b>' + (on ? 'ഓൺ' : 'ഓഫ്') + '</b></button>' +
+    (on || E.validPh(me.ph) ? '' : ljPhInput('apPh', 'കളിക്കാൻ നിങ്ങളുടെ മൊബൈൽ നമ്പർ (10 അക്കം)')) +
+    '<p class="small">' + (on ? LJCFG.apOnTxt + ' അഡ്മിൻ നിയന്ത്രണങ്ങൾ എല്ലാം അതുപോലെ ഉണ്ട്.' : 'ഓഫ്: നിങ്ങൾ കളിക്കില്ല, നിയന്ത്രിക്കാൻ മാത്രം (പഴയ പോലെ).') + ' കളി തുടങ്ങിയാൽ മാറ്റാൻ പറ്റില്ല.</p></div>';
+}
+function ljReqIds(r) { return Object.keys(r.players || {}).filter(function (id) { return r.players[id].rq && id !== r.adm && !LJCFG.inGame(r, id); }); }
+function ljAdminHtml(r) { // running game: the admin approves / removes newcomers
+  if (S.solo || !r.g || r.status !== LJCFG.run || !LJCFG.eng.isAdmin(r, S.me)) return '';
+  var ids = ljReqIds(r); if (!ids.length) return '';
+  return '<div class="card ljreq" id="ljReq"><h3>🙋 കളിയിൽ ചേരാൻ ചോദിക്കുന്നവർ (' + ids.length + ')</h3>' + ids.map(function (id) {
+    var p = r.players[id];
+    return '<div class="prow ljrow" data-id="' + esc(id) + '"><span class="pn">' + esc(p.name) + (p.ph ? '<small class="ph">📱 ' + esc(phTxt(p.ph)) + '</small>' : '') + '</span><span class="admbtns">' + (LJCFG.full(r) ? '<small>ടീം നിറഞ്ഞു</small>' : LJCFG.admitBtns(r, id)) + '<button class="btn sec sm kick" data-act="kick" data-id="' + esc(id) + '">നീക്കുക</button></span></div>';
+  }).join('') + '<p class="small">' + LJCFG.admitNote + '</p></div>';
+}
+function ljSpecHtml(r) { // running game: a spectator (or a newcomer) asks to join
+  if (S.solo || !r.g || r.status !== LJCFG.run || !S.me || S.me === r.adm) return '';
+  var me = r.players[S.me]; if (!me || me.out || LJCFG.inGame(r, S.me)) return '';
+  if (me.rq) return '<div class="card wait ljwait" id="ljWait">🙋 കളിയിൽ ചേരാൻ ചോദിച്ചു.<br>⏳ അഡ്മിൻ അനുവദിക്കാൻ കാത്തിരിക്കുന്നു…<div class="small">അനുവദിച്ചാൽ ' + LJCFG.whereTxt + '.</div></div>';
+  if (LJCFG.full(r)) return '';
+  return '<div class="card ljask" id="ljAsk"><p>👀 നിങ്ങൾ ഇപ്പോൾ കാണുകയാണ്. <b>കളി നടക്കുമ്പോഴും ചേരാം</b>: അഡ്മിൻ അനുവദിച്ചാൽ ' + LJCFG.whereTxt + '.</p>' + (E.validPh(me.ph) ? '' : ljPhInput('ljPh', 'മൊബൈൽ നമ്പർ (10 അക്കം)')) + '<button class="btn gold" data-act="ljReq" id="ljReqBtn">🙋 കളിയിൽ ചേരണം</button></div>';
+}
+function ljJoinedHtml(r) { // everybody: the last newcomer, for 20 s
+  var j = r.g && r.g.jn; if (!j || !j.n || serverNow() - (+j.at || 0) > 20000) return '';
+  return '<div class="card ljok" id="ljJoined">🙋 <b>' + esc(j.n) + '</b> കളിയിൽ ചേർന്നു</div>';
+}
+function ljToast(r) { // a toast once per newcomer (not for an old one when the page opens)
+  var j = r && r.g && r.g.jn, k = j ? (r.code || '') + ':' + (r.gn || 0) + ':' + j.k : '';
+  if (LJ.seen === null) { LJ.seen = k; return; }
+  if (k && k !== LJ.seen) { LJ.seen = k; if (serverNow() - (+j.at || 0) < 20000) toast('🙋 ' + j.n + ' കളിയിൽ ചേർന്നു', true); }
+}
+document.addEventListener('input', function (ev) { var t = ev.target; if (t && (t.id === 'apPh' || t.id === 'ljPh')) LJ.ph = t.value; });
+document.addEventListener('click', function (ev) {
+  var b = ev.target.closest('[data-act]'); if (!b) return;
+  var a = b.dataset.act, r = S.room; if (!r) return;
+  var phOf = function (id) { var ip = $('#' + id); if (!ip) return { ph: '' }; var p = E.cleanPh(ip.value); if (!E.validPh(p)) { toast('10 അക്ക മൊബൈൽ നമ്പർ നൽകുക (6, 7, 8, 9 ൽ തുടങ്ങണം)'); return null; } LS.set('zrr_phone', p); return { ph: p }; };
+  if (a === 'ljAp') { var x = r.ap ? { ph: '' } : phOf('apPh'); if (!x) return; dispatch({ type: 'ap', on: !r.ap, ph: x.ph }); }
+  else if (a === 'ljReq') { var y = phOf('ljPh'); if (!y) return; dispatch({ type: 'req', ph: y.ph }); }
+  else if (a === 'ljAdmit') dispatch({ type: 'admit', pid: b.dataset.id, team: b.dataset.t || '' });
+  else if (a === 'ljAllowBowl') dispatch({ type: 'allowBowl', pid: b.dataset.id });
+});
+// ======================= end of v2.5.0 shared part =======================
+var LJCFG = { eng: E, run: 'racing', // v2.5.0 (Repair Rally)
+  inGame: function (r, id) { return !!(r.g && r.g.cars[id]); },
+  full: function (r) { return r.g.order.length >= E.MAX_RACERS; },
+  admitBtns: function (r, id) { return '<button class="btn gold sm" data-act="ljAdmit" data-id="' + esc(id) + '">✅ ചേർക്കുക</button>'; },
+  admitNote: 'ചേർന്നയാൾക്ക് സ്റ്റാർട്ട് ലൈനിൽ പുതിയ കാർ (0 മാർക്ക്, ഈ കളിയിലെ ചോദ്യം 1). അയാളുടെ ഉത്തരങ്ങളും നിങ്ങളുടെ ക്യൂവിൽ വരും.',
+  whereTxt: 'സ്റ്റാർട്ട് ലൈനിൽ നിങ്ങൾക്ക് പുതിയ കാർ കിട്ടും (ചോദ്യം 1 മുതൽ)',
+  apOnTxt: 'നിങ്ങൾക്കും ഒരു കാർ ഉണ്ടാകും. നിങ്ങളുടെ സ്വന്തം ഉത്തരം (റിപ്പയർ ഉൾപ്പെടെ) നിങ്ങൾ അംഗീകരിക്കില്ല: ആപ്പ് തന്നെ പരിശോധിക്കും. നിങ്ങൾ ഇതുവരെ എത്താത്ത ചോദ്യങ്ങളുടെ ഉള്ളടക്കം അഡ്മിൻ പാനലിൽ മറയ്ക്കും.' };
+// v2.5.0: the playing admin's OWN answer is never approved by himself: the app checks it (picked option = the right option) and sends
+// the decision with the admin proof. Verify-queue rooms first get the 'shown' time (ans.sh, server time) like every answer (Firebase rules).
+function autoSelf() {
+  var r = S.room; if (!r || S.solo || !r.ap || r.adm !== S.me || !isRoomAdmPhone() || !r.g || r.g.phase !== 'q') return;
+  var c = r.g.cars[S.me], an = r.g.ans[S.me]; if (!c || !an || !E.answered(r, S.me) || typeof an.at !== 'number') return;
+  if (serverNow() - an.at < 800) return; // wait for the stored answer (server time) before deciding (the rules need the answer in the room)
+  S.selfTry = S.selfTry || {}; var key = E.qkey(c) + ':' + an.at + ':' + (typeof an.sh === 'number' ? 1 : 0);
+  if (S.selfTry[key] && Date.now() - S.selfTry[key] < 4000) return; S.selfTry[key] = Date.now();
+  if (r.vq && typeof an.sh !== 'number') { var u = {}; u[ROOMS + r.code + '/g/ans/' + S.me + '/sh'] = TS(); admProof(u, 'm' + r.code); db.ref().update(u).catch(function (e) { console.warn('sh self', e && e.message); }); return; }
+  dispatch({ type: 'mark', pid: S.me, k: E.qkey(c), v: E.MK_BAD, auto: 1 }, true);
 }
 // ------------------------------------------------------------ admin panel: ONE person at a time, in answer order
 function amAdmin() { return !!S.room && E.isAdmin(S.room, S.solo ? 'solo' : S.me); }
@@ -854,11 +925,12 @@ function renderAdmin() {
   else if (hide) h += '<div class="nextp none">ആദ്യം നിങ്ങളുടെ ഉത്തരം അമർത്തുക. അതിനു ശേഷം അടുത്ത ആളുടെ ഉത്തരം കാണാം.</div>';
   else {
     var p = r.players[head] || {}, c = g.cars[head], x = E.questionFor(r, head, QS), q = x.q || { o: [] }, an = g.ans[head], appOk = +an.i === q.a, nm2 = E.nextMarks(r, head);
-    var slot = +(g.qm['q' + c.q] || 0) + 1;
+    var slot = +(g.qm['q' + c.q] || 0) + 1, lock = !S.solo && r.ap && myC && !E.isDone(myC) && !x.pit && c.q >= myC.q; // v2.5.0: not yet reached by the playing admin
     h += '<div class="nextp" data-id="' + esc(head) + '"><div class="npwho"><i class="dot big" style="background:' + col(p.col) + '"></i><b class="anm">' + esc(p.name) + (head === S.me ? ' (ഞാൻ)' : '') + (p.bot ? ' 🤖' : '') + '</b>' + (p.ph ? '<span class="ph">📱 ' + esc(phTxt(p.ph)) + '</span>' : '') + '</div>' +
       '<div class="npq">' + (x.pit ? '🔧 റിപ്പയർ ചോദ്യം (പിറ്റ് സ്റ്റോപ്പ്)' : 'ചോദ്യം ' + (c.q + 1) + '/' + E.roundsOf(c)) + ' · ⭐ ഇതുവരെ ' + (c.mk || 0) + ' മാർക്ക്</div>' +
+      (lock ? '<div class="admq lockq" id="lockQ">🔒 ഈ ചോദ്യം നിങ്ങൾ (കളിക്കുന്ന അഡ്മിൻ) ഇതുവരെ കഴിഞ്ഞിട്ടില്ല. ചോദ്യവും ഉത്തരവും മറച്ചു; ആപ്പിന്റെ പരിശോധന മാത്രം:</div><div class="ainfo">' + (appOk ? '<span class="tag okt">ആപ്പിൽ ശരി</span>' : '<span class="tag badt">ആപ്പിൽ തെറ്റ്</span>') + '</div>' :
       '<div class="admq">' + esc(q.q) + '<br>ആപ്പിലെ ശരിയുത്തരം: <b>' + esc(q.o[q.a]) + '</b></div>' +
-      '<div class="ainfo">അമർത്തിയത്: <b>' + esc(q.o[an.i]) + '</b> ' + (appOk ? '<span class="tag okt">ആപ്പിൽ ശരി</span>' : '<span class="tag badt">ആപ്പിൽ തെറ്റ്</span>') + '</div>' +
+      '<div class="ainfo">അമർത്തിയത്: <b>' + esc(q.o[an.i]) + '</b> ' + (appOk ? '<span class="tag okt">ആപ്പിൽ ശരി</span>' : '<span class="tag badt">ആപ്പിൽ തെറ്റ്</span>') + '</div>') +
       '<div class="small npm">' + (x.pit ? 'റിപ്പയർ: ശരി കൊടുത്താൽ കാർ തിരികെ ട്രാക്കിൽ, മാർക്ക് ഇല്ല.' : 'ശരി കൊടുത്താൽ: ⭐ +' + nm2 + ' മാർക്ക് = +' + nm2 + ' ചുവട് (' + slotTxt(slot) + ', നൈട്രോ / ബാറ്ററി മാറ്റം രണ്ടിലും). തെറ്റ് = 0, പിറ്റ് സ്റ്റോപ്പ്.') + '</div>' +
       (S.solo ? '' : winBox(r, head, true)) +
       '<div class="abtn"><button class="btn" id="okBtn" data-act="mark" data-id="' + esc(head) + '" data-k="' + esc(x.key) + '" data-v="1"' + (S.solo ? '' : ' data-okdl="' + E.deadline(r, head) + '"') + (!S.solo && !isFinite(E.deadline(r, head)) ? ' disabled' : '') + '>✅ ശരി, മുന്നോട്ട്</button><button class="btn red" data-act="mark" data-id="' + esc(head) + '" data-k="' + esc(x.key) + '" data-v="2">❌ തെറ്റ്, പിറ്റ് സ്റ്റോപ്പ്</button></div></div>';

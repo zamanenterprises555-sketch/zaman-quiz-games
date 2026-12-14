@@ -1,3 +1,10 @@
+var LJCFG = { eng: T, run: 'racing', // v2.5.0
+  inGame: function (r, id) { return !!r.g && T.inGame(r, id); },
+  full: function (r) { var g = r.g; return g.order.length >= T.MAX_RACERS || g.all.filter(function (id) { return T.inGame(r, id); }).length >= T.MAX_RACERS; },
+  admitBtns: function (r, id) { return '<button class="btn gold sm" data-act="ljAdmit" data-id="' + esc(id) + '">✅ ചേർക്കുക</button>'; },
+  admitNote: 'ചേർന്നയാൾ വാതിൽ 1 മുതൽ, ഈ റൗണ്ടിലെ ഊഴ ക്രമത്തിന്റെ അവസാനം. നിധി റൗണ്ട് നടക്കുമ്പോഴും വാതിൽ 1 മുതൽ സാധാരണ പോലെ കളിക്കും (കാത്തിരിക്കേണ്ട).',
+  whereTxt: 'വാതിൽ 1 മുതൽ, ഊഴ ക്രമത്തിന്റെ അവസാനം കളിക്കാം',
+  apOnTxt: 'നിങ്ങൾക്കും വാതിലുകൾ ഉണ്ട്; ഊഴം വരുമ്പോൾ സാധാരണ കളിക്കാരനെപ്പോലെ കളിക്കും.' };
 // ------------------------------------------------------------ pictures (objects only: doors, a treasure chest)
 function doorSvg(open, w) { return '<svg viewBox="0 0 40 56" width="' + (w || 26) + '" aria-hidden="true"><rect x="2" y="2" width="36" height="52" rx="4" fill="' + (open ? '#2e7d32' : '#5d4037') + '" stroke="#1b1b1b" stroke-width="2"/>' + (open ? '<path d="M8 6 L30 10 V50 L8 52Z" fill="#a5d6a7" opacity=".55"/>' : '<rect x="7" y="7" width="26" height="18" rx="2" fill="none" stroke="#3e2723" stroke-width="2"/><rect x="7" y="30" width="26" height="19" rx="2" fill="none" stroke="#3e2723" stroke-width="2"/><circle cx="31" cy="29" r="2.6" fill="#ffca28"/>') + '</svg>'; }
 function chestSvg(w, open) { return '<svg viewBox="0 0 64 52" width="' + (w || 40) + '" aria-hidden="true">' + (open ? '<path d="M6 22 L10 4 H54 L58 22Z" fill="#8d6e63" stroke="#3e2723" stroke-width="2"/><circle cx="22" cy="20" r="5" fill="#ffd54f"/><circle cx="32" cy="17" r="6" fill="#ffca28"/><circle cx="42" cy="20" r="5" fill="#ffd54f"/>' : '<path d="M6 22 Q6 6 32 6 Q58 6 58 22Z" fill="#8d6e63" stroke="#3e2723" stroke-width="2"/>') + '<rect x="6" y="22" width="52" height="26" rx="3" fill="#6d4c41" stroke="#3e2723" stroke-width="2"/><rect x="28" y="20" width="8" height="12" rx="1.5" fill="#ffca28" stroke="#3e2723" stroke-width="1.5"/><path d="M6 30 H58" stroke="#ffca28" stroke-width="2"/></svg>'; }
@@ -47,7 +54,7 @@ function rulesHtml() {
     '<li>🏆 ആദ്യം അഞ്ചാമത്തെ വാതിൽ തുറന്ന് നിധി എടുക്കുന്നയാൾ ജയിക്കും.</li>' +
     '<li>🛡️ അഡ്മിൻ (👑 അൻവർ, അല്ലെങ്കിൽ അൻവർ ചേർത്ത അഡ്മിൻ) കളിക്കില്ല, റൂം നിയന്ത്രിക്കാൻ മാത്രം. ഒരു റൂമിൽ 2 മുതൽ 11 വരെ കളിക്കാർ. സോളോയിൽ കമ്പ്യൂട്ടർ കളിക്കാരും ഇതേ ഊഴ ക്രമത്തിൽ കളിക്കും.</li>' +
     '<li>📝 ചോദ്യങ്ങൾ റിപ്പയർ റാലിയിലെ അതേ ചോദ്യങ്ങൾ. ഇവിടെ ചേർക്കുന്ന ചോദ്യം റാലിയിലും, റാലിയിൽ ചേർക്കുന്നത് ഇവിടെയും വരും.</li>' +
-    '<li>🎤 മൈക്കിന് ഫോണിൽ <b>Chrome</b> ബ്രൗസറും ഇന്റർനെറ്റും വേണം. ശബ്ദം കുറഞ്ഞ സ്ഥലത്ത് വായിക്കുക.</li></ul></details>';
+    '<li>🎤 മൈക്കിന് ഫോണിൽ <b>Chrome</b> ബ്രൗസറും ഇന്റർനെറ്റും വേണം. ശബ്ദം കുറഞ്ഞ സ്ഥലത്ത് വായിക്കുക.</li><li>🎮 <b>അഡ്മിനും കളിക്കാം</b>: ലോബിയിൽ അഡ്മിൻ «🎮 ഞാനും കളിക്കുന്നു» ഓൺ ആക്കിയാൽ സാധാരണ കളിക്കാരനെപ്പോലെ കളിക്കും, അഡ്മിൻ നിയന്ത്രണങ്ങളും ഉണ്ടാകും. സാധാരണ ഓഫ്. കളി തുടങ്ങിയാൽ മാറ്റാൻ പറ്റില്ല. അഡ്മിന് സ്വന്തം ചോദ്യമോ ഉത്തരമോ മുൻകൂട്ടി കാണില്ല.</li><li>🙋 <b>കളി തുടങ്ങിയ ശേഷവും ചേരാം</b>: റൂം കോഡ് നൽകി ചേരുക, അല്ലെങ്കിൽ കാണുന്നവർ «🙋 കളിയിൽ ചേരണം» അമർത്തുക. അഡ്മിൻ അനുവദിക്കണം (അഡ്മിന് നീക്കാനും പറ്റും). വാതിൽ 1 മുതൽ, ഊഴ ക്രമത്തിന്റെ അവസാനം. നിധി റൗണ്ട് നടക്കുമ്പോഴും വാതിൽ 1 മുതൽ കളിക്കാം. എല്ലാവർക്കും «പേര് കളിയിൽ ചേർന്നു» എന്ന് കാണിക്കും.</li></ul></details>';
 }
 function micNote() {
   if (!Z.supported() || S.micMsg === 'nosr') return '<div class="card warn mic">🎤 ഈ ബ്രൗസറിൽ മൈക്ക് വഴി വായന നോക്കാൻ പറ്റില്ല. <b>ഫോണിൽ Google Chrome-ൽ ഈ ലിങ്ക് തുറക്കുക.</b><button class="btn sec sm" data-act="copyPage">🔗 ലിങ്ക് കോപ്പി ചെയ്യുക</button></div>';
@@ -93,11 +100,12 @@ function renderLobby() {
     var p = r.players[id];
     return '<div class="prow"><span class="dot" style="background:' + col(p.col) + '"></span><span class="pn">' + esc(p.name) + (id === S.me ? ' (ഞാൻ)' : '') + (admin && p.ph ? '<small class="ph">📱 ' + esc(phTxt(p.ph)) + '</small>' : '') + '</span>' + (p.online ? '' : '<span class="tag">ഓഫ്‌ലൈൻ</span>') + (admin ? '<button class="btn sec sm kick" data-act="kick" data-id="' + esc(id) + '">നീക്കുക</button>' : '') + '</div>';
   }).join('') + (racers.length < 2 ? '<p class="mut">കുറഞ്ഞത് 2 കളിക്കാർ വേണം. കോഡ് / ലിങ്ക് കൂട്ടുകാർക്ക് അയക്കൂ.</p>' : '') + '</div>';
-  if (r.adm) h += '<div class="card"><div class="prow"><span class="pn">🛡️ ' + esc(nm(r.adm)) + (r.adm === S.me ? ' (ഞാൻ)' : '') + '</span><span class="tag gold">അഡ്മിൻ · കളിക്കില്ല</span></div></div>';
+  if (r.adm) h += '<div class="card"><div class="prow"><span class="pn">🛡️ ' + esc(nm(r.adm)) + (r.adm === S.me ? ' (ഞാൻ)' : '') + '</span>' + (r.ap ? '<span class="tag gold">അഡ്മിൻ · 🎮 കളിക്കുന്നു</span>' : '<span class="tag gold">അഡ്മിൻ · കളിക്കില്ല</span>') + '</div></div>';
   if (specs.length) h += '<div class="card"><h3>👀 കാണികൾ (' + specs.length + ')</h3>' + specs.map(function (id) { var p = r.players[id]; return '<div class="prow"><span class="pn">' + esc(p.name) + (id === S.me ? ' (ഞാൻ)' : '') + '</span>' + (p.online ? '' : '<span class="tag">ഓഫ്‌ലൈൻ</span>') + (admin ? '<button class="btn sec sm kick" data-act="kick" data-id="' + esc(id) + '">നീക്കുക</button>' : '') + '</div>'; }).join('') + '</div>';
   if (!admin && S.me !== r.adm) h += '<div class="card">' + (me.role === 'r' ? '<button class="btn sec" data-act="role" data-r="s">👀 കാണിയായി മാറുക</button>' : (racers.length < T.MAX_RACERS ? (E.validPh(me.ph) ? '' : '<label class="lbl">കളിക്കാൻ മൊബൈൽ നമ്പർ (10 അക്കം)</label><input id="lobPh" type="tel" inputmode="numeric" maxlength="14" value="' + esc(LS.get('zrr_phone', '')) + '">') + '<button class="btn" data-act="role" data-r="r">🧭 കളിക്കാരനായി ചേരുക</button>' : '<p class="mut">11 കളിക്കാർ ആയി. നിങ്ങൾ കാണിയാണ്.</p>')) + '</div>';
+  h += apHtml(r); // v2.5.0
   h += '<div class="card"><h3>ചോദ്യ സെറ്റ്</h3>' + (admin ? '' : '<p class="small">അഡ്മിൻ തിരഞ്ഞെടുക്കും.</p>') + setPicker(r.set, admin, 'roomSet') + '<p class="small">ഈ കളി: <b>' + esc(r.set) + '</b> · 5 ചോദ്യം ക്രമമില്ലാതെ.</p></div>';
-  if (admin) h += '<div class="card admnote"><p>🛡️ <b>നിങ്ങൾ അഡ്മിൻ. നിങ്ങൾ കളിക്കില്ല</b>; റൂം നിയന്ത്രിക്കാൻ മാത്രം. കളി സമയത്ത് ഊഴ ക്രമം, ഓരോരുത്തരുടെയും വാതിലുകൾ, വായനാ സമയം എല്ലാം കാണാം. ആരെങ്കിലും പ്രതികരിക്കുന്നില്ലെങ്കിൽ «⏭️ ഊഴം ഒഴിവാക്കുക».</p></div>' +
+  if (admin) h += '<div class="card admnote"><p>🛡️ <b>നിങ്ങൾ അഡ്മിൻ. ' + (r.ap ? 'നിങ്ങളും കളിക്കുന്നു 🎮' : 'നിങ്ങൾ കളിക്കില്ല') + '</b>; റൂം നിയന്ത്രിക്കാൻ മാത്രം. കളി സമയത്ത് ഊഴ ക്രമം, ഓരോരുത്തരുടെയും വാതിലുകൾ, വായനാ സമയം എല്ലാം കാണാം. ആരെങ്കിലും പ്രതികരിക്കുന്നില്ലെങ്കിൽ «⏭️ ഊഴം ഒഴിവാക്കുക».</p></div>' +
     (isAdmPhone() ? '<button class="btn sec" data-act="addqRace">➕ ചോദ്യം ചേർക്കുക</button>' : '') +
     '<button class="btn gold" data-act="start"' + (racers.length < 2 ? ' disabled' : '') + '>🗝️ കളി തുടങ്ങുക</button>' + (racers.length < 2 ? '<p class="small center">കുറഞ്ഞത് 2 കളിക്കാർ വേണം (അഡ്മിനെ എണ്ണില്ല)</p>' : '');
   else if (!r.adm) h += '<div class="card wait">🛡️ അഡ്മിൻ ഇതുവരെ റൂമിൽ ഇല്ല. അഡ്മിൻ ജോയിൻ ചെയ്താലേ കളി തുടങ്ങൂ.' + (canClaim(r) ? '<button class="btn" data-act="claimRoom">🛡️ ഞാൻ അഡ്മിൻ</button>' : '') + '</div>';
@@ -139,6 +147,7 @@ function qWordsHtml(q, miss) {
 }
 function renderGame() {
   var r = S.room, g = r.g, admin = amAdmin(), h = '';
+  ljToast(r); h += ljJoinedHtml(r);
   if (myTurn()) {
     var t = localTurn(), q = curQ(), d = (g.dr[S.me] || 0) + 1;
     var fin = d === T.DOORS;
@@ -164,7 +173,7 @@ function renderGame() {
     h += orderHtml(r);
   } else {
     h += lastHtml(r) + finalNote(r);
-    var who = g.turn, wq = admin || S.solo ? T.questionFor(r, who, QS) : null;
+    var who = g.turn, wq = (admin && !r.ap) || S.solo ? T.questionFor(r, who, QS) : null; // v2.5.0: a playing admin does not see the shared door questions early
     h += '<div class="card waitturn"><div class="tmh">⏳ ഇപ്പോൾ ഊഴം: <b>' + esc(nm(who)) + '</b><span class="clock">⏱️ <span id="turnClock">' + secTxt(serverNow() - (g.ts || 0)) + '</span></span></div>' +
       '<p class="small">' + (g.rd ? '✅ ശരിയായി വായിച്ചു, ഉത്തരം ടൈപ്പ് ചെയ്യുന്നു…' : '📖 ചോദ്യം വായിക്കുന്നു' + (g.tries ? ' (' + g.tries + ' തവണ ശ്രമിച്ചു)' : '') + '…') + (g.wa ? ' · ❌ ' + g.wa + ' തെറ്റായ ഉത്തരം' : '') + '</p>' +
       (r.players[S.me] && r.players[S.me].role === 'r' && T.inGame(r, S.me) && !admin ? '<p class="mut">നിങ്ങളുടെ ഊഴം വരുമ്പോൾ ഇവിടെ ചോദ്യം വരും. കാത്തിരിക്കൂ.</p>' : '') +
@@ -174,6 +183,7 @@ function renderGame() {
     h += orderHtml(r);
     if (admin && !S.solo) h += takeoverHtml() + '<div class="card"><button class="btn sec" data-act="reset">⏹️ കളി നിർത്തി ലോബിയിലേക്ക്</button></div>';
   }
+  h += ljAdminHtml(r) + ljSpecHtml(r); // v2.5.0
   h += '<button class="btn sec" data-act="leave">' + (S.solo ? 'സോളോ നിർത്തുക' : 'റൂം വിടുക') + '</button>';
   var ae = document.activeElement, aid = ae && (ae.id === 'ansIn' || ae.id === 'rdIn') ? ae.id : '', had = aid === 'ansIn', cs = aid ? ae.selectionStart : 0;
   $('#game').innerHTML = h;

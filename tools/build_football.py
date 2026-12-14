@@ -32,6 +32,6 @@ assert shared.count("'racing'") == 2, shared.count("'racing'")
 shared = shared.replace("'racing'", "'playing'")
 src = lambda n: open(os.path.join(HUB, 'football/src', n), encoding='utf-8').read()
 out = src('head.js') + '\n// ======================= shared with Repair Rally (copied from rally/app.js by tools/build_football.py) =======================\n' + \
-      shared + '// ======================= end of shared part =======================\n\n' + src('game.js') + src('ui.js') + src('tail.js')
+      shared + '// ======================= end of shared part =======================\n\n' + src('game.js') + src('ui.js') + open(os.path.join(HUB, 'tools/lj_ui.js'), encoding='utf-8').read() + src('tail.js')
 open(os.path.join(HUB, 'football/app.js'), 'w', encoding='utf-8').write(out)
 print('football/app.js', len(out), 'chars; shared part', len(shared), 'chars')

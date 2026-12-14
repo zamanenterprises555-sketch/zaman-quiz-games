@@ -66,3 +66,14 @@ body{background:radial-gradient(120% 60% at 50% -10%,#3a2a12 0%,var(--bg) 60%)}
 .rdform{margin-top:10px}
 .rdform .lbl{font-weight:700}
 .micfail{margin-top:8px}
+
+/* v2.5.0 (hub): «🎮 ഞാനും കളിക്കുന്നു» toggle + late join */
+.aptog .aptbtn{display:flex;align-items:center;gap:10px;justify-content:center;width:100%}
+.aptog .sw{display:inline-block;width:42px;height:24px;border-radius:12px;background:#56607a;position:relative;flex:none}
+.aptog .sw i{position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:left .2s}
+.aptog .sw.on{background:#19b46b}.aptog .sw.on i{left:21px}
+.ljreq{border:2px solid #f5b301}.ljreq .ljrow{flex-wrap:wrap;gap:6px}.ljreq .admbtns{display:flex;gap:6px;flex-wrap:wrap}
+.ljok{background:rgba(25,180,107,.16);border:1px solid #19b46b;font-size:1.05em}
+.ljask,.ljbowl{border:2px dashed #19b46b}.ljwait,.ljbowlme{border:1px solid #f5b301}
+.lockq{font-style:italic;opacity:.9}
+.ljbowl .prow,.ljreq .prow{flex-wrap:wrap}

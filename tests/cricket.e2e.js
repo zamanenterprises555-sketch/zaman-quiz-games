@@ -34,9 +34,9 @@ const noImgs = p => p.evaluate(() => [...document.querySelectorAll('#game img, #
   const H = await phone(b); await H.goto(BASE); await H.waitForTimeout(800);
   const tiles = await H.$$eval('.game', a => a.map(x => x.getAttribute('href')));
   ok(tiles.length === 4 && tiles[0] === 'cricket/', 'hub: 4 games, cricket first');
-  ok(/v2\.2\.1/.test(await H.textContent('.foot')), 'hub version v2.2.1');
+  ok(/v2\.5\.0/.test(await H.textContent('.foot')), 'hub version v2.5.0');
   await H.click('.game.cricket'); await H.waitForURL('**/cricket/'); await H.waitForTimeout(1500);
-  ok(await H.evaluate(() => window.ZCQ && ZCQ.V === '2.2.1' && !!document.querySelector('[data-act=solo]')), 'cricket v2.2.1 opens from the hub');
+  ok(await H.evaluate(() => window.ZCQ && ZCQ.V === '2.3.0' && !!document.querySelector('[data-act=solo]')), 'cricket v2.3.0 opens from the hub');
   ok(await H.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'cricket home: no horizontal scroll');
   ok(await noSplit(H), 'home: no split Malayalam letters');
   await shot(H, '1-cricket-home.png');

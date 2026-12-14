@@ -15,7 +15,7 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); i
     return { p, c, st, errs };
   }
   const pass = r => r.continue(), isFb = r => /gstatic\.com\/firebasejs/.test(r.request().url());
-  let t = await run('baseline', pass, 2500); ok(t.st.hasSolo && t.st.v === '2.2.1' && !t.st.fail && !t.errs.length, 'baseline: game UI renders (Solo button), no message, no page errors'); await t.c.close();
+  let t = await run('baseline', pass, 2500); ok(t.st.hasSolo && t.st.v === '2.3.0' && !t.st.fail && !t.errs.length, 'baseline: game UI renders (Solo button), no message, no page errors'); await t.c.close();
   t = await run('fb aborted', r => isFb(r) ? r.abort() : r.continue(), 2500); ok(t.st.hasSolo && !t.st.fail, 'Firebase scripts blocked: game still renders'); await t.c.close();
   t = await run('fb hangs', r => isFb(r) ? new Promise(res => setTimeout(() => { r.abort().catch(() => {}); res(); }, 12000)) : r.continue(), 600);
   ok(/ലോഡ് ആകുന്നു/.test(t.st.home), 'Firebase CDN hanging: the page is NOT blank - it says it is loading (⏳ ഗെയിം ലോഡ് ആകുന്നു…)'); await t.p.waitForTimeout(6500);

@@ -55,7 +55,7 @@ const toastText = p => p.evaluate(() => (document.querySelector('#toast') || {})
 (async () => {
   const b = await chromium.launch({ executablePath: process.env.PWX, args: ['--no-sandbox'] });
   // ---- A: no SpeechRecognition in the browser: two boxes, NO mic buttons, typing only; idea + slipped answer = runs
-  let p = await startSolo(b, false); await p.waitForFunction(() => window.ZCQ && ZCQ.V === '2.2.1', null, { timeout: 8000 }); ok(true, 'cricket app version 2.2.1');
+  let p = await startSolo(b, false); await p.waitForFunction(() => window.ZCQ && ZCQ.V === '2.3.0', null, { timeout: 8000 }); ok(true, 'cricket app version 2.3.0');
   const rules = await p.evaluate(() => { const d = document.querySelector('details.rules'); return d ? d.textContent : ''; });
   ok(/2 മിനിറ്റ് 30 സെക്കൻഡ്/.test(rules) && /ചോദ്യം/.test(rules) && /ആശയം/.test(rules) && /ഉത്തരം/.test(rules) && /ഔട്ട്/.test(rules), 'rules text (Malayalam): option in 10 s -> question idea + answer in 2 min 30 s -> runs / OUT');
   let { q, v } = await toVerify(p); const tr = v.cur.tr;
