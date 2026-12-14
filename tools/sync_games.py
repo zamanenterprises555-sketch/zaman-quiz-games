@@ -9,7 +9,7 @@ Data paths (Firebase), localStorage keys and rules are untouched, so existing ro
 import os, re, shutil, sys
 SRC = sys.argv[sys.argv.index('--src') + 1] if '--src' in sys.argv else '/workspace'
 HUB = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GAMES = {'football': 'zaman-football-quiz', 'rally': 'zaman-repair-rally'}
+GAMES = {'rally': 'zaman-repair-rally'}  # football/ is built here since hub v2.4.0 (tools/build_football.py), cricket/ since v2.0.0, treasure/ is built here too
 FILES = ['index.html', 'app.js', 'engine.js', 'questions.js', 'style.css', 'icon.svg']
 BAR = '<a class="hubbar" id="hubBar" href="../"><span>🏠 ഹോം · എല്ലാ ഗെയിമുകളും</span></a>\n'
 def sub(s, pat, rep, count=1, regex=False):

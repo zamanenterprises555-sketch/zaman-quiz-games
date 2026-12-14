@@ -8,7 +8,7 @@ Live: https://zamanenterprises555-sketch.github.io/zaman-quiz-games/
 | Folder | Game | Source repo (still live, unchanged) |
 |---|---|---|
 | `cricket/` | Zaman Cricket Quiz (v2.2.1) | built here: cricket/src/ + cricket/cengine.js + shared admin/question code of rally/app.js (tools/build_cricket.py) |
-| `football/` | Zaman Football Quiz | zaman-football-quiz |
+| `football/` | Zaman Football Quiz (v2.0.0) | built here since hub v2.4.0: `football/src/` + `football/fengine.js` + shared admin/question code of `rally/app.js` (`tools/build_football.py`) |
 | `rally/` | Zaman Repair Rally | zaman-repair-rally |
 | `treasure/` | Zaman Treasure Hunt (v1.4.0) | built here: `treasure/src/` + shared admin/question code of `rally/app.js` (`tools/build_treasure.py`) |
 
@@ -23,10 +23,20 @@ Live: https://zamanenterprises555-sketch.github.io/zaman-quiz-games/
 Firebase Console → Realtime Database → Rules. Rebuild with `python3 tools/build_rules.py`. No PIN or secret is stored here.
 
 ## Tools / tests
-* `tools/sync_games.py` – copy the games from their repos and apply the small patches.
+* `tools/sync_games.py` – copy Repair Rally from its repo and apply the small patches (cricket/, football/ and treasure/ are built here).
 * `tools/build_rules.py` – merge + minify the rules.
 * `tests/hub.e2e.js` – phone-size checks (home, back bar, one manifest/service worker, room creation) on the Firebase **emulator** only.
   The games' own test suites run against `/cricket/`, `/football/`, `/rally/` via `BASE=…`.
+
+## Football Quiz v2.0.0 (hub v2.4.0)
+* Same question store and admin system as Repair Rally / Cricket / Treasure Hunt (rallyQ/, rallyImg/, rallySlot/, rallyPend/, super admin rallyAdmin/ + rallyProof/, admins rallyAd/ + rallyAdI/ + rallySProof/, question makers rallyMk/ …), both ways. 👑 super admin PIN + change, 🛡️ admins list (add / remove / change PIN), «🛡️ ഞാൻ അഡ്മിൻ», «🔒 ഈ ഫോണിൽ അഡ്മിൻ പൂട്ടുക», room take-over, «എല്ലാ അഡ്മിൻമാരുടെയും കളികൾ» (opens the rally score cards, like Cricket / Treasure).
+* Rooms in footballRooms/ (the existing football path and rules: v === 1, host, status, players; no Firebase rules change). New rooms carry gm: 'fq2'; old v1 football rooms are refused. Admin proofs rallyProof/f{CODE}, rallySProof/f{CODE}. Room chat footballChat/ as before (locked while a question is live: status 'playing' + phase 'q').
+* The match starts only when the room's admin (does not play) has joined. Team A / Team B (1–11 each), spectators; players need a name + 10-digit phone number; the admin moves players between teams and removes (bans) players.
+* Rules (football/fengine.js, window.FQ): computer toss → every member of the team with the ball gets a DIFFERENT question of the set (no options) and types the answer within 1 minute, all at the same time on their own phones (no answer = wrong). All right = GOAL; one wrong = the ball goes to the other team at once (same rule) until a goal; after a goal the ball goes to the team that conceded. 20 minutes on a real clock (typing time counts); half time at 10:00 after the attack in progress (admin may change the set, «▶ രണ്ടാം പകുതി തുടങ്ങുക»; starts by itself after 5 minutes); 2nd half kick-off: the team that did not start the 1st half; at 20:00 the attack in progress finishes, then the match ends. A question is never asked twice in a match; when the set has too few new questions the clock stops and the admin picks another set («▶ കളി തുടരുക»). Draw = penalty shootout: 5 kicks each (team members in turn, one question, typed answer in 1 minute, right = goal), then sudden death, max 10 kicks each, then a draw.
+* Typed answers: football/fanswer.js (window.ZFootballAnswer, a copy of cricket/canswer.js: ZAnswer first, then the lenient matcher; numbers strict, the right option must beat the wrong options). The right answer is shown after a wrong one.
+* Solo: you (Team A, admin) + 0–4 computer team mates vs a computer team (1–5 per team).
+* Edit football/src/*.js, then python3 tools/build_football.py (also after rally/app.js changes). Old football/engine.js and football/questions.js were removed.
+* Tests: node tests/football.engine.test.js; tests/football.solo.e2e.js and tests/football.rooms.view.e2e.js (Playwright, Firebase blocked). Real multi-phone rooms were not run: they need the Firebase emulator (no Java here).
 
 ## Treasure Hunt
 * Same question store as Repair Rally (rallyQ/, rallyImg/, rallySlot/, rallyPend/, admins rallyAdmin/, rallyAd/…), both ways. Rooms in `treasureRooms/`.
