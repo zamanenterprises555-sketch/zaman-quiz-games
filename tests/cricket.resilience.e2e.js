@@ -7,7 +7,7 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); i
 (async () => {
   const b = await chromium.launch({ executablePath: process.env.PWX || undefined, args: ['--no-sandbox', '--host-resolver-rules=MAP *.firebaseio.com ~NOTFOUND, MAP *.firebasedatabase.app ~NOTFOUND'] });
   async function run(name, routeFn, wait, init) {
-    const c = await b.newContext({ userAgent: UA, viewport: { width: 411, height: 860 }, isMobile: true });
+    const c = await b.newContext({ userAgent: UA, viewport: { width: 411, height: 860 }, isMobile: true, serviceWorkers: 'block' });
     if (init) await c.addInitScript(init);
     const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message.slice(0, 100)));
     await p.route('**/*', r => routeFn(r)); await p.goto(BASE + 'cricket/', { waitUntil: 'commit' }).catch(() => {}); await p.waitForTimeout(wait);
