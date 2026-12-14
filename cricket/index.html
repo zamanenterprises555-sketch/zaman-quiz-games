@@ -13,19 +13,30 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Malayalam:wght@400;600;800&display=swap" rel="stylesheet">
 <!-- the same look as Repair Rally / Treasure Hunt, plus cricket styles -->
-<link rel="stylesheet" href="../rally/style.css?v=220">
-<link rel="stylesheet" href="../treasure/style.css?v=220">
-<link rel="stylesheet" href="style.css?v=220">
-<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+<link rel="stylesheet" href="../rally/style.css?v=221">
+<link rel="stylesheet" href="../treasure/style.css?v=221">
+<link rel="stylesheet" href="style.css?v=221">
+<script>
+/* v2.2.1: the Firebase scripts load WITHOUT blocking the page; app.js starts when they are ready (or after 6 s without them: Solo still works). */
+(function () {
+  window.zcqBooted = false;
+  window.zcqFail = function (e) { var f = document.getElementById('zfail'); if (!f) return; f.hidden = false; f.innerHTML = '<b>ഗെയിം ലോഡ് ആയില്ല</b><br>പേജ് Refresh ചെയ്യൂ.<br><button type="button" onclick="location.reload()">🔄 Refresh</button>'; };
+  window.addEventListener('error', function (ev) { var t = ev && ev.target; if (t && t.tagName === 'SCRIPT' && /cengine|engine\.js|questions\.js/.test(t.src || '')) window.zcqFail(); }, true);
+  var fb = { done: false }; window.zcqFb = fb;
+  function add(src, cb) { var s = document.createElement('script'); s.src = src; s.onload = s.onerror = cb; document.head.appendChild(s); }
+  add('https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js', function () {
+    add('https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js', function () { fb.done = true; if (window.zcqGo) window.zcqGo(); });
+  });
+})();
+</script>
 <!-- questions: the SAME file as Repair Rally (custom sets come from Firebase rallyQ/) -->
-<script src="../rally/questions.js?v=220"></script>
-<script src="../rally/engine.js?v=220"></script>
-<script src="cengine.js?v=220"></script>
+<script src="../rally/questions.js?v=221"></script>
+<script src="../rally/engine.js?v=221"></script>
+<script src="cengine.js?v=221"></script>
 <!-- speech.js: only its text helpers are used by answer.js (Malayalam/English answer matching). The microphone is never started in the Cricket Quiz. -->
-<script src="../treasure/speech.js?v=220"></script>
-<script src="../treasure/answer.js?v=220"></script>
-<script src="canswer.js?v=220"></script>
+<script src="../treasure/speech.js?v=221"></script>
+<script src="../treasure/answer.js?v=221"></script>
+<script src="canswer.js?v=221"></script>
 <link rel="stylesheet" href="../shell.css?v=1">
 </head>
 <body>
@@ -39,7 +50,8 @@
     <div id="topRight" class="topright"></div>
   </header>
   <main>
-    <section id="home"></section>
+    <div id="zfail" class="zfail" hidden></div>
+    <section id="home"><div class="card"><p>⏳ ഗെയിം ലോഡ് ആകുന്നു…</p></div></section>
     <section id="editor" hidden></section>
     <section id="lobby" hidden></section>
     <section id="game" hidden></section>
@@ -48,7 +60,19 @@
 </div>
 <div id="toast" class="toast" hidden></div>
 <div id="sheet" class="sheet" hidden></div>
-<script src="app.js?v=220"></script>
+<script>
+(function () {
+  var started = false, tries = 0;
+  function load() {
+    var s = document.createElement('script'); s.src = 'app.js?v=221' + (tries ? '&r=' + tries : '');
+    s.onerror = function () { if (++tries < 3) setTimeout(load, 800 * tries); else window.zcqFail(); };
+    document.body.appendChild(s);
+  }
+  window.zcqGo = function () { if (started) return; started = true; load(); };
+  if (window.zcqFb && window.zcqFb.done) window.zcqGo(); else setTimeout(window.zcqGo, 6000);
+  setTimeout(function () { if (!window.zcqBooted) window.zcqFail(); }, 15000); // nothing started after 15 s: say so instead of a blank page
+})();
+</script>
 <script src="../shell.js?v=1"></script>
 </body>
 </html>

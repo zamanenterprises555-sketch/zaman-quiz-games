@@ -17,7 +17,7 @@ var firebaseConfig = {
 };
 var ACADEMY = 'https://zamanenterprises555-sketch.github.io/zaman-smartphone-repair-academy/';
 var ROOMS = 'rooms/', PF = 'c'; // admin proofs for a room: rallyProof/c{CODE}, rallySProof/c{CODE}
-var APP_V = '2.2.0';
+var APP_V = '2.2.1';
 var E = window.Engine, T = window.CQ, BASE_QS = (typeof questionSets !== 'undefined') ? questionSets : {}, QS = BASE_QS;
 var db = null;
 try { if (window.firebase) { firebase.initializeApp(firebaseConfig); db = firebase.database(); var emu = null; try { emu = JSON.parse(localStorage.getItem('zrr_emu') || 'null'); } catch (e) {} if (emu && emu.h) db.useEmulator(emu.h, emu.p); } } catch (e) { db = null; } // zrr_emu: local testing only
@@ -904,6 +904,10 @@ function toggleMic(which) {
   try { rec.start(); } catch (e) { S.mic = null; S.micDeny = true; render(); return; }
   micUi();
 }
+var ZC_FALLBACK = { // only if cricket/canswer.js did not load on this phone: the normal checker for the answer, a simple word check for the question idea
+  judge: function (a, q) { try { return !!(window.ZAnswer && window.ZAnswer.judge(a, q)); } catch (e) { return false; } },
+  judgeQuestion: function (t, q) { var w = String(t || '').toLowerCase().split(/\s+/).filter(function (x) { return x.length > 2; }), s = String(q && q.q || '').toLowerCase(), n = 0; w.forEach(function (x) { if (s.indexOf(x) >= 0) n++; }); return n >= 2 || (w.length === 1 && n === 1); }
+};
 function submitAnswer() {
   var g = S.room && S.room.g; if (!myTurn() || g.phase !== 'verify') return;
   var q = curQ(), t = localTurn(), qe = $('#qIn'), ae = $('#ansIn'), qv = (qe ? qe.value : t.qtyped || '').trim(), av = (ae ? ae.value : t.typed || '').trim(); if (!q) return;
@@ -911,7 +915,7 @@ function submitAnswer() {
   stopMic(); // the microphone is always off when the answer goes
   if (S.ansSent === g.cur.at) return; S.ansSent = g.cur.at;
   if (serverNow() - (g.cur.vat || serverNow()) > T.ANS_MS) { toast('⏱️ രണ്ടര മിനിറ്റ് കഴിഞ്ഞു: ഔട്ട്!'); return; } // the tick sends the timeout
-  var ZC = window.ZCricketAnswer, qOk = !!qv && ZC.judgeQuestion(qv, q), aOk = !!av && ZC.judge(av, q), ok = qOk && aOk; // the idea of the question AND the answer
+  var ZC = window.ZCricketAnswer || ZC_FALLBACK, qOk = !!qv && ZC.judgeQuestion(qv, q), aOk = !!av && ZC.judge(av, q), ok = qOk && aOk; // the idea of the question AND the answer
   t.typed = ''; t.qtyped = '';
   if (!ok) toast(!qOk && !aOk ? '❌ ചോദ്യവും ഉത്തരവും ശരിയായില്ല: ഔട്ട്!' : !qOk ? '❌ ചോദ്യത്തിന്റെ ആശയം ശരിയായില്ല: ഔട്ട്!' : '❌ ഉത്തരം തെറ്റായി: ഔട്ട്!');
   dispatch({ type: 'vans', ok: ok, why: ok ? '' : !qOk && !aOk ? 'qa' : !qOk ? 'q' : 'a' });
@@ -982,7 +986,8 @@ function chip(k) { return '<i class="bchip k' + k + '">' + KCHIP[k] + '</i>'; }
 
 // ------------------------------------------------------------ render
 function show(id) { ['home', 'editor', 'lobby', 'game', 'result'].forEach(function (x) { $('#' + x).hidden = x !== id; }); }
-function render() {
+function render() { try { render0(); } catch (e) { try { console.error(e); } catch (x) {} if (window.zcqFail) window.zcqFail(e); } } // v2.2.1: a failed draw shows the Malayalam message, never a blank page
+function render0() {
   document.body.classList.toggle('inroom', !!S.room);
   renderTop();
   var r = S.room;
@@ -1301,5 +1306,5 @@ function boot() {
     setTimeout(cleanupOld, 4000);
   }
 }
-boot();
+try { boot(); window.zcqBooted = true; var zf = document.getElementById('zfail'); if (zf) zf.hidden = true; } catch (e) { try { console.error(e); } catch (x) {} if (window.zcqFail) window.zcqFail(e); }
 })();

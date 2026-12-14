@@ -1,4 +1,4 @@
-// Cricket Quiz v2.2.0 Solo e2e (no Firebase at all: firebase scripts are blocked, so nothing is read or written online).
+// Cricket Quiz v2.2.1 Solo e2e (no Firebase at all: firebase scripts are blocked, so nothing is read or written online).
 // Checks the 2-box step after the shot (question idea + answer, 2:30), voice buttons (hidden without SpeechRecognition, working with a mock), runs / OUT.
 // NODE_PATH=<playwright node_modules> PWX=<chrome> BASE=http://127.0.0.1:8767/ SH=/workspace/cricket-shots/ node tests/cricket.solo.e2e.js
 const { chromium } = require('playwright'); const fs = require('fs');
@@ -55,7 +55,7 @@ const toastText = p => p.evaluate(() => (document.querySelector('#toast') || {})
 (async () => {
   const b = await chromium.launch({ executablePath: process.env.PWX, args: ['--no-sandbox'] });
   // ---- A: no SpeechRecognition in the browser: two boxes, NO mic buttons, typing only; idea + slipped answer = runs
-  let p = await startSolo(b, false); await p.waitForFunction(() => window.ZCQ && ZCQ.V === '2.2.0', null, { timeout: 8000 }); ok(true, 'cricket app version 2.2.0');
+  let p = await startSolo(b, false); await p.waitForFunction(() => window.ZCQ && ZCQ.V === '2.2.1', null, { timeout: 8000 }); ok(true, 'cricket app version 2.2.1');
   const rules = await p.evaluate(() => { const d = document.querySelector('details.rules'); return d ? d.textContent : ''; });
   ok(/2 മിനിറ്റ് 30 സെക്കൻഡ്/.test(rules) && /ചോദ്യം/.test(rules) && /ആശയം/.test(rules) && /ഉത്തരം/.test(rules) && /ഔട്ട്/.test(rules), 'rules text (Malayalam): option in 10 s -> question idea + answer in 2 min 30 s -> runs / OUT');
   let { q, v } = await toVerify(p); const tr = v.cur.tr;
@@ -70,14 +70,14 @@ const toastText = p => p.evaluate(() => (document.querySelector('#toast') || {})
   const l0 = await p.textContent('#ansLeft'); ok(/^2:(30|29)$/.test(l0), 'countdown starts at 2:30 (shows ' + l0 + ')');
   await p.waitForTimeout(2300); const l1 = await p.textContent('#ansLeft'); ok(/^2:(28|27|26)$/.test(l1), 'one countdown runs down (' + l1 + ')');
   ok((await p.evaluate(() => parseFloat(document.querySelector('#ansBar').style.width))) > 0, 'progress bar fills');
-  await p.screenshot({ path: SH + 'v220-1-two-boxes.png' });
+  await p.screenshot({ path: SH + 'v221-1-two-boxes.png' });
   await p.evaluate(() => { ZCQ.S.room.g.cur.vat -= 70000; }); await p.waitForTimeout(1500); // 70 s into the step: no skip at 60 s
   s = await G(p); const l2 = await p.textContent('#ansLeft');
   ok(s.phase === 'verify' && s.balls === 0 && /^1:(1[4-9]|20)$/.test(l2), 'after 70 s the step is still open (no 60 s skip), countdown ' + l2);
   const ideaQ = await idea(p, q.q), slipped = q.o[q.a].replace(/\u0D3F/g, '\u0D40') + ' ,';
   await p.fill('#qIn', ideaQ); await p.press('#qIn', 'Enter');
   ok(await p.evaluate(() => document.activeElement && document.activeElement.id === 'ansIn') && (await G(p)).phase === 'verify', 'Enter in the question box moves to the answer box (does not submit)');
-  await p.fill('#ansIn', slipped); await p.screenshot({ path: SH + 'v220-2-filled.png' }); await p.press('#ansIn', 'Enter');
+  await p.fill('#ansIn', slipped); await p.screenshot({ path: SH + 'v221-2-filled.png' }); await p.press('#ansIn', 'Enter');
   var s = await until(p, x => x.balls === 1);
   ok(s.runs === tr && s.wk === 0 && s.last && s.last.k === String(tr), 'question IDEA («' + ideaQ + '») + answer with a sign slip + punctuation = ' + tr + ' runs (' + (tr === 6 ? 'ഉയർത്തി അടി' : tr === 4 ? 'താഴ്ത്തി അടി' : 'ഓട്ടം') + ')');
   ok(await p.evaluate(() => /സിക്സർ|ഫോർ|റൺ/.test(((document.querySelector('#lastBall') || {}).textContent || '') + ((document.querySelector('.comm') || {}).textContent || ''))), 'shot result / commentary shown');
@@ -127,7 +127,7 @@ const toastText = p => p.evaluate(() => (document.querySelector('#toast') || {})
   await p.evaluate(t => __say(t), q.o[q.a].replace(/\u0D3F/g, '\u0D40'));
   ok((await p.inputValue('#ansIn')) === q.o[q.a].replace(/\u0D3F/g, '\u0D40'), 'dictated speech is written into the answer box');
   await p.fill('#qIn', dictQ + ' .'); ok((await p.inputValue('#qIn')) === dictQ + ' .', 'the dictated text can still be edited by hand');
-  await p.screenshot({ path: SH + 'v220-3-mic-on.png' });
+  await p.screenshot({ path: SH + 'v221-3-mic-on.png' });
   await p.click('#ansBtn');
   s = await until(p, x => lk(x) !== ld);
   st = await p.evaluate(() => ({ stopped: __srs[1].stopped }));

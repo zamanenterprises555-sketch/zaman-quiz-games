@@ -12,7 +12,8 @@ function chip(k) { return '<i class="bchip k' + k + '">' + KCHIP[k] + '</i>'; }
 
 // ------------------------------------------------------------ render
 function show(id) { ['home', 'editor', 'lobby', 'game', 'result'].forEach(function (x) { $('#' + x).hidden = x !== id; }); }
-function render() {
+function render() { try { render0(); } catch (e) { try { console.error(e); } catch (x) {} if (window.zcqFail) window.zcqFail(e); } } // v2.2.1: a failed draw shows the Malayalam message, never a blank page
+function render0() {
   document.body.classList.toggle('inroom', !!S.room);
   renderTop();
   var r = S.room;

@@ -6,6 +6,15 @@
  *      than to any of the 3 wrong options (anti-cheat: typing a wrong option, gibberish or nothing is never right). */
 (function (root) {
   'use strict';
+  // v2.2.1: the \p{..} / lookbehind regexes are built at run time, so an OLD Android WebView (Chrome < 62 / < 64) that cannot parse them
+  // falls back to plain Unicode ranges instead of the WHOLE file failing with a SyntaxError.
+  var LET = '[A-Za-z\u00C0-\u024F\u0370-\u03FF\u0400-\u04FF\u0900-\u097F\u0D00-\u0D7F]';
+  function mk(src, flags, fb) { try { return new RegExp(src, flags); } catch (e) { return new RegExp(fb, flags.replace('u', '')); } }
+  var RX_NOT = mk('[^\\p{L}\\p{M}\\p{N}.]+', 'gu', '[^A-Za-z0-9\u00C0-\u024F\u0370-\u04FF\u0900-\u097F\u0D00-\u0D7F.]+');
+  var RX_DL = mk('(\\d)(\\p{L})', 'gu', '(\\d)(' + LET + ')'), RX_LD = mk('(\\p{L})(\\d)', 'gu', '(' + LET + ')(\\d)');
+  var RX_LN = mk('[\\p{L}\\p{N}]', 'gu', '[A-Za-z0-9\u00C0-\u024F\u0370-\u04FF\u0900-\u097F\u0D00-\u0D6F]'), RX_LMN = mk('[\\p{L}\\p{M}\\p{N}]', 'gu', '[A-Za-z0-9\u00C0-\u024F\u0370-\u04FF\u0900-\u097F\u0D00-\u0D7F]');
+  var DOT_LB = true; try { new RegExp('(?<!\\d)\\.'); } catch (e) { DOT_LB = false; }
+  function dots(s) { return DOT_LB ? s.replace(new RegExp('(?<!\\d)\\.|\\.(?!\\d)', 'g'), ' ') : s.replace(/(^|\D)\.|\.(?!\d)/g, function (m, a) { return (a || '') + ' '; }); }
   var CHILLU = { '\u0D7A': '\u0D23', '\u0D7B': '\u0D28', '\u0D7C': '\u0D30', '\u0D7D': '\u0D32', '\u0D7E': '\u0D33', '\u0D7F': '\u0D15' }; // ൺ ൻ ർ ൽ ൾ ൿ -> ണ ന ര ല ള ക
   var VOW = { '\u0D40': '\u0D3F', '\u0D42': '\u0D41', '\u0D47': '\u0D46', '\u0D4B': '\u0D4A', '\u0D48': '\u0D46', '\u0D57': '\u0D4A', // ീ ൂ േ ോ ൈ ൗ
     '\u0D06': '\u0D05', '\u0D08': '\u0D07', '\u0D0A': '\u0D09', '\u0D0F': '\u0D0E', '\u0D13': '\u0D12' };                                  // ആ ഈ ഊ ഏ ഓ -> അ ഇ ഉ എ ഒ
@@ -15,8 +24,8 @@
   function clean(s) {
     s = String(s == null ? '' : s).normalize('NFC').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '');
     s = s.replace(/[\u0D66-\u0D6F]/g, function (c) { return String(c.charCodeAt(0) - 0x0D66); }).toLowerCase();
-    s = s.replace(/[^\p{L}\p{M}\p{N}.]+/gu, ' ').replace(/(?<!\d)\.|\.(?!\d)/g, ' ');
-    s = s.replace(/(\d)(\p{L})/gu, '$1 $2').replace(/(\p{L})(\d)/gu, '$1 $2');
+    s = dots(s.replace(RX_NOT, ' '));
+    s = s.replace(RX_DL, '$1 $2').replace(RX_LD, '$1 $2');
     return s.replace(/\s+/g, ' ').trim();
   }
   function compact(s) { return clean(s).replace(/ /g, ''); }
@@ -78,7 +87,7 @@
     T.forEach(function (t) { C.forEach(function (c) { var s = pair(t, c); if (s > best) best = s; }); });
     return best;
   }
-  function meaningful(s) { return (clean(s).replace(/ /g, '').match(/[\p{L}\p{N}]/gu) || []).length; }
+  function meaningful(s) { return (clean(s).replace(/ /g, '').match(RX_LN) || []).length; }
   // the lenient matcher alone (the right option must beat every wrong option)
   function lenient(typed, q) {
     if (!q || !q.o || typeof q.a !== 'number' || q.o[q.a] == null) return false;
@@ -150,7 +159,7 @@
   function judgeQuestion(typedQ, q) {
     if (!q || typeof q.q !== 'string') return false;
     typedQ = String(typedQ == null ? '' : typedQ);
-    if ((clean(typedQ).replace(/ /g, '').match(/[\p{L}\p{M}\p{N}]/gu) || []).length < 3) return false; // signs count as letters here (തരം = 3)
+    if ((clean(typedQ).replace(/ /g, '').match(RX_LMN) || []).length < 3) return false; // signs count as letters here (തരം = 3)
     var kws = keywords(q.q), T = tokens(typedQ); if (!kws.length || !T.length) return false;
     var qNums = {}; tokens(q.q).forEach(function (k) { if (k.num) qNums[k.n] = 1; });
     if (Object.keys(qNums).length && T.some(function (k) { return k.num && !qNums[k.n]; })) return false; // another number than the question's: not this question

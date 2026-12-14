@@ -92,5 +92,5 @@ function boot() {
     setTimeout(cleanupOld, 4000);
   }
 }
-boot();
+try { boot(); window.zcqBooted = true; var zf = document.getElementById('zfail'); if (zf) zf.hidden = true; } catch (e) { try { console.error(e); } catch (x) {} if (window.zcqFail) window.zcqFail(e); }
 })();
