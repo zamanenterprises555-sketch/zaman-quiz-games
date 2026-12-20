@@ -35,3 +35,9 @@ h1{font-size:1.35rem;font-weight:800;line-height:1.4;margin:22px 2px 14px}
 .extra.dqplay{border-color:#6d28d9}.extra.dqadd{border-color:#b8860b}
 @media (max-width:400px){.extras{grid-template-columns:1fr 1fr}.extra{flex-direction:column;align-items:flex-start;gap:6px}}
 @media (orientation:landscape) and (min-width:640px){.hub{max-width:960px}.games{display:grid;grid-template-columns:1fr 1fr;gap:12px}.game{min-height:88px}.game img{width:56px;height:56px}.game .t b{font-size:1.2rem}}
+/* v2.6.1: Zaman Classroom (web app: iPhone / Android / Laptop) */
+.classnav{grid-template-columns:1fr}
+.extra.classroom{border-color:#0ea5c9;background:linear-gradient(135deg,#131d33,#10304a);min-height:84px}
+.extra.classroom .t b{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.extra .badge{font-size:.68rem;font-weight:700;color:#9fe7ff;border:1px solid #0ea5c9;border-radius:999px;padding:0 8px;line-height:1.5;white-space:nowrap}
+@media (max-width:400px){.classnav .extra{flex-direction:row;align-items:center;gap:10px}}
