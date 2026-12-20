@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="ml">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0b1324">
+<meta name="description" content="Direct Q&A Quiz: ചോദ്യം കണ്ട് ഉത്തരം ടൈപ്പ് ചെയ്യുന്ന സാധാരണ ക്വിസ്. Zaman Quiz Games">
+<title>✍ Direct Q&amp;A Quiz · Zaman Quiz Games</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../hub.css?v=260">
+<link rel="stylesheet" href="style.css?v=260">
+</head>
+<body>
+<div class="dq">
+  <header class="bar">
+    <a class="back" id="hubBar" href="../">← ഹോം</a>
+    <b class="ttl">✍ Direct Q&amp;A Quiz</b>
+    <span class="score" id="scoreBox">Score <b id="score">0</b> · 🔥 <b id="streak">0</b></span>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab on" id="tabPlay" data-tab="play">✍ ക്വിസ് കളിക്കുക</button>
+    <button class="tab" id="tabAdd" data-tab="add">➕ Add Q&amp;A List</button>
+  </nav>
+
+  <!-- PLAY -->
+  <section id="play" class="panel">
+    <div class="meta"><span id="qNo">1 / 1</span><span id="src" class="muted"></span></div>
+    <div class="card qcard">
+      <img id="qImg" class="qimg" alt="ചോദ്യ ചിത്രം" hidden>
+      <div class="cat" id="qCat" hidden></div>
+      <p class="q" id="qText">ചോദ്യങ്ങൾ ലോഡ് ചെയ്യുന്നു…</p>
+    </div>
+    <label class="lbl" for="ansIn">നിങ്ങളുടെ ഉത്തരം ടൈപ്പ് ചെയ്യൂ</label>
+    <div class="row">
+      <input id="ansIn" class="inp" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ഉത്തരം ഇവിടെ ടൈപ്പ് ചെയ്യുക…">
+      <button class="btn primary" id="checkBtn">✔ Check</button>
+    </div>
+    <p class="fb" id="fb" aria-live="polite"></p>
+    <div class="reveal" id="revealBox" hidden>ശരിയുത്തരം: <b id="revealAns"></b></div>
+    <div class="acts">
+      <button class="btn" id="revealBtn">👁 Reveal Answer</button>
+      <button class="btn" id="nextBtn">➡ Next</button>
+      <button class="btn" id="shuffleBtn">🔀 Shuffle</button>
+      <button class="btn" id="resetBtn">↺ Score 0</button>
+    </div>
+  </section>
+
+  <!-- ADD -->
+  <section id="add" class="panel" hidden>
+    <div class="card mode">
+      <div id="modeStudent">
+        <b>👩‍🎓 Student Mode</b>
+        <p class="muted">നിങ്ങൾ ചേർക്കുന്ന ചോദ്യങ്ങൾ Teacher-ന്റെ അംഗീകാരത്തിന് അയക്കും. Approve ചെയ്താൽ മാത്രം ഗെയിമിൽ വരും.</p>
+        <label class="lbl" for="stuName">നിങ്ങളുടെ പേര്</label>
+        <input id="stuName" class="inp" type="text" maxlength="40" placeholder="പേര്">
+        <button class="btn small" id="adminOpen">👑 Admin ആണോ? PIN ഇടുക</button>
+      </div>
+      <div id="modeAdmin" hidden>
+        <b>👑 Admin Mode</b>
+        <p class="muted">ചേർക്കുന്ന ചോദ്യങ്ങൾ നേരിട്ട് ഗെയിമിൽ വരും. കുട്ടികൾ അയച്ചവ താഴെ പരിശോധിക്കാം.</p>
+        <button class="btn small" id="adminOut">Admin-ൽ നിന്ന് പുറത്ത് കടക്കുക</button>
+      </div>
+      <div id="pinRow" class="row" hidden>
+        <input id="pinIn" class="inp" type="password" inputmode="numeric" maxlength="12" placeholder="Admin PIN">
+        <button class="btn primary" id="pinOk">OK</button>
+      </div>
+      <p class="fb" id="pinMsg"></p>
+    </div>
+
+    <div class="card">
+      <h2>1️⃣ ഒരു ചോദ്യം ചേർക്കുക</h2>
+      <label class="lbl" for="sQ">ചോദ്യം</label>
+      <textarea id="sQ" class="inp" rows="2" placeholder="ഉദാ: USB charger-ന്റെ output voltage എത്ര?"></textarea>
+      <label class="lbl" for="sA">ഉത്തരം <span class="muted">(ഒന്നിലധികം ശരിയുത്തരം കോമ ഇട്ട്: 5V, 5 volt)</span></label>
+      <input id="sA" class="inp" type="text" placeholder="ഉത്തരം">
+      <div class="two">
+        <div><label class="lbl" for="sCat">Category (വേണമെങ്കിൽ)</label><input id="sCat" class="inp" type="text" maxlength="40" placeholder="Charging"></div>
+        <div><label class="lbl" for="sImg">🖼 ചിത്രം (വേണമെങ്കിൽ)</label><input id="sImg" class="file" type="file" accept="image/*"></div>
+      </div>
+      <img id="sPrev" class="qimg" alt="" hidden>
+      <button class="btn primary wide" id="sSave">➕ ചേർക്കുക</button>
+    </div>
+
+    <div class="card">
+      <h2>2️⃣ ഒറ്റയടിക്ക് ലിസ്റ്റായി ചേർക്കുക</h2>
+      <p class="muted">ഓരോ വരിയിലും <b>ചോദ്യം = ഉത്തരം</b> അല്ലെങ്കിൽ <b>ചോദ്യം | ഉത്തരം</b> എന്ന് എഴുതി paste ചെയ്യൂ.</p>
+      <textarea id="bTxt" class="inp mono" rows="6" placeholder="USB charger output voltage എത്ര? = 5V, 5 volt&#10;ചാർജ് സൂക്ഷിക്കുന്ന component ഏത്? | Capacitor"></textarea>
+      <div class="row">
+        <input id="bCat" class="inp" type="text" maxlength="40" placeholder="Category (വേണമെങ്കിൽ)">
+        <button class="btn" id="bPrev">👁 ലിസ്റ്റ് കാണുക</button>
+      </div>
+      <div id="bList" class="list" hidden></div>
+      <button class="btn primary wide" id="bSave">➕ ലിസ്റ്റ് ചേർക്കുക</button>
+    </div>
+    <p class="fb" id="addMsg" aria-live="polite"></p>
+
+    <div class="card" id="adminPanel" hidden>
+      <h2>✅ കുട്ടികൾ അയച്ച ചോദ്യങ്ങൾ <span class="pill" id="pendCount">0</span></h2>
+      <div id="pendList" class="list"></div>
+      <h2>📚 ഗെയിമിലുള്ള ചോദ്യങ്ങൾ <span class="pill" id="apprCount">0</span></h2>
+      <div id="apprList" class="list"></div>
+    </div>
+  </section>
+
+  <p class="foot">© Zaman Enterprises, Valanchery · Zaman Quiz Games v2.6.0</p>
+</div>
+
+<div class="zoom" id="zoom" hidden><img id="zoomImg" alt=""></div>
+
+<script src="answer.js?v=260"></script>
+<script src="app.js?v=260"></script>
+<script>
+(function () {
+  if ('serviceWorker' in navigator && location.protocol === 'https:') window.addEventListener('load', function () { navigator.serviceWorker.register('../sw.js').catch(function () {}); });
+})();
+</script>
+</body>
+</html>
