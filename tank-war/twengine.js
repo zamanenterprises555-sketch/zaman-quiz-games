@@ -39,16 +39,34 @@
   function validPh(s) { return /^[6-9]\d{9}$/.test(cleanPh(s)); }
 
   // Normalize any question object (MCQ from rally/questions.js / rallyQ OR direct Q&A) into { q, a, img }
+  // v1.0.2: same safe normalization for the shown question/answer and the typed text.
+  // Visible punctuation is mapped to what a normal phone keyboard can type. Invisible joiners
+  // (ZWSP, ZWNJ, ZWJ, BOM) are ignored only when comparing, so Malayalam spelling stays the same
+  // on screen. English case, spelling, spaces and visible punctuation stay strict.
+  function displayExact(s) {
+    s = String(s == null ? '' : s);
+    if (s.normalize) s = s.normalize('NFC');
+    return s
+      .replace(/[\u201C\u201D\u201E\u201F]/g, '"')
+      .replace(/[\u2018\u2019\u201A\u201B]/g, "'")
+      .replace(/[\u2013\u2014]/g, '-')
+      .replace(/\u00A0/g, ' ');
+  }
+  function normExact(s) {
+    return displayExact(s).replace(/[\u200B\u200C\u200D\uFEFF]/g, '');
+  }
+  function sameExact(typed, expected) { return normExact(typed) === normExact(expected); }
+
   function extractQA(item) {
     if (!item || typeof item !== 'object') return null;
-    var q = String(item.q || '').trim();
+    var q = displayExact(String(item.q || '')).trim();
     var a = '';
     if (Array.isArray(item.o) && typeof item.a === 'number' && item.o[item.a] != null) {
-      a = String(item.o[item.a]).trim();
+      a = displayExact(String(item.o[item.a])).trim();
     } else if (typeof item.ans === 'string' && item.ans.trim()) {
-      a = item.ans.trim();
+      a = displayExact(item.ans).trim();
     } else if (typeof item.a === 'string' && item.a.trim()) {
-      a = item.a.trim();
+      a = displayExact(item.a).trim();
     }
     if (!q || !a) return null;
     return { q: q, a: a, img: item.img || '' };
@@ -177,12 +195,26 @@
     if (!r || r.status !== 'playing' || !r.g || !me || !tid || me === tid) return false;
     var ts = r.g.tanks || {}, myT = ts[me], tgT = ts[tid];
     if (!myT || !myT.alive || !tgT || !tgT.alive) return false;
+    // v1.0.2 strict busy lock: once you are typing, you cannot switch or counter until you shoot,
+    // your target is destroyed by someone else, or you are eliminated.
+    if (myT.status === 'busy') return false;
     if (tgT.status === 'free') return true;
     if (tgT.status === 'busy' && tgT.target === me) return true; // Counter-Target!
     return false;
   }
 
   // Who is currently targeting me?
+  // Other alive players who are aiming at the same target as me (not including me).
+  function sharedWith(r, me) {
+    if (!r || r.status !== 'playing' || !r.g || !me) return [];
+    var ts = r.g.tanks || {}, myT = ts[me];
+    if (!myT || !myT.alive || myT.status !== 'busy' || !myT.target) return [];
+    return Object.keys(ts).filter(function (id) {
+      var t = ts[id];
+      return id !== me && t && t.alive && t.status === 'busy' && t.target === myT.target;
+    });
+  }
+
   function targetingMe(r, me) {
     if (!r || r.status !== 'playing' || !r.g || !me) return [];
     var ts = r.g.tanks || {}, myT = ts[me];
@@ -256,9 +288,9 @@
       var nm = cleanName(a.name) || (existing && existing.name) || 'കളിക്കാരൻ';
       var ph = cleanPh(a.ph || (existing && existing.ph) || '');
       if (existing) {
+        if (existing.out) return { error: 'അഡ്മിൻ നിങ്ങളെ ഈ റൂമിൽ നിന്ന് നീക്കി' };
         existing.name = nm;
         existing.online = true;
-        existing.out = false;
         if (ph && validPh(ph)) existing.ph = ph;
         if (a.th) existing.th = a.th;
       } else {
@@ -408,6 +440,17 @@
       myT.prog = 0;
       myT.qi = nextQuestionIndex(r.g, list.length, prevQi);
       myT.lockedAt = now;
+      // v1.0.2 shared target alert: 2+ players aiming at the same tank is logged for everyone.
+      var sharers = Object.keys(r.g.tanks).filter(function (id) {
+        var t = r.g.tanks[id];
+        return t && t.alive && t.status === 'busy' && t.target === tid;
+      }).sort(function (a, b) { return ((r.g.tanks[a].lockedAt || 0) - (r.g.tanks[b].lockedAt || 0)); });
+      if (sharers.length >= 2) {
+        var names = sharers.map(function (id) { return (r.players[id] && r.players[id].name) || 'ടാങ്ക്'; });
+        var joined = names.length === 2 ? names[0] + '-യും ' + names[1] + '-യും' : names.slice(0, -1).map(function (n) { return n + '-യും'; }).join(' ') + ' ' + names[names.length - 1] + '-യും';
+        var tname = (r.players[tid] && r.players[tid].name) || 'ടാങ്ക്';
+        pushFeed(r.g, '🎯 ' + joined + ' ' + tname + '-യെ ടാർഗെറ്റ് ചെയ്തു!', now, 'share');
+      }
       return { room: r };
     }
 
@@ -415,10 +458,31 @@
       if (r.status !== 'playing' || !r.g) return { error: 'കളി നടക്കുന്നില്ല' };
       var cid = a.pid || by, ct = r.g.tanks[cid];
       if (!ct || !ct.alive) return { error: 'ടാങ്ക് കളിയിലില്ല' };
-      ct.status = 'free';
-      ct.target = null;
-      ct.qi = null;
-      ct.prog = 0;
+      if (ct.status === 'busy') return { error: '⌨️ ടാർഗെറ്റ് ലോക്ക് ആണ്. Shoot ചെയ്യുന്നത് വരെ മാറ്റാൻ പറ്റില്ല.' };
+      return { room: r };
+    }
+
+    if (a.type === 'leaveGame') {
+      var lid = by;
+      if (!lid || !r.players[lid]) return { error: 'കളിക്കാരനില്ല' };
+      r.players[lid].online = false;
+      if (r.status === 'playing' && r.g && r.g.tanks[lid] && r.g.tanks[lid].alive) {
+        var lt = r.g.tanks[lid];
+        lt.alive = false; lt.status = 'dead'; lt.target = null; lt.qi = null; lt.prog = 0;
+        lt.eliminatedAt = now;
+        var lname = r.players[lid].name || 'ടാങ്ക്';
+        Object.keys(r.g.tanks).forEach(function (oid) {
+          var ot = r.g.tanks[oid];
+          if (oid !== lid && ot && ot.alive && ot.status === 'busy' && ot.target === lid) {
+            ot.status = 'free'; ot.target = null; ot.qi = null; ot.prog = 0;
+            ot.shieldUntil = now + SHIELD_MS;
+            ot.resetSeq = (ot.resetSeq || 0) + 1;
+            ot.resetMsg = '🚪 ' + lname + ' റൂം വിട്ടു. ടൈപ്പിംഗ് Reset ആയി (5s 🛡️ Shield കിട്ടി).';
+          }
+        });
+        pushFeed(r.g, '🚪 ' + lname + ' റൂം വിട്ടു. ടാങ്ക് ഔട്ട് ആയി.', now, 'kill');
+        finishBySurvivor(r, now);
+      }
       return { room: r };
     }
 
@@ -436,7 +500,7 @@
       var qa = questionFor(r, attackerId, qs);
       if (!qa) return { error: 'ചോദ്യം ലഭ്യമല്ല' };
       if (!a.botBypass) {
-        if (String(a.q || '') !== qa.q || String(a.a || '') !== qa.a) {
+        if (!sameExact(a.q || '', qa.q) || !sameExact(a.a || '', qa.a)) {
           return { error: '❌ ചോദ്യമോ ഉത്തരമോ കൃത്യമല്ല! അക്ഷരവും Capital/Small letter-ഉം ചിഹ്നവും നോക്കൂ.' };
         }
       }
@@ -529,6 +593,9 @@
     cleanPh: cleanPh,
     validPh: validPh,
     extractQA: extractQA,
+    normExact: normExact,
+    displayExact: displayExact,
+    sameExact: sameExact,
     pool: pool,
     playable: playable,
     isAdmin: isAdmin,
@@ -539,6 +606,7 @@
     normalize: normalize,
     canSelectTarget: canSelectTarget,
     targetingMe: targetingMe,
+    sharedWith: sharedWith,
     leaderboard: leaderboard,
     questionFor: questionFor,
     reduce: reduce

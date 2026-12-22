@@ -129,6 +129,11 @@ function connect(code, pid, name, tok, spec, ph) {
     var r = T.normalize(s.val());
     if (!isNewRoom(r)) { toast('ഇത് Tank War റൂം അല്ല'); disconnect(true); render(); return; }
     if (!first) { first = true; tryJoin(); }
+    if (r.players[pid] && r.players[pid].out) {
+      toast('അഡ്മിൻ നിങ്ങളെ റൂമിൽ നിന്ന് നീക്കി');
+      var kicked = LS.get('ztw_session'); if (kicked) { kicked.left = true; LS.set('ztw_session', kicked); }
+      disconnect(true); render(); return;
+    }
     S.room = r;
     handleRoomEvents(r);
     render();
@@ -142,8 +147,18 @@ function disconnect(gone) {
 }
 function leave() {
   if (S.solo) { LS.del('ztw_solo'); disconnect(); render(); return; }
-  if (db && S.code && S.me) { db.ref(ROOMS + S.code + '/players/' + S.me + '/online').set(false).catch(function () {}); }
   var ses = LS.get('ztw_session'); if (ses) { ses.left = true; LS.set('ztw_session', ses); }
+  var code = S.code, me = S.me;
+  var playing = S.room && S.room.status === 'playing' && S.room.g && S.room.g.tanks && S.room.g.tanks[me] && S.room.g.tanks[me].alive;
+  if (playing && S.ref) {
+    // v1.0.2: leaving mid-game eliminates the tank so the match cannot stall on an absent player.
+    dispatch({ type: 'leaveGame' }, true).then(function () {
+      if (db && code && me) db.ref(ROOMS + code + '/players/' + me + '/online').set(false).catch(function () {});
+      disconnect(); render();
+    });
+    return;
+  }
+  if (db && code && me) db.ref(ROOMS + code + '/players/' + me + '/online').set(false).catch(function () {});
   disconnect(); render();
 }
 function cleanupOld() {

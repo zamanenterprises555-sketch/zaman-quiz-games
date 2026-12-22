@@ -23,7 +23,9 @@ function tankSvg(color, dead, shielded, w) {
 }
 
 // ------------------------------------------------------------ Exact Character-by-Character Diff Preview
+function nx(s) { return T.normExact ? T.normExact(s) : String(s == null ? '' : s); }
 function matchedPrefixLen(typed, target) {
+  typed = nx(typed); target = nx(target);
   var n = Math.min(typed.length, target.length), i = 0;
   while (i < n && typed.charCodeAt(i) === target.charCodeAt(i)) i++;
   return i;
@@ -32,11 +34,17 @@ function diffHtml(typed, target) {
   var m = matchedPrefixLen(typed, target);
   var okPart = target.slice(0, m);
   var h = okPart ? '<span class="tw-ch-ok">' + esc(okPart) + '</span>' : '';
+  typed = nx(typed); target = nx(target);
+  okPart = target.slice(0, m);
+  h = okPart ? '<span class="tw-ch-ok">' + esc(okPart) + '</span>' : '';
   if (typed.length > m && m < target.length) {
     h += '<span class="tw-ch-bad">' + esc(target[m]) + '</span>';
     if (m + 1 < target.length) h += '<span class="tw-ch-rem">' + esc(target.slice(m + 1)) + '</span>';
   } else if (m < target.length) {
     h += '<span class="tw-ch-rem">' + esc(target.slice(m)) + '</span>';
+  }
+  if (typed.length > target.length) {
+    h += '<span class="tw-ch-bad">' + esc(typed.slice(target.length)) + '</span>';
   }
   return h;
 }
@@ -45,7 +53,9 @@ function computeTypingProgress(tq, ta, qa) {
   var total = qa.q.length + qa.a.length;
   if (!total) return 0;
   var mq = matchedPrefixLen(tq, qa.q), ma = matchedPrefixLen(ta, qa.a);
-  return Math.floor(((mq + ma) / total) * 100);
+  var pct = Math.floor(((mq + ma) / total) * 100);
+  if ((nx(tq) !== nx(qa.q) || nx(ta) !== nx(qa.a)) && pct >= 100) pct = 99;
+  return pct;
 }
 
 // ------------------------------------------------------------ Render Router
@@ -146,6 +156,8 @@ function renderLobby() {
     h += (isAdmPhone() ? '<button class="btn sec" data-act="addqRace">➕ ചോദ്യം ചേർക്കുക</button>' : '') +
       '<button class="btn gold" data-act="start"' + (racers.length < 2 ? ' disabled' : '') + '>🚀 ടാങ്ക് യുദ്ധം തുടങ്ങുക</button>' +
       (racers.length < 2 ? '<p class="small center">കുറഞ്ഞത് 2 കളിക്കാർ വേണം</p>' : '');
+  } else if (!r.adm && r.host && r.players[r.host] && !r.players[r.host].out) {
+    h += '<div class="card wait">⏳ ഹോസ്റ്റ് (' + esc(nm(r.host)) + ') കളി തുടങ്ങാൻ കാത്തിരിക്കുന്നു…</div>';
   } else if (!r.adm) {
     h += '<div class="card wait">🛡️ അഡ്മിൻ ഇതുവരെ റൂമിൽ ഇല്ല.' + (canClaim(r) ? '<button class="btn" data-act="claimRoom">🛡️ ഞാൻ അഡ്മിൻ</button>' : '') + '</div>';
   } else {
@@ -182,6 +194,14 @@ function renderGame() {
         '<span>#' + (idx + 1) + '</span><span>' + esc(nm(id)) + '</span><span class="tw-lb-pts">' + (t.pts || 0) + 'pt</span></span>';
     }).join('') + '</div>';
 
+  // Shared Target Alert: I and someone else are aiming at the same tank
+  var sharers = (T.sharedWith && myT && myT.alive) ? T.sharedWith(r, S.me) : [];
+  if (sharers.length && myT.target) {
+    var otherNames = sharers.map(function (id) { return esc(nm(id)); });
+    var otherTxt = otherNames.length === 1 ? otherNames[0] : otherNames.slice(0, -1).join(', ') + ', ' + otherNames[otherNames.length - 1];
+    topH += '<div class="tw-share">⚡ നിങ്ങളും ' + otherTxt + '-ഉം ' + esc(nm(myT.target)) + '-നെ ആണ് ടാർഗെറ്റ് ചെയ്തിരിക്കുന്നത്! ആദ്യം Shoot അടിക്കുന്ന ആൾ ജയിക്കും!</div>';
+  }
+
   // Shot Explosion FX banner
   if (S.fxShot && locNow < S.fxUntil) {
     topH += '<div class="tw-fx">🚀💥 <b>' + esc(S.fxShot.byName) + '</b> ➔ <b>' + esc(S.fxShot.targetName) + '</b> പൊട്ടിത്തെറിച്ചു! (+' + T.KILL_PTS + ' pts)</div>';
@@ -192,7 +212,7 @@ function renderGame() {
     topH += '<div class="tw-alert">' + attackers.map(function (aid) {
       var alreadyAiming = myT.status === 'busy' && myT.target === aid;
       return '<div class="tw-alert-row"><span class="tw-alert-txt">⚠️ ' + esc(nm(aid)) + ' നിങ്ങളെ ഉന്നം വെച്ചിട്ടുണ്ട്!</span>' +
-        (alreadyAiming ? '<span class="tag gold">🎯 തിരിച്ച് ഉന്നം വെച്ചു</span>' : '<button class="btn" data-act="pickTarget" data-id="' + esc(aid) + '">🎯 തിരിച്ച് ഉന്നം വെക്കുക</button>') + '</div>';
+        (alreadyAiming ? '<span class="tag gold">🎯 തിരിച്ച് ഉന്നം വെച്ചു</span>' : (myT.status === 'busy' ? '<span class="tag">⌨️ നിങ്ങളുടെ ടാർഗെറ്റ് പൂർത്തിയാക്കൂ</span>' : '<button class="btn" data-act="pickTarget" data-id="' + esc(aid) + '">🎯 തിരിച്ച് ഉന്നം വെക്കുക</button>')) + '</div>';
     }).join('') + '</div>';
   }
 
@@ -249,11 +269,15 @@ function renderGame() {
     var badge = !t.alive ? '<span class="tw-st-badge dead">💥 ഔട്ട്</span>'
       : (t.status === 'busy' ? '<span class="tw-st-badge busy">⌨️ Busy</span>' : '<span class="tw-st-badge free">🟢 Free</span>');
     var shBadge = shielded ? '<span class="tw-st-badge shield">🛡️ ' + shSec + 's</span>' : '';
+    var pl = r.players[id];
+    var offBadge = (t.alive && pl && pl.online === false && !pl.bot) ? '<span class="tw-st-badge off">📡 Offline</span>' : '';
+    var kickBtn = (admin && !S.solo && !isMe && t.alive && pl && pl.online === false && id !== r.adm) ? '<button class="btn sec sm kick" data-act="kick" data-id="' + esc(id) + '">നീക്കുക</button>' : '';
 
     var btn = '';
     if (myT && myT.alive && !isMe && t.alive) {
       if (isMyTarget) btn = '<button class="tw-pick-btn active" disabled>🎯 നിങ്ങളുടെ ടാർഗെറ്റ്</button>';
-      else if (isTargetingMe) btn = '<button class="tw-pick-btn counter" data-act="pickTarget" data-id="' + esc(id) + '">🎯 തിരിച്ച് ഉന്നം വെക്കുക</button>';
+      else if (isTargetingMe && myT.status !== 'busy') btn = '<button class="tw-pick-btn counter" data-act="pickTarget" data-id="' + esc(id) + '">🎯 തിരിച്ച് ഉന്നം വെക്കുക</button>';
+      else if (isTargetingMe) btn = '<button class="tw-pick-btn locked" disabled>🔒 നിങ്ങളെ ഉന്നം വെച്ചു</button>';
       else if (canPick) btn = '<button class="tw-pick-btn" data-act="pickTarget" data-id="' + esc(id) + '">🎯 Target ആക്കുക</button>';
       else btn = '<button class="tw-pick-btn locked" disabled>🔒 ടൈപ്പ് ചെയ്യുന്നു</button>';
     }
@@ -261,10 +285,10 @@ function renderGame() {
     return '<div class="' + cls + '">' +
       '<div class="tw-tank-top"><span class="tw-tank-name">' + esc(nm(id)) + (isMe ? ' (ഞാൻ)' : '') + '</span><span class="tw-tank-pts">⭐ ' + (t.pts || 0) + ' · 💥' + (t.kills || 0) + '</span></div>' +
       '<div class="tw-tank-svg">' + (shielded ? '<span class="tw-shield-ring"></span>' : '') + tankSvg(col(pcol(id)), !t.alive, shielded, 74) + '</div>' +
-      '<div class="tw-badges">' + badge + shBadge + '</div>' +
+      '<div class="tw-badges">' + badge + shBadge + offBadge + '</div>' +
       (t.alive && t.status === 'busy' && t.target ? '<div class="tw-aim-line">🎯 ഉന്നം: <b>' + esc(nm(t.target)) + '</b></div>' : '<div class="tw-aim-line">' + (t.alive ? 'തയ്യാറായി നിൽക്കുന്നു' : 'പൊട്ടിത്തെറിച്ചു') + '</div>') +
       (t.alive ? '<div class="tw-pbar-lbl"><span>ടൈപ്പിംഗ്</span><span>' + (t.prog || 0) + '%</span></div><div class="tw-pbar"><i style="width:' + (t.prog || 0) + '%"></i></div>' : '') +
-      btn + '</div>';
+      btn + kickBtn + '</div>';
   }).join('') + '</div>';
 
   // Live Battle Feed
@@ -301,7 +325,7 @@ function buildStationHtml(targetId, qa) {
     '<textarea id="twAIn" class="tw-input" rows="1" placeholder="മുകളിലെ ഉത്തരം അതേപടി ടൈപ്പ് ചെയ്യുക..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>' +
     '<div class="tw-hint-exact" id="twAHint"><span>Copy-Paste ബ്ലോക്ക് ആണ്</span><span>0 / ' + qa.a.length + '</span></div>' +
     '<div class="tw-shoot-row"><button class="tw-shoot-btn" id="twShootBtn" data-act="shoot" disabled>🚀 Shoot Target</button>' +
-    '<button class="btn sec tw-cancel-btn" data-act="cancelTarget" title="ടാർഗെറ്റ് മാറ്റുക">✖️ മാറ്റുക</button></div>' +
+    '</div>' +
     '</div>';
 }
 
@@ -313,9 +337,42 @@ function bindStationAntiCheat() {
   });
   ['twQIn', 'twAIn'].forEach(function (id) {
     var el = $('#' + id); if (!el) return;
-    el.addEventListener('compositionstart', function () { S.composing = true; });
-    el.addEventListener('compositionend', function () { S.composing = false; onTypingInput(); });
-    el.addEventListener('input', onTypingInput);
+    el._twOk = el.value || '';
+    el._twComp = false;
+    el._twCompGrew = false;
+    el.addEventListener('compositionstart', function () { S.composing = true; el._twComp = true; el._twCompGrew = false; el._twCompBase = el.value; });
+    el.addEventListener('compositionupdate', function () { el._twCompGrew = true; });
+    el.addEventListener('compositionend', function () {
+      S.composing = false; el._twComp = false;
+      // Final Malayalam commit replaces the phonetic buffer. Allow it, then remember the result.
+      el._twOk = el.value;
+      onTypingInput();
+    });
+    el.addEventListener('beforeinput', function (e) {
+      var t = e.inputType || '';
+      if (t === 'insertFromDictation' || t === 'insertFromPaste' || t === 'insertFromDrop') {
+        e.preventDefault();
+        toast('🎤 Voice Typing / Paste അനുവദനീയമല്ല! കീബോർഡിൽ ടൈപ്പ് ചെയ്യൂ.');
+      }
+    });
+    el.addEventListener('input', function (e) {
+      if (el._twComp || e.isComposing || S.composing) { onTypingInput(); return; }
+      var prev = el._twOk || '';
+      var now = el.value || '';
+      var jump = now.length - prev.length;
+      var inserted = (e && typeof e.data === 'string') ? e.data : '';
+      var multi = /\S+\s+\S+/.test(inserted);
+      var big = jump >= 6 && !(e && e.inputType === 'insertCompositionText');
+      if ((multi || big) && now !== prev) {
+        el.value = prev;
+        if (id === 'twQIn') S.typedQ = prev; else S.typedA = prev;
+        toast('🎤 Voice Typing / Paste അനുവദനീയമല്ല! കീബോർഡിൽ ടൈപ്പ് ചെയ്യൂ.');
+        updateTypingUi();
+        return;
+      }
+      el._twOk = now;
+      onTypingInput();
+    });
     el.addEventListener('keydown', function (e) {
       if ((e.ctrlKey || e.metaKey) && /^(c|v|x|a)$/i.test(e.key)) { e.preventDefault(); toast('🚫 Copy-Paste ബ്ലോക്ക് ആണ്!'); }
     });
@@ -336,8 +393,8 @@ function updateTypingUi() {
   var qa = T.questionFor(r, S.me, QS); if (!qa) return;
   var tq = S.typedQ || '', ta = S.typedA || '';
   var mq = matchedPrefixLen(tq, qa.q), ma = matchedPrefixLen(ta, qa.a);
-  var qExact = tq === qa.q, aExact = ta === qa.a;
-  var qErr = tq.length > mq, aErr = ta.length > ma;
+  var qExact = T.sameExact(tq, qa.q), aExact = T.sameExact(ta, qa.a);
+  var qErr = nx(tq).length > mq, aErr = nx(ta).length > ma;
   var pct = computeTypingProgress(tq, ta, qa);
 
   var qd = $('#twQDiff'); if (qd) qd.innerHTML = diffHtml(tq, qa.q);
@@ -350,9 +407,10 @@ function updateTypingUi() {
   if (ai) { ai.classList.toggle('match', aExact); ai.classList.toggle('mismatch', aErr); }
 
   var qh = $('#twQHint');
-  if (qh) qh.innerHTML = (qExact ? '<span class="ok">✅ ചോദ്യം 100% ശരി!</span>' : qErr ? '<span class="err">❌ അക്ഷരം/Capital തെറ്റി (ചുവപ്പിൽ നോക്കൂ)</span>' : '<span>Capital/Small, ചിഹ്നം ശ്രദ്ധിക്കുക</span>') + '<span>' + mq + ' / ' + qa.q.length + '</span>';
+  var qExtra = nx(tq).length > nx(qa.q).length, aExtra = nx(ta).length > nx(qa.a).length;
+  if (qh) qh.innerHTML = (qExact ? '<span class="ok">✅ ചോദ്യം 100% ശരി!</span>' : qExtra ? '<span class="err">❌ അധിക അക്ഷരം/സ്പേസ് ഉണ്ട്</span>' : qErr ? '<span class="err">❌ അക്ഷരം/Capital തെറ്റി (ചുവപ്പിൽ നോക്കൂ)</span>' : '<span>Capital/Small, ചിഹ്നം ശ്രദ്ധിക്കുക</span>') + '<span>' + nx(tq).length + ' / ' + nx(qa.q).length + '</span>';
   var ah = $('#twAHint');
-  if (ah) ah.innerHTML = (aExact ? '<span class="ok">✅ ഉത്തരം 100% ശരി!</span>' : aErr ? '<span class="err">❌ അക്ഷരം/Capital തെറ്റി (ചുവപ്പിൽ നോക്കൂ)</span>' : '<span>Copy-Paste ബ്ലോക്ക് ആണ്</span>') + '<span>' + ma + ' / ' + qa.a.length + '</span>';
+  if (ah) ah.innerHTML = (aExact ? '<span class="ok">✅ ഉത്തരം 100% ശരി!</span>' : aExtra ? '<span class="err">❌ അധിക അക്ഷരം/സ്പേസ് ഉണ്ട്</span>' : aErr ? '<span class="err">❌ അക്ഷരം/Capital തെറ്റി (ചുവപ്പിൽ നോക്കൂ)</span>' : '<span>Copy-Paste ബ്ലോക്ക് ആണ്</span>') + '<span>' + nx(ta).length + ' / ' + nx(qa.a).length + '</span>';
 
   var tgt = r.g.tanks[myT.target], now = serverNow();
   var shLeft = tgt && tgt.alive && (tgt.shieldUntil || 0) > now ? Math.ceil((tgt.shieldUntil - now) / 1000) : 0;

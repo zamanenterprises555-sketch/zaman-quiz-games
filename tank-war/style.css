@@ -3,7 +3,7 @@
 .tw-mute:active { transform: scale(.94); }
 
 /* Live Points Leaderboard Strip */
-.tw-lb { display: flex; align-items: center; gap: 6px; overflow-x: auto; padding: 8px 10px; margin-bottom: 10px; background: linear-gradient(135deg, #10203a, #0c172b); border: 1px solid rgba(255, 202, 40, .28); border-radius: 14px; scrollbar-width: none; }
+.tw-lb { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; overflow-x: visible; padding: 8px 10px; margin-bottom: 10px; background: linear-gradient(135deg, #10203a, #0c172b); border: 1px solid rgba(255, 202, 40, .28); border-radius: 14px; scrollbar-width: none; }
 .tw-lb::-webkit-scrollbar { display: none; }
 .tw-lb-title { font-size: 11px; font-weight: 800; color: #ffca28; white-space: nowrap; padding-right: 4px; letter-spacing: .3px; }
 .tw-lb-item { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 999px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); font-size: 12px; white-space: nowrap; color: #e8eefc; }
@@ -120,7 +120,9 @@
 
 .tw-pbar { height: 7px; background: rgba(255,255,255,.1); border-radius: 999px; overflow: hidden; }
 .tw-pbar > i { display: block; height: 100%; background: linear-gradient(90deg, #38bdf8, #4ade80); border-radius: 999px; transition: width .2s ease; }
-.tw-pbar-lbl { display: flex; justify-content: space-between; font-size: 10px; color: #94a3b8; }
+.tw-pbar-lbl { display: flex; justify-content: space-between; gap: 4px; font-size: 10px; color: #94a3b8; white-space: nowrap; }
+.tw-pbar-lbl span { white-space: nowrap; }
+.tw-st-badge.off { background: rgba(148,163,184,.22); color: #e2e8f0; }
 
 .tw-pick-btn { width: 100%; padding: 7px 8px; font-size: 12px; font-weight: 800; border-radius: 9px; border: none; cursor: pointer; margin-top: 2px; background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff; }
 .tw-pick-btn.counter { background: linear-gradient(135deg, #dc2626, #ea580c); color: #fff; }
@@ -149,3 +151,17 @@
 .tw-rank-pos { width: 28px; font-weight: 800; color: #ffca28; text-align: center; }
 .tw-rank-meta { margin-left: auto; text-align: right; font-size: 12px; color: #cbd5e1; }
 .tw-rank-meta b { color: #ffca28; font-size: 14px; }
+
+/* v1.0.2 mobile: keep Shoot reachable when the keyboard shrinks the viewport */
+.tw-shoot-row { position: sticky; bottom: 0; z-index: 6; padding: 6px 0 2px; background: linear-gradient(180deg, rgba(14,26,48,0), #0e1a30 28%); }
+@media (max-height: 560px), (max-width: 380px) {
+  .tw-station { padding: 8px; }
+  .tw-st-head { margin-bottom: 6px; }
+  .tw-refbox { padding: 6px 8px; font-size: 14px; line-height: 1.4; margin-bottom: 4px; }
+  .tw-input { min-height: 38px; padding: 7px 9px; margin-bottom: 6px; font-size: 14px; }
+  .tw-hint-exact { margin: -2px 0 6px; font-size: 11px; }
+  .tw-shoot-btn { padding: 10px 12px; font-size: 15px; }
+}
+
+.tw-share { background: linear-gradient(135deg, #3b2f0b, #6b4e16); border: 2px solid #fbbf24; border-radius: 14px; padding: 10px 12px; margin-bottom: 10px; color: #fff7d6; font-size: 14px; font-weight: 800; }
+.tw-feed-item.share { color: #fde68a; font-weight: 700; }

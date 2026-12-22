@@ -163,4 +163,88 @@ test('Late Join spawns alive free tank with 5s Shield & Admin End Game declares 
   assert.strictEqual(r.g.winner, 'B');
 });
 
+
+test('v1.0.2 strict busy lock: busy player cannot switch, counter, or cancel', () => {
+  let r = TW.newRoom({ code: 'TW0102', pid: 'A', name: 'A', now: 1000, set: 'DIRECT TEST' });
+  r = TW.reduce(r, { type: 'join', pid: 'B', name: 'B', ph: '9876543211', now: 1001 }, QS).room;
+  r = TW.reduce(r, { type: 'join', pid: 'C', name: 'C', ph: '9876543212', now: 1002 }, QS).room;
+  r = TW.reduce(r, { type: 'start', by: 'A', seed: 3, now: 2000 }, QS).room;
+  r = TW.reduce(r, { type: 'selectTarget', by: 'A', target: 'B', now: 2100 }, QS).room;
+  assert.strictEqual(TW.canSelectTarget(r, 'A', 'C'), false);
+  const sw = TW.reduce(r, { type: 'selectTarget', by: 'A', target: 'C', now: 2200 }, QS);
+  assert(sw.error, 'busy player must not switch target');
+  assert.strictEqual(r.g.tanks.A.target, 'B');
+  const cancel = TW.reduce(r, { type: 'cancelTarget', by: 'A', now: 2300 }, QS);
+  assert(cancel.error, 'busy player must not cancel');
+  // B is free and A is targeting B, so B may counter. After B locks A, B is busy and cannot switch.
+  r = TW.reduce(r, { type: 'selectTarget', by: 'B', target: 'A', now: 2400 }, QS).room;
+  assert.strictEqual(r.g.tanks.B.status, 'busy');
+  const busyCounter = TW.reduce(r, { type: 'selectTarget', by: 'B', target: 'C', now: 2500 }, QS);
+  assert(busyCounter.error, 'busy counter-targeter stays locked');
+});
+
+test('v1.0.2 mid-game leave eliminates tank, frees attackers with shield, and can finish', () => {
+  let r = TW.newRoom({ code: 'TW0103', pid: 'A', name: 'A', now: 1000, set: 'DIRECT TEST' });
+  r = TW.reduce(r, { type: 'join', pid: 'B', name: 'B', ph: '9876543211', now: 1001 }, QS).room;
+  r = TW.reduce(r, { type: 'join', pid: 'C', name: 'C', ph: '9876543212', now: 1002 }, QS).room;
+  r = TW.reduce(r, { type: 'start', by: 'A', seed: 4, now: 2000 }, QS).room;
+  r = TW.reduce(r, { type: 'selectTarget', by: 'C', target: 'B', now: 2100 }, QS).room;
+  r = TW.reduce(r, { type: 'leaveGame', by: 'B', now: 3000 }, QS).room;
+  assert.strictEqual(r.g.tanks.B.alive, false);
+  assert.strictEqual(r.g.tanks.B.status, 'dead');
+  assert.strictEqual(r.players.B.online, false);
+  assert.strictEqual(r.g.tanks.C.status, 'free');
+  assert.strictEqual(r.g.tanks.C.shieldUntil, 8000);
+  assert.strictEqual(r.status, 'playing');
+  r = TW.reduce(r, { type: 'leaveGame', by: 'C', now: 4000 }, QS).room;
+  assert.strictEqual(r.status, 'finished');
+  assert.strictEqual(r.g.endReason, 'last_tank');
+});
+
+test('v1.0.2 kicked player cannot rejoin', () => {
+  let r = TW.newRoom({ code: 'TW0104', pid: 'adm1', name: 'Admin', now: 1000, adm: 'adm1', set: 'DIRECT TEST' });
+  r = TW.reduce(r, { type: 'join', pid: 'B', name: 'B', ph: '9876543211', now: 1001 }, QS).room;
+  r = TW.reduce(r, { type: 'kick', by: 'adm1', pid: 'B', now: 1100 }, QS).room;
+  assert.strictEqual(r.players.B.out, true);
+  const again = TW.reduce(r, { type: 'join', pid: 'B', name: 'B', ph: '9876543211', now: 1200 }, QS);
+  assert(again.error, 'kicked player must be rejected');
+  assert.strictEqual(r.players.B.out, true);
+});
+
+test('v1.0.2 invisible joiners, curly quotes and dashes match, English case stays strict', () => {
+  const qs = { 'NORM': [
+    { q: 'നെറ്റ്\u200cവർക്ക് “GND” – test?', ans: 'ഉത്തരം\u200d' }
+  ] };
+  const qa = TW.pool(qs, 'NORM')[0];
+  assert(qa.q.indexOf('\u201c') < 0 && qa.q.indexOf('\u2013') < 0, 'display uses typeable quotes and dash');
+  assert(qa.q.indexOf('"GND"') >= 0 && qa.q.indexOf('-') >= 0);
+  assert(TW.sameExact('നെറ്റ്വർക്ക് "GND" - test?', qa.q), 'typed without joiners and with straight quotes matches');
+  assert(TW.sameExact('ഉത്തരം', qa.a));
+  assert(!TW.sameExact('നെറ്റ്വർക്ക് "gnd" - test?', qa.q), 'English case stays strict');
+  let r = TW.newRoom({ code: 'TW0105', pid: 'A', name: 'A', now: 1000, set: 'NORM' });
+  r = TW.reduce(r, { type: 'join', pid: 'B', name: 'B', ph: '9876543211', now: 1001 }, QS).room;
+  r = TW.reduce(r, { type: 'start', by: 'A', seed: 1, now: 2000 }, qs).room;
+  r = TW.reduce(r, { type: 'selectTarget', by: 'A', target: 'B', now: 2100 }, qs).room;
+  const shown = TW.questionFor(r, 'A', qs);
+  const shot = TW.reduce(r, { type: 'shoot', by: 'A', target: 'B', q: 'നെറ്റ്വർക്ക് "GND" - test?', a: 'ഉത്തരം', now: 3000 }, qs);
+  assert(!shot.error, shot.error || 'normalized exact shot should kill');
+  assert.strictEqual(shot.room.g.tanks.B.alive, false);
+  assert(shown.q.length > 0);
+});
+
+
+test('v1.0.2 shared target logs feed and sharedWith lists the other attacker', () => {
+  let r = TW.newRoom({ code: 'TW0106', pid: 'A', name: 'A', now: 1000, set: 'DIRECT TEST' });
+  r = TW.reduce(r, { type: 'join', pid: 'B', name: 'B', ph: '9876543211', now: 1001 }, QS).room;
+  r = TW.reduce(r, { type: 'join', pid: 'C', name: 'C', ph: '9876543212', now: 1002 }, QS).room;
+  r = TW.reduce(r, { type: 'start', by: 'A', seed: 5, now: 2000 }, QS).room;
+  r = TW.reduce(r, { type: 'selectTarget', by: 'A', target: 'B', now: 2100 }, QS).room;
+  assert.deepStrictEqual(TW.sharedWith(r, 'A'), []);
+  r = TW.reduce(r, { type: 'selectTarget', by: 'C', target: 'B', now: 2200 }, QS).room;
+  assert.deepStrictEqual(TW.sharedWith(r, 'A'), ['C']);
+  assert.deepStrictEqual(TW.sharedWith(r, 'C'), ['A']);
+  assert(r.g.feed[0].text.indexOf('ടാർഗെറ്റ് ചെയ്തു') >= 0, r.g.feed[0].text);
+  assert.strictEqual(r.g.feed[0].k, 'share');
+});
+
 console.log('\nALL ' + passed + ' TANK WAR ENGINE TESTS PASSED!');
