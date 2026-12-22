@@ -247,4 +247,25 @@ test('v1.0.2 shared target logs feed and sharedWith lists the other attacker', (
   assert.strictEqual(r.g.feed[0].k, 'share');
 });
 
+
+test('v1.0.3 Malayalam nta chillu and legacy ZWJ chillu match visually identical text', () => {
+  const src = 'കപ്പാസിറ്ററി\u0D28\u0D4D\u0D31െ യൂണിറ്റ് എന്താണ്?';
+  const typed = 'കപ്പാസിറ്ററി\u0D7B\u0D4D\u0D31െ യൂണിറ്റ് എന്താണ്?';
+  assert(src !== typed);
+  assert(TW.sameExact(typed, src), 'atomic chillu nta must match na+virama+ra');
+  assert(TW.sameExact(src, typed), 'reverse must also match');
+  const pairs = [
+    ['\u0D23\u0D4D\u200D', '\u0D7A'],
+    ['\u0D28\u0D4D\u200D', '\u0D7B'],
+    ['\u0D30\u0D4D\u200D', '\u0D7C'],
+    ['\u0D32\u0D4D\u200D', '\u0D7D'],
+    ['\u0D33\u0D4D\u200D', '\u0D7E']
+  ];
+  pairs.forEach(([legacy, atomic]) => {
+    assert(TW.sameExact(legacy, atomic), 'legacy chillu must match atomic chillu');
+    assert(TW.sameExact(atomic, legacy));
+  });
+  assert(!TW.sameExact('Farad', 'farad'), 'English case stays strict');
+});
+
 console.log('\nALL ' + passed + ' TANK WAR ENGINE TESTS PASSED!');

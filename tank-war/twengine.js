@@ -52,8 +52,25 @@
       .replace(/[\u2013\u2014]/g, '-')
       .replace(/\u00A0/g, ' ');
   }
+  // v1.0.3: Malayalam keyboards (Android Gboard) emit visually identical but differently encoded text.
+  // Legacy chillu = consonant + virama + ZWJ, so convert those BEFORE stripping joiners.
+  // Atomic chillu nta (ൻ + ് + റ) is the same glyph as na + ് + റ (ന്റ).
   function normExact(s) {
-    return displayExact(s).replace(/[\u200B\u200C\u200D\uFEFF]/g, '');
+    s = displayExact(s);
+    s = s
+      .replace(/\u0D23\u0D4D\u200D/g, '\u0D7A')
+      .replace(/\u0D28\u0D4D\u200D/g, '\u0D7B')
+      .replace(/\u0D30\u0D4D\u200D/g, '\u0D7C')
+      .replace(/\u0D32\u0D4D\u200D/g, '\u0D7D')
+      .replace(/\u0D33\u0D4D\u200D/g, '\u0D7E')
+      .replace(/\u0D15\u0D4D\u200D/g, '\u0D7F');
+    s = s.replace(/\u0D7B\u0D4D\u0D31/g, '\u0D28\u0D4D\u0D31');
+    s = s
+      .replace(/\u0D46\u0D3E/g, '\u0D4A')
+      .replace(/\u0D47\u0D3E/g, '\u0D4B')
+      .replace(/\u0D46\u0D57/g, '\u0D4C')
+      .replace(/\u0D4C/g, '\u0D57');
+    return s.replace(/[\u200B\u200C\u200D\uFEFF]/g, '');
   }
   function sameExact(typed, expected) { return normExact(typed) === normExact(expected); }
 

@@ -165,3 +165,7 @@
 
 .tw-share { background: linear-gradient(135deg, #3b2f0b, #6b4e16); border: 2px solid #fbbf24; border-radius: 14px; padding: 10px 12px; margin-bottom: 10px; color: #fff7d6; font-size: 14px; font-weight: 800; }
 .tw-feed-item.share { color: #fde68a; font-weight: 700; }
+
+/* v1.0.3: answer placeholder stays on one line on 360px */
+#twAIn { min-height: 46px; }
+#twAIn::placeholder, #twQIn::placeholder { white-space: nowrap; }

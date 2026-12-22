@@ -30,21 +30,54 @@ function matchedPrefixLen(typed, target) {
   while (i < n && typed.charCodeAt(i) === target.charCodeAt(i)) i++;
   return i;
 }
+function graphemeCuts(s) {
+  var cuts = [0];
+  if (typeof Intl !== 'undefined' && Intl.Segmenter) {
+    var seg = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+    Array.from(seg.segment(s)).forEach(function (part) { cuts.push(part.index + part.segment.length); });
+    if (cuts[cuts.length - 1] !== s.length) cuts.push(s.length);
+    return cuts;
+  }
+  var i = 0;
+  while (i < s.length) {
+    i++;
+    while (i < s.length) {
+      var c = s.charCodeAt(i), prev = s.charCodeAt(i - 1);
+      var mark = (c >= 0x0D3E && c <= 0x0D4D) || c === 0x0D57 || c === 0x200D || c === 0x200C || (c >= 0x0300 && c <= 0x036F);
+      var afterVirama = prev === 0x0D4D && ((c >= 0x0D15 && c <= 0x0D39) || (c >= 0x0D7A && c <= 0x0D7F));
+      if (mark || afterVirama) i++;
+      else break;
+    }
+    cuts.push(i);
+  }
+  return cuts;
+}
+function clusterStart(cuts, idx) {
+  for (var i = cuts.length - 1; i >= 0; i--) if (cuts[i] <= idx) return cuts[i];
+  return 0;
+}
+function clusterEnd(cuts, idx) {
+  for (var i = 0; i < cuts.length; i++) if (cuts[i] > idx) return cuts[i];
+  return cuts[cuts.length - 1];
+}
 function diffHtml(typed, target) {
-  var m = matchedPrefixLen(typed, target);
-  var okPart = target.slice(0, m);
-  var h = okPart ? '<span class="tw-ch-ok">' + esc(okPart) + '</span>' : '';
   typed = nx(typed); target = nx(target);
-  okPart = target.slice(0, m);
-  h = okPart ? '<span class="tw-ch-ok">' + esc(okPart) + '</span>' : '';
+  var m = matchedPrefixLen(typed, target);
+  var cuts = graphemeCuts(target);
+  // Never split a Malayalam conjunct: snap the match boundary back to the cluster start.
+  var okEnd = (m < target.length || typed.length > target.length) ? clusterStart(cuts, m) : m;
+  if (m === target.length && typed.length <= target.length) okEnd = m;
+  var h = okEnd ? '<span class="tw-ch-ok">' + esc(target.slice(0, okEnd)) + '</span>' : '';
   if (typed.length > m && m < target.length) {
-    h += '<span class="tw-ch-bad">' + esc(target[m]) + '</span>';
-    if (m + 1 < target.length) h += '<span class="tw-ch-rem">' + esc(target.slice(m + 1)) + '</span>';
-  } else if (m < target.length) {
-    h += '<span class="tw-ch-rem">' + esc(target.slice(m)) + '</span>';
+    var badEnd = clusterEnd(cuts, m);
+    if (badEnd <= okEnd) badEnd = Math.min(target.length, okEnd + 1);
+    h += '<span class="tw-ch-bad">' + esc(target.slice(okEnd, badEnd)) + '</span>';
+    if (badEnd < target.length) h += '<span class="tw-ch-rem">' + esc(target.slice(badEnd)) + '</span>';
+  } else if (okEnd < target.length) {
+    h += '<span class="tw-ch-rem">' + esc(target.slice(okEnd)) + '</span>';
   }
   if (typed.length > target.length) {
-    h += '<span class="tw-ch-bad">' + esc(typed.slice(target.length)) + '</span>';
+    h += '<span class="tw-ch-bad">' + esc(typed.slice(Math.min(typed.length, target.length))) + '</span>';
   }
   return h;
 }
@@ -322,7 +355,7 @@ function buildStationHtml(targetId, qa) {
     '<textarea id="twQIn" class="tw-input" rows="2" placeholder="മുകളിലെ ചോദ്യം അതേപടി ടൈപ്പ് ചെയ്യുക..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>' +
     '<div class="tw-hint-exact" id="twQHint"><span>Capital/Small, ചിഹ്നം ഒന്നും മാറരുത്</span><span>0 / ' + qa.q.length + '</span></div>' +
     '<div class="tw-refbox ans tw-nocopy" id="twARef"><div class="lbl-tag">ശരിയുത്തരം (കൃത്യമായി ടൈപ്പ് ചെയ്യുക)</div><div id="twADiff">' + diffHtml('', qa.a) + '</div></div>' +
-    '<textarea id="twAIn" class="tw-input" rows="1" placeholder="മുകളിലെ ഉത്തരം അതേപടി ടൈപ്പ് ചെയ്യുക..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>' +
+    '<textarea id="twAIn" class="tw-input" rows="1" placeholder="ഉത്തരം അതേപടി ടൈപ്പ് ചെയ്യുക" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>' +
     '<div class="tw-hint-exact" id="twAHint"><span>Copy-Paste ബ്ലോക്ക് ആണ്</span><span>0 / ' + qa.a.length + '</span></div>' +
     '<div class="tw-shoot-row"><button class="tw-shoot-btn" id="twShootBtn" data-act="shoot" disabled>🚀 Shoot Target</button>' +
     '</div>' +
