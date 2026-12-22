@@ -9,12 +9,20 @@ function dispatch(a, silent) {
   }
   if (!S.ref) return Promise.resolve(false);
   var err = null; S.tx = (S.tx || 0) + 1;
-  return S.ref.transaction(function (cur) {
-    if (cur === null) return cur;
+  var ref = S.ref;
+  // v1.0.1: returning null would DELETE the room. When this phone has not cached the room yet Firebase calls us
+  // with null first, so do nothing and let the transaction retry with the server value. A room that is really gone
+  // is reported to the UI at once (it used to loop until "maxretry").
+  return ref.transaction(function (cur) {
+    if (cur === null) return;
     var r = T.reduce(T.normalize(cur), a, QS);
     if (r.error) { err = r.error; return; }
     err = null; return r.room;
-  }).then(function () { S.tx--; if (err) { if (!silent) toast(err); return false; } return true; })
+  }, undefined, false).then(function (res) {
+    S.tx--;
+    if (res && !res.committed && !err && ref === S.ref && res.snapshot && !res.snapshot.exists()) { roomGone(ref); return false; }
+    if (err) { if (!silent) toast(err); return false; } return true;
+  })
     .catch(function (e) { S.tx--; console.warn('tx', e && e.message); if (!silent) toast('ഇന്റർനെറ്റ് പ്രശ്നം. വീണ്ടും ശ്രമിക്കുക'); return false; });
 }
 
@@ -78,31 +86,57 @@ function useRejoinLink(code, pid, k) {
     });
   }).catch(function () { toast('റീജോയിൻ ചെയ്യാൻ പറ്റിയില്ല'); });
 }
+// v1.0.1: same safe flow as Cricket / Football / Treasure.
+//  - we join only AFTER the first room snapshot arrived (the room is then in this phone's cache);
+//  - an empty snapshot is never trusted at once: we read the room again from the server, and only if it is
+//    really gone we say so. While our own join is still running we wait for it.
+function roomGone(ref) {
+  if (ref !== S.ref) return;
+  toast('റൂം അവസാനിച്ചു');
+  var ses = LS.get('ztw_session'); if (ses) { ses.left = true; LS.set('ztw_session', ses); }
+  disconnect(); render();
+}
+function checkGone(ref) {
+  ref.get().then(function (s2) {
+    if (ref !== S.ref || s2.exists()) return;
+    if ((S.tx || 0) > 0) { setTimeout(function () { if (ref === S.ref && !S.room) checkGone(ref); }, 700); return; }
+    roomGone(ref);
+  }).catch(function () {});
+}
 function connect(code, pid, name, tok, spec, ph) {
   disconnect();
   S.solo = false; S.me = pid; S.code = code; S.ref = db.ref(ROOMS + code); S.view = 'home';
   S.lastShotSeq = 0; S.lastResetSeq = 0; S.lastAlertKey = ''; S.lastStatus = '';
   db.ref('.info/serverTimeOffset').on('value', function (s) { S.offset = s.val() || 0; });
   LS.set('ztw_session', { code: code, pid: pid, name: name, tok: tok, ph: ph || '', left: false });
-  sha(tok).then(function (th) {
-    return dispatch({ type: 'join', pid: pid, name: name, th: th, spec: !!spec, ph: ph || '' }, true);
-  }).then(function () {
-    var onRef = db.ref(ROOMS + code + '/players/' + pid + '/online');
-    onRef.onDisconnect().set(false);
-    onRef.set(true);
-  });
-  S.ref.on('value', function (s) {
-    if (!s.exists()) { disconnect(true); toast('റൂം അവസാനിച്ചു'); render(); return; }
+  var ref = S.ref, first = false, joined = false, th = null;
+  sha(tok).then(function (h) { th = h; tryJoin(); });
+  function tryJoin() {
+    if (joined || !first || !th || ref !== S.ref) return; joined = true;
+    dispatch({ type: 'join', pid: pid, name: name, th: th, spec: !!spec, ph: ph || '' }, true).then(function () {
+      if (ref !== S.ref) return;
+      var onRef = db.ref(ROOMS + code + '/players/' + pid + '/online');
+      onRef.onDisconnect().set(false);
+      onRef.set(true).catch(function () {});
+    });
+    db.ref('.info/connected').on('value', function (s) {
+      if (s.val() === true && ref === S.ref && S.room) dispatch({ type: 'join', pid: pid, name: name, th: th, spec: !!spec, ph: ph || '' }, true);
+    });
+  }
+  ref.on('value', function (s) {
+    if (ref !== S.ref) return;
+    if (!s.exists()) { if (first || (S.tx || 0) > 0) checkGone(ref); return; }
     var r = T.normalize(s.val());
-    if (!isNewRoom(r)) { disconnect(true); toast('ഇത് Tank War റൂം അല്ല'); render(); return; }
+    if (!isNewRoom(r)) { toast('ഇത് Tank War റൂം അല്ല'); disconnect(true); render(); return; }
+    if (!first) { first = true; tryJoin(); }
     S.room = r;
     handleRoomEvents(r);
     render();
-  });
+  }, function (e) { console.warn(e); toast('റൂം തുറക്കാൻ പറ്റിയില്ല'); });
 }
 function disconnect(gone) {
   if (S.ref) { try { S.ref.off(); } catch (e) {} S.ref = null; }
-  if (db) { try { db.ref('.info/serverTimeOffset').off(); } catch (e) {} }
+  if (db) { try { db.ref('.info/serverTimeOffset').off(); db.ref('.info/connected').off(); } catch (e) {} }
   S.room = null; S.code = null; S.solo = false; S.typingKey = ''; S.typedQ = ''; S.typedA = '';
   if (gone) { var ses = LS.get('ztw_session'); if (ses) { ses.left = true; LS.set('ztw_session', ses); } }
 }

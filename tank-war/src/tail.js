@@ -41,11 +41,47 @@ document.addEventListener('click', function (ev) {
     }
   }
   else if (a === 'reset') dispatch({ type: 'reset' });
+  // v1.0.1: Super Admin / Admin / question-maker buttons (same actions as Cricket / Football / Treasure)
+  else if (a === 'editor') goView('editor');
+  else if (a === 'home') goView('home');
+  else if (a === 'view') goView(b.dataset.v);
+  else if (a === 'mkLogin') mkLogin();
+  else if (a === 'mkLogout') { if (confirm('ലോഗ്ഔട്ട് ചെയ്യണോ?')) { if (isSub()) saLogout(); else mkLogout(); } }
+  else if (a === 'saLogout') { if (confirm('ലോഗ്ഔട്ട് ചെയ്യണോ?')) { saLogout(); goView('editor'); } }
+  else if (a === 'adAdd') adAdd();
+  else if (a === 'adPin') adNewPin(b.dataset.ph);
+  else if (a === 'adDel') adRemove(b.dataset.ph);
+  else if (a === 'adPinHide') { S.adPinShow = null; render(); }
+  else if (a === 'mkAdd') mkAdd();
+  else if (a === 'mkPin') mkNewPin(b.dataset.ph);
+  else if (a === 'mkDel') mkRemove(b.dataset.ph);
+  else if (a === 'mkAssign') mkAssign();
+  else if (a === 'pinHide') { S.pinShow = null; render(); }
+  else if (a === 'apOk') { b.disabled = true; apOk(+b.dataset.n, b.dataset.id); }
+  else if (a === 'apEdit') apEdit(+b.dataset.n, b.dataset.id);
+  else if (a === 'apDel') apDel(+b.dataset.n, b.dataset.id);
+  else if (a === 'mkEditQ') mkEditQ(b.dataset.k, +b.dataset.n, b.dataset.id);
+  else if (a === 'mkDelQ') mkDelQ(b.dataset.k, +b.dataset.n, b.dataset.id);
+  else if (a === 'admUnlock') admUnlock();
+  else if (a === 'admCreate') admCreate();
+  else if (a === 'admChange') admChangePin();
+  else if (a === 'admLock') admLock();
+  else if (a === 'edSet') { S.ed.set = +b.dataset.n; render(); }
+  else if (a === 'edPick') { var fi = $('#edFile'); if (fi) fi.click(); }
+  else if (a === 'edNoImg') { S.ed.img = null; S.ed.imgChanged = true; edKeep(); edRefresh(); }
+  else if (a === 'edSave') edSave();
+  else if (a === 'edEdit') edEdit(+b.dataset.n, b.dataset.id);
+  else if (a === 'edDel') edDel(+b.dataset.n, b.dataset.id);
+  else if (a === 'edCancel') { edReset(); render(); }
+  else if (a === 'addqRace') openRaceEditor();
+  else if (a === 'sheetClose') closeSheet();
+  else if (a === 'claimRoom') { S.claimFailed = false; if (S.room && S.room.status !== 'lobby' && !confirm('ഈ റൂം ഏറ്റെടുക്കണോ?')) return; claimRoom(); }
   else if (a === 'leave') leave();
   else if (a === 'copyLink' && r) copy(baseUrl() + '?room=' + r.code, 'റൂം ലിങ്ക് കോപ്പി ചെയ്തു');
   else if (a === 'myLink' && r) { var s2 = LS.get('ztw_session'); if (s2) copy(baseUrl() + '?r=' + r.code + '&p=' + S.me + '&k=' + s2.tok, 'റീജോയിൻ ലിങ്ക് കോപ്പി ചെയ്തു'); }
 });
 
+document.getElementById('sheet').addEventListener('click', function (ev) { if (ev.target.id === 'sheet') closeSheet(); });
 function copy(t, msg) {
   var done = function () { toast(msg || 'ലിങ്ക് കോപ്പി ചെയ്തു', true); };
   if (navigator.clipboard) navigator.clipboard.writeText(t).then(done, function () { prompt('കോപ്പി ചെയ്യുക', t); });

@@ -1,4 +1,4 @@
-/* Zaman Tank War v1.0.0 - Battle Royale Exact Q&A Typing Quiz
+/* Zaman Tank War v1.0.1 - Battle Royale Exact Q&A Typing Quiz
  * Firebase RTDB: rooms/ (v: 2, gm: 'tw1') - no Firebase rules change needed.
  * SHARED WITH REPAIR RALLY (one question store, both ways): ../rally/questions.js + rallyQ/, rallyImg/,
  * rallySlot/, rallyPend/, rallyAdmin/, rallyProof/, rallyAd/, rallyAdI/, rallySProof/, rallyMk/, rallyMkI/, rallyMProof/.
@@ -16,7 +16,7 @@ var firebaseConfig = {
 };
 var ACADEMY = 'https://zamanenterprises555-sketch.github.io/zaman-smartphone-repair-academy/';
 var ROOMS = 'rooms/', PF = 'w'; // admin proofs: rallyProof/w{CODE}, rallySProof/w{CODE}
-var APP_V = '1.0.0';
+var APP_V = '1.0.1';
 var E = window.Engine, T = window.TW, BASE_QS = (typeof questionSets !== 'undefined') ? questionSets : {}, QS = BASE_QS;
 var db = null;
 try { if (window.firebase) { firebase.initializeApp(firebaseConfig); db = firebase.database(); var emu = null; try { emu = JSON.parse(localStorage.getItem('zrr_emu') || 'null'); } catch (e) {} if (emu && emu.h) db.useEmulator(emu.h, emu.p); } } catch (e) { db = null; }
@@ -775,12 +775,20 @@ function dispatch(a, silent) {
   }
   if (!S.ref) return Promise.resolve(false);
   var err = null; S.tx = (S.tx || 0) + 1;
-  return S.ref.transaction(function (cur) {
-    if (cur === null) return cur;
+  var ref = S.ref;
+  // v1.0.1: returning null would DELETE the room. When this phone has not cached the room yet Firebase calls us
+  // with null first, so do nothing and let the transaction retry with the server value. A room that is really gone
+  // is reported to the UI at once (it used to loop until "maxretry").
+  return ref.transaction(function (cur) {
+    if (cur === null) return;
     var r = T.reduce(T.normalize(cur), a, QS);
     if (r.error) { err = r.error; return; }
     err = null; return r.room;
-  }).then(function () { S.tx--; if (err) { if (!silent) toast(err); return false; } return true; })
+  }, undefined, false).then(function (res) {
+    S.tx--;
+    if (res && !res.committed && !err && ref === S.ref && res.snapshot && !res.snapshot.exists()) { roomGone(ref); return false; }
+    if (err) { if (!silent) toast(err); return false; } return true;
+  })
     .catch(function (e) { S.tx--; console.warn('tx', e && e.message); if (!silent) toast('ഇന്റർനെറ്റ് പ്രശ്നം. വീണ്ടും ശ്രമിക്കുക'); return false; });
 }
 
@@ -844,31 +852,57 @@ function useRejoinLink(code, pid, k) {
     });
   }).catch(function () { toast('റീജോയിൻ ചെയ്യാൻ പറ്റിയില്ല'); });
 }
+// v1.0.1: same safe flow as Cricket / Football / Treasure.
+//  - we join only AFTER the first room snapshot arrived (the room is then in this phone's cache);
+//  - an empty snapshot is never trusted at once: we read the room again from the server, and only if it is
+//    really gone we say so. While our own join is still running we wait for it.
+function roomGone(ref) {
+  if (ref !== S.ref) return;
+  toast('റൂം അവസാനിച്ചു');
+  var ses = LS.get('ztw_session'); if (ses) { ses.left = true; LS.set('ztw_session', ses); }
+  disconnect(); render();
+}
+function checkGone(ref) {
+  ref.get().then(function (s2) {
+    if (ref !== S.ref || s2.exists()) return;
+    if ((S.tx || 0) > 0) { setTimeout(function () { if (ref === S.ref && !S.room) checkGone(ref); }, 700); return; }
+    roomGone(ref);
+  }).catch(function () {});
+}
 function connect(code, pid, name, tok, spec, ph) {
   disconnect();
   S.solo = false; S.me = pid; S.code = code; S.ref = db.ref(ROOMS + code); S.view = 'home';
   S.lastShotSeq = 0; S.lastResetSeq = 0; S.lastAlertKey = ''; S.lastStatus = '';
   db.ref('.info/serverTimeOffset').on('value', function (s) { S.offset = s.val() || 0; });
   LS.set('ztw_session', { code: code, pid: pid, name: name, tok: tok, ph: ph || '', left: false });
-  sha(tok).then(function (th) {
-    return dispatch({ type: 'join', pid: pid, name: name, th: th, spec: !!spec, ph: ph || '' }, true);
-  }).then(function () {
-    var onRef = db.ref(ROOMS + code + '/players/' + pid + '/online');
-    onRef.onDisconnect().set(false);
-    onRef.set(true);
-  });
-  S.ref.on('value', function (s) {
-    if (!s.exists()) { disconnect(true); toast('റൂം അവസാനിച്ചു'); render(); return; }
+  var ref = S.ref, first = false, joined = false, th = null;
+  sha(tok).then(function (h) { th = h; tryJoin(); });
+  function tryJoin() {
+    if (joined || !first || !th || ref !== S.ref) return; joined = true;
+    dispatch({ type: 'join', pid: pid, name: name, th: th, spec: !!spec, ph: ph || '' }, true).then(function () {
+      if (ref !== S.ref) return;
+      var onRef = db.ref(ROOMS + code + '/players/' + pid + '/online');
+      onRef.onDisconnect().set(false);
+      onRef.set(true).catch(function () {});
+    });
+    db.ref('.info/connected').on('value', function (s) {
+      if (s.val() === true && ref === S.ref && S.room) dispatch({ type: 'join', pid: pid, name: name, th: th, spec: !!spec, ph: ph || '' }, true);
+    });
+  }
+  ref.on('value', function (s) {
+    if (ref !== S.ref) return;
+    if (!s.exists()) { if (first || (S.tx || 0) > 0) checkGone(ref); return; }
     var r = T.normalize(s.val());
-    if (!isNewRoom(r)) { disconnect(true); toast('ഇത് Tank War റൂം അല്ല'); render(); return; }
+    if (!isNewRoom(r)) { toast('ഇത് Tank War റൂം അല്ല'); disconnect(true); render(); return; }
+    if (!first) { first = true; tryJoin(); }
     S.room = r;
     handleRoomEvents(r);
     render();
-  });
+  }, function (e) { console.warn(e); toast('റൂം തുറക്കാൻ പറ്റിയില്ല'); });
 }
 function disconnect(gone) {
   if (S.ref) { try { S.ref.off(); } catch (e) {} S.ref = null; }
-  if (db) { try { db.ref('.info/serverTimeOffset').off(); } catch (e) {} }
+  if (db) { try { db.ref('.info/serverTimeOffset').off(); db.ref('.info/connected').off(); } catch (e) {} }
   S.room = null; S.code = null; S.solo = false; S.typingKey = ''; S.typedQ = ''; S.typedA = '';
   if (gone) { var ses = LS.get('ztw_session'); if (ses) { ses.left = true; LS.set('ztw_session', ses); } }
 }
@@ -1475,11 +1509,47 @@ document.addEventListener('click', function (ev) {
     }
   }
   else if (a === 'reset') dispatch({ type: 'reset' });
+  // v1.0.1: Super Admin / Admin / question-maker buttons (same actions as Cricket / Football / Treasure)
+  else if (a === 'editor') goView('editor');
+  else if (a === 'home') goView('home');
+  else if (a === 'view') goView(b.dataset.v);
+  else if (a === 'mkLogin') mkLogin();
+  else if (a === 'mkLogout') { if (confirm('ലോഗ്ഔട്ട് ചെയ്യണോ?')) { if (isSub()) saLogout(); else mkLogout(); } }
+  else if (a === 'saLogout') { if (confirm('ലോഗ്ഔട്ട് ചെയ്യണോ?')) { saLogout(); goView('editor'); } }
+  else if (a === 'adAdd') adAdd();
+  else if (a === 'adPin') adNewPin(b.dataset.ph);
+  else if (a === 'adDel') adRemove(b.dataset.ph);
+  else if (a === 'adPinHide') { S.adPinShow = null; render(); }
+  else if (a === 'mkAdd') mkAdd();
+  else if (a === 'mkPin') mkNewPin(b.dataset.ph);
+  else if (a === 'mkDel') mkRemove(b.dataset.ph);
+  else if (a === 'mkAssign') mkAssign();
+  else if (a === 'pinHide') { S.pinShow = null; render(); }
+  else if (a === 'apOk') { b.disabled = true; apOk(+b.dataset.n, b.dataset.id); }
+  else if (a === 'apEdit') apEdit(+b.dataset.n, b.dataset.id);
+  else if (a === 'apDel') apDel(+b.dataset.n, b.dataset.id);
+  else if (a === 'mkEditQ') mkEditQ(b.dataset.k, +b.dataset.n, b.dataset.id);
+  else if (a === 'mkDelQ') mkDelQ(b.dataset.k, +b.dataset.n, b.dataset.id);
+  else if (a === 'admUnlock') admUnlock();
+  else if (a === 'admCreate') admCreate();
+  else if (a === 'admChange') admChangePin();
+  else if (a === 'admLock') admLock();
+  else if (a === 'edSet') { S.ed.set = +b.dataset.n; render(); }
+  else if (a === 'edPick') { var fi = $('#edFile'); if (fi) fi.click(); }
+  else if (a === 'edNoImg') { S.ed.img = null; S.ed.imgChanged = true; edKeep(); edRefresh(); }
+  else if (a === 'edSave') edSave();
+  else if (a === 'edEdit') edEdit(+b.dataset.n, b.dataset.id);
+  else if (a === 'edDel') edDel(+b.dataset.n, b.dataset.id);
+  else if (a === 'edCancel') { edReset(); render(); }
+  else if (a === 'addqRace') openRaceEditor();
+  else if (a === 'sheetClose') closeSheet();
+  else if (a === 'claimRoom') { S.claimFailed = false; if (S.room && S.room.status !== 'lobby' && !confirm('ഈ റൂം ഏറ്റെടുക്കണോ?')) return; claimRoom(); }
   else if (a === 'leave') leave();
   else if (a === 'copyLink' && r) copy(baseUrl() + '?room=' + r.code, 'റൂം ലിങ്ക് കോപ്പി ചെയ്തു');
   else if (a === 'myLink' && r) { var s2 = LS.get('ztw_session'); if (s2) copy(baseUrl() + '?r=' + r.code + '&p=' + S.me + '&k=' + s2.tok, 'റീജോയിൻ ലിങ്ക് കോപ്പി ചെയ്തു'); }
 });
 
+document.getElementById('sheet').addEventListener('click', function (ev) { if (ev.target.id === 'sheet') closeSheet(); });
 function copy(t, msg) {
   var done = function () { toast(msg || 'ലിങ്ക് കോപ്പി ചെയ്തു', true); };
   if (navigator.clipboard) navigator.clipboard.writeText(t).then(done, function () { prompt('കോപ്പി ചെയ്യുക', t); });
