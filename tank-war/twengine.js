@@ -1,0 +1,547 @@
+/* Zaman Tank War - Battle Royale Quiz Engine (v1.0.0)
+ * Pure state reducer shared by Solo and Multiplayer (Firebase RTDB rooms/ with v: 2, gm: 'tw1').
+ * Uses the EXACT same Shared Question Sets as Repair Rally (../rally/questions.js + Firebase rallyQ/).
+ *
+ * Agreed Rules:
+ *  - Free-for-all Battle Royale: every player gets a tank; last surviving tank wins.
+ *  - Exact Q&A Typing: player picks a target -> receives Question + Exact Answer -> must type BOTH
+ *    character-for-character (exact letters, punctuation, English uppercase/lowercase) with Copy-Paste blocked.
+ *  - Target Selection Lock: can ONLY target an alive player who is 'free' OR is currently targeting YOU (Counter-Target).
+ *  - Live Non-stop & 1-Hit Kill: clicking Shoot Target destroys the target instantly (+10 pts, +1 kill).
+ *  - 5-Second Shield: granted to the killer after a kill, to anyone whose target was destroyed by someone else (reset),
+ *    and to late-joining tanks on spawn. Shielded tanks cannot be shot until shield expires.
+ *  - Live Points Leaderboard & Clear Game Ending: auto-ends when 1 alive tank remains (+15 survival bonus),
+ *    or Admin can click "End Game" anytime to declare the winner by points.
+ */
+(function (root) {
+  'use strict';
+  var GM = 'tw1';
+  var ROOM_V = 2;
+  var MAX_TANKS = 16;
+  var MIN_TANKS = 2;
+  var MAX_PLAYERS = 40;
+  var SHIELD_MS = 5000;
+  var KILL_PTS = 10;
+    var FEED_MAX = 12;
+
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function rng(seed) {
+    var s = (seed >>> 0) || 1;
+    return function () { s = (s + 0x6D2B79F5) >>> 0; var t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+  function shuffle(arr, seed) {
+    var a = arr.slice(), r = rng(seed);
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(r() * (i + 1)), tmp = a[i]; a[i] = a[j]; a[j] = tmp; }
+    return a;
+  }
+  function cleanName(s) { return String(s || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 20); }
+  function cleanPh(s) { return String(s || '').replace(/\D/g, '').replace(/^91(?=[6-9]\d{9}$)/, '').replace(/^0(?=[6-9]\d{9}$)/, '').slice(0, 10); }
+  function validPh(s) { return /^[6-9]\d{9}$/.test(cleanPh(s)); }
+
+  // Normalize any question object (MCQ from rally/questions.js / rallyQ OR direct Q&A) into { q, a, img }
+  function extractQA(item) {
+    if (!item || typeof item !== 'object') return null;
+    var q = String(item.q || '').trim();
+    var a = '';
+    if (Array.isArray(item.o) && typeof item.a === 'number' && item.o[item.a] != null) {
+      a = String(item.o[item.a]).trim();
+    } else if (typeof item.ans === 'string' && item.ans.trim()) {
+      a = item.ans.trim();
+    } else if (typeof item.a === 'string' && item.a.trim()) {
+      a = item.a.trim();
+    }
+    if (!q || !a) return null;
+    return { q: q, a: a, img: item.img || '' };
+  }
+
+  function pool(qs, setName) {
+    var arr = (qs || {})[setName];
+    if (!Array.isArray(arr)) return [];
+    var out = [];
+    for (var i = 0; i < arr.length; i++) {
+      var qa = extractQA(arr[i]);
+      if (qa) out.push(qa);
+    }
+    return out;
+  }
+
+  function playable(qs, setName) {
+    return pool(qs, setName).length >= 1;
+  }
+
+  function isAdmin(r, pid) {
+    if (!r || !pid) return false;
+    if (r.solo) return pid === 'solo' || pid === r.host;
+    return r.adm ? pid === r.adm : pid === r.host;
+  }
+
+  function racerIds(r) {
+    var ps = (r && r.players) || {};
+    return Object.keys(ps).filter(function (id) {
+      var p = ps[id];
+      if (!p || p.out) return false;
+      if (id === r.adm && !r.ap) return false;
+      return p.role === 'r' || (id === r.adm && r.ap);
+    }).sort(function (a, b) { return (ps[a].joinedAt || 0) - (ps[b].joinedAt || 0); });
+  }
+
+  function inGame(r, id) {
+    return !!(r && r.g && r.g.tanks && r.g.tanks[id]);
+  }
+
+  function aliveIds(r) {
+    var ts = (r && r.g && r.g.tanks) || {};
+    return Object.keys(ts).filter(function (id) { return ts[id] && ts[id].alive; });
+  }
+
+  function nextCol(ps) {
+    var used = {};
+    Object.keys(ps || {}).forEach(function (id) { if (!ps[id].out) used[ps[id].col] = 1; });
+    for (var i = 0; i < 16; i++) if (!used[i]) return i;
+    return Object.keys(ps || {}).length % 11;
+  }
+
+  function newRoom(opts) {
+    var pid = opts.pid, now = opts.now || Date.now();
+    var p = { name: cleanName(opts.name) || 'കളിക്കാരൻ', role: (opts.adm === pid ? 's' : 'r'), col: 0, online: true, joinedAt: now };
+    if (opts.th) p.th = opts.th;
+    if (opts.ph && validPh(opts.ph)) p.ph = cleanPh(opts.ph);
+    var r = {
+      v: ROOM_V,
+      gm: GM,
+      code: opts.code,
+      createdAt: now,
+      host: pid,
+      adm: opts.adm || null,
+      sa: opts.sa ? 1 : 0,
+      ap: false,
+      status: 'lobby',
+      set: opts.set || 'OPTIONAL QUESTIONS 1',
+      gn: 0,
+      solo: !!opts.solo,
+      players: {}
+    };
+    r.players[pid] = p;
+    return r;
+  }
+
+  function normalize(r) {
+    if (!r) return r;
+    r = clone(r);
+    r.players = r.players || {};
+    r.ap = !!r.ap;
+    if (r.g) {
+      r.g.tanks = r.g.tanks || {};
+      r.g.deck = Array.isArray(r.g.deck) ? r.g.deck : [];
+      r.g.feed = Array.isArray(r.g.feed) ? r.g.feed : [];
+      r.g.deckPos = +r.g.deckPos || 0;
+      r.g.shotSeq = +r.g.shotSeq || 0;
+      Object.keys(r.g.tanks).forEach(function (id) {
+        var t = r.g.tanks[id];
+        if (!t) return;
+        t.alive = !!t.alive;
+        t.status = t.alive ? (t.status === 'busy' && t.target ? 'busy' : 'free') : 'dead';
+        t.target = t.status === 'busy' ? t.target : null;
+        t.prog = +t.prog || 0;
+        t.kills = +t.kills || 0;
+        t.pts = +t.pts || 0;
+        t.shieldUntil = +t.shieldUntil || 0;
+        if (typeof t.qi !== 'number') t.qi = null;
+      });
+    }
+    return r;
+  }
+
+  function nextQuestionIndex(g, poolLen, prevQi) {
+    if (!poolLen || poolLen <= 0) return 0;
+    if (!g.deck || g.deck.length !== poolLen) {
+      var idxs = [];
+      for (var i = 0; i < poolLen; i++) idxs.push(i);
+      g.deck = shuffle(idxs, (g.seed || 1) + (g.deckPos || 0) + 17);
+      g.deckPos = 0;
+    }
+    var pos = g.deckPos % g.deck.length;
+    var qi = g.deck[pos];
+    g.deckPos = pos + 1;
+    if (poolLen > 1 && qi === prevQi) {
+      pos = g.deckPos % g.deck.length;
+      qi = g.deck[pos];
+      g.deckPos = pos + 1;
+    }
+    return qi;
+  }
+
+  // Exact Target Selection Rule:
+  // You can ONLY select an alive opponent who is 'free' OR is currently targeting YOU (Counter-Target).
+  function canSelectTarget(r, me, tid) {
+    if (!r || r.status !== 'playing' || !r.g || !me || !tid || me === tid) return false;
+    var ts = r.g.tanks || {}, myT = ts[me], tgT = ts[tid];
+    if (!myT || !myT.alive || !tgT || !tgT.alive) return false;
+    if (tgT.status === 'free') return true;
+    if (tgT.status === 'busy' && tgT.target === me) return true; // Counter-Target!
+    return false;
+  }
+
+  // Who is currently targeting me?
+  function targetingMe(r, me) {
+    if (!r || r.status !== 'playing' || !r.g || !me) return [];
+    var ts = r.g.tanks || {}, myT = ts[me];
+    if (!myT || !myT.alive) return [];
+    return Object.keys(ts).filter(function (id) {
+      var t = ts[id];
+      return id !== me && t && t.alive && t.status === 'busy' && t.target === me;
+    });
+  }
+
+  // Live Points Leaderboard: strictly highest points wins (tie-breaker: kills desc, earliest lastPtsAt, alive, joinedAt)
+  function leaderboard(r) {
+    var ts = (r && r.g && r.g.tanks) || {}, ps = (r && r.players) || {};
+    return Object.keys(ts).sort(function (a, b) {
+      var ta = ts[a], tb = ts[b];
+      if ((tb.pts || 0) !== (ta.pts || 0)) return (tb.pts || 0) - (ta.pts || 0);
+      if ((tb.kills || 0) !== (ta.kills || 0)) return (tb.kills || 0) - (ta.kills || 0);
+      if ((ta.lastPtsAt || 0) !== (tb.lastPtsAt || 0)) return (ta.lastPtsAt || 0) - (tb.lastPtsAt || 0);
+      if (!!tb.alive !== !!ta.alive) return tb.alive ? 1 : -1;
+      return ((ps[a] && ps[a].joinedAt) || 0) - ((ps[b] && ps[b].joinedAt) || 0);
+    });
+  }
+
+  function questionFor(r, pid, qs) {
+    if (!r || !r.g || !r.g.tanks || !r.g.tanks[pid]) return null;
+    var t = r.g.tanks[pid];
+    if (!t.alive || t.status !== 'busy' || typeof t.qi !== 'number') return null;
+    var list = pool(qs, r.set);
+    if (!list.length) return null;
+    return list[t.qi % list.length];
+  }
+
+  function pushFeed(g, text, now, kind) {
+    g.feed = Array.isArray(g.feed) ? g.feed : [];
+    g.feed.unshift({ text: text, at: now, k: kind || 'info' });
+    if (g.feed.length > FEED_MAX) g.feed = g.feed.slice(0, FEED_MAX);
+  }
+
+  function finishBySurvivor(r, now) {
+    var g = r.g, alive = aliveIds(r);
+    if (g.startCount >= 2 && alive.length <= 1) {
+      r.status = 'finished';
+      g.endedAt = now;
+      g.endReason = 'last_tank';
+      if (alive.length === 1) {
+        var sId = alive[0];
+        g.tanks[sId].status = 'free';
+        g.tanks[sId].target = null;
+        g.tanks[sId].qi = null;
+        g.tanks[sId].prog = 0;
+      }
+      g.rank = leaderboard(r);
+      g.winner = g.rank[0] || null;
+      var wName = (g.winner && r.players[g.winner] && r.players[g.winner].name) || 'വിന്നർ';
+      var wPts = (g.winner && g.tanks[g.winner] && g.tanks[g.winner].pts) || 0;
+      pushFeed(g, '🏁 1 ടാങ്ക് മാത്രം ബാക്കി! 🏆 ' + wName + ' (' + wPts + ' pts) ജയിച്ചു!', now, 'win');
+      return true;
+    }
+    return false;
+  }
+
+  function reduce(room, a, qs) {
+    if (!room || !a || !a.type) return { error: 'അസാധുവായ നീക്കം' };
+    var r = normalize(room), now = +a.now || Date.now(), by = a.by;
+
+    if (a.type === 'join') {
+      var pid = a.pid || by;
+      if (!pid) return { error: 'ID ഇല്ല' };
+      var existing = r.players[pid];
+      if (!existing && Object.keys(r.players).length >= MAX_PLAYERS) return { error: 'റൂം നിറഞ്ഞു' };
+      var nm = cleanName(a.name) || (existing && existing.name) || 'കളിക്കാരൻ';
+      var ph = cleanPh(a.ph || (existing && existing.ph) || '');
+      if (existing) {
+        existing.name = nm;
+        existing.online = true;
+        existing.out = false;
+        if (ph && validPh(ph)) existing.ph = ph;
+        if (a.th) existing.th = a.th;
+      } else {
+        var racers = racerIds(r);
+        var role = (a.spec || r.status !== 'lobby' || racers.length >= MAX_TANKS) ? 's' : 'r';
+        r.players[pid] = { name: nm, role: role, col: nextCol(r.players), online: true, joinedAt: now };
+        if (ph && validPh(ph)) r.players[pid].ph = ph;
+        if (a.th) r.players[pid].th = a.th;
+        if (r.status === 'playing' && !a.spec && pid !== r.adm && ph && validPh(ph)) {
+          r.players[pid].rq = now; // auto-request late join if joining mid-game as player
+        }
+      }
+      return { room: r };
+    }
+
+    if (a.type === 'role') {
+      if (r.status !== 'lobby') return { error: 'കളി തുടങ്ങിയ ശേഷം മാറ്റാൻ പറ്റില്ല' };
+      var p = r.players[by]; if (!p) return { error: 'കളിക്കാരനില്ല' };
+      if (a.r === 'r') {
+        if (racerIds(r).length >= MAX_TANKS) return { error: 'പരമാവധി ' + MAX_TANKS + ' ടാങ്കുകൾ മാത്രം' };
+        if (a.ph && validPh(a.ph)) p.ph = cleanPh(a.ph);
+        p.role = 'r';
+      } else {
+        p.role = 's';
+      }
+      return { room: r };
+    }
+
+    if (a.type === 'ap') {
+      if (r.status !== 'lobby') return { error: 'കളി തുടങ്ങിയ ശേഷം മാറ്റാൻ പറ്റില്ല' };
+      if (!r.adm || by !== r.adm) return { error: 'അഡ്മിന് മാത്രം' };
+      r.ap = !!a.on;
+      if (r.ap && a.ph && validPh(a.ph) && r.players[r.adm]) r.players[r.adm].ph = cleanPh(a.ph);
+      if (r.players[r.adm]) r.players[r.adm].role = r.ap ? 'r' : 's';
+      return { room: r };
+    }
+
+    if (a.type === 'set') {
+      if (r.status !== 'lobby') return { error: 'ലോബിയിൽ മാത്രം' };
+      if (!isAdmin(r, by)) return { error: 'അഡ്മിന് മാത്രം' };
+      if (!playable(qs, a.set)) return { error: 'ഈ സെറ്റിൽ ചോദ്യങ്ങളില്ല' };
+      r.set = a.set;
+      return { room: r };
+    }
+
+    if (a.type === 'kick') {
+      if (!isAdmin(r, by)) return { error: 'അഡ്മിന് മാത്രം' };
+      var kid = a.pid;
+      if (!kid || kid === r.adm || !r.players[kid]) return { error: 'നീക്കാൻ പറ്റില്ല' };
+      r.players[kid].out = true;
+      r.players[kid].rq = 0;
+      if (r.status === 'playing' && r.g && r.g.tanks[kid] && r.g.tanks[kid].alive) {
+        r.g.tanks[kid].alive = false;
+        r.g.tanks[kid].status = 'dead';
+        r.g.tanks[kid].target = null;
+        r.g.tanks[kid].qi = null;
+        r.g.tanks[kid].prog = 0;
+        // Free anyone targeting kicked tank
+        Object.keys(r.g.tanks).forEach(function (oid) {
+          var ot = r.g.tanks[oid];
+          if (ot && ot.alive && ot.status === 'busy' && ot.target === kid) {
+            ot.status = 'free'; ot.target = null; ot.qi = null; ot.prog = 0; ot.shieldUntil = now + SHIELD_MS;
+          }
+        });
+        finishBySurvivor(r, now);
+      }
+      return { room: r };
+    }
+
+    if (a.type === 'req') {
+      if (r.status !== 'playing' || !r.g) return { error: 'കളി നടക്കുന്നില്ല' };
+      var rp = r.players[by]; if (!rp || rp.out) return { error: 'കളിക്കാരനില്ല' };
+      if (inGame(r, by)) return { error: 'നിങ്ങൾ ഇതിനകം കളിയിലാണ്' };
+      if (Object.keys(r.g.tanks).length >= MAX_TANKS) return { error: 'ടാങ്ക് സ്ലോട്ടുകൾ നിറഞ്ഞു' };
+      if (a.ph && validPh(a.ph)) rp.ph = cleanPh(a.ph);
+      rp.rq = now;
+      return { room: r };
+    }
+
+    if (a.type === 'admit') {
+      if (r.status !== 'playing' || !r.g) return { error: 'കളി നടക്കുന്നില്ല' };
+      if (!isAdmin(r, by)) return { error: 'അഡ്മിന് മാത്രം' };
+      var aid = a.pid, ap = r.players[aid];
+      if (!ap || ap.out) return { error: 'കളിക്കാരനില്ല' };
+      if (inGame(r, aid)) return { error: 'ഇതിനകം കളിയിലാണ്' };
+      if (Object.keys(r.g.tanks).length >= MAX_TANKS) return { error: 'പരമാവധി ' + MAX_TANKS + ' ടാങ്കുകൾ മാത്രം' };
+      ap.role = 'r'; ap.rq = 0;
+      r.g.tanks[aid] = {
+        alive: true, status: 'free', target: null, qi: null, prog: 0,
+        shieldUntil: now + SHIELD_MS, kills: 0, pts: 0, resetSeq: 0, resetMsg: ''
+      };
+      r.g.jn = { id: aid, n: ap.name, at: now, k: aid + '_' + now };
+      pushFeed(r.g, '🙋 ' + ap.name + ' പുതിയ ടാങ്കുമായി കളിയിൽ ചേർന്നു! (5s 🛡️)', now, 'join');
+      return { room: r };
+    }
+
+    if (a.type === 'start') {
+      if (r.status !== 'lobby') return { error: 'കളി ഇതിനകം തുടങ്ങി' };
+      if (!isAdmin(r, by)) return { error: 'അഡ്മിന് മാത്രം' };
+      if (!playable(qs, r.set)) return { error: 'കളിക്കാൻ പറ്റുന്ന ചോദ്യ സെറ്റ് തിരഞ്ഞെടുക്കുക' };
+      var racers = racerIds(r);
+      if (racers.length < MIN_TANKS) return { error: 'കുറഞ്ഞത് 2 കളിക്കാർ വേണം' };
+      var pLen = pool(qs, r.set).length;
+      var seed = (a.seed >>> 0) || ((now & 0xffffffff) >>> 0);
+      var idxs = [];
+      for (var i = 0; i < pLen; i++) idxs.push(i);
+      var tanks = {};
+      racers.forEach(function (id) {
+        tanks[id] = {
+          alive: true, status: 'free', target: null, qi: null, prog: 0,
+          shieldUntil: 0, kills: 0, pts: 0, resetSeq: 0, resetMsg: ''
+        };
+      });
+      r.status = 'playing';
+      r.gn = (r.gn || 0) + 1;
+      r.g = {
+        startedAt: now,
+        startCount: racers.length,
+        seed: seed,
+        deck: shuffle(idxs, seed),
+        deckPos: 0,
+        tanks: tanks,
+        feed: [{ text: '🚀 ടാങ്ക് യുദ്ധം തുടങ്ങി! ' + racers.length + ' ടാങ്കുകൾ കളത്തിൽ!', at: now, k: 'start' }],
+        shotSeq: 0,
+        lastShot: null,
+        winner: null,
+        endReason: null,
+        rank: []
+      };
+      return { room: r };
+    }
+
+    if (a.type === 'selectTarget') {
+      if (r.status !== 'playing' || !r.g) return { error: 'കളി നടക്കുന്നില്ല' };
+      var me = a.pid || by, tid = a.target;
+      if (!canSelectTarget(r, me, tid)) {
+        var tgT = r.g.tanks[tid];
+        if (!tgT || !tgT.alive) return { error: 'ഈ ടാങ്ക് ഇപ്പോൾ കളിയിലില്ല' };
+        return { error: '⌨️ ഇയാൾ ഇപ്പോൾ ടൈപ്പ് ചെയ്യുകയാണ്! 🟢 Free ആയ ആളിനെയോ നിങ്ങളെ ഉന്നം വെച്ച ആളിനെയോ മാത്രം തിരഞ്ഞെടുക്കാം.' };
+      }
+      var list = pool(qs, r.set);
+      if (!list.length) return { error: 'ചോദ്യങ്ങളില്ല' };
+      var myT = r.g.tanks[me];
+      var prevQi = myT.qi;
+      myT.status = 'busy';
+      myT.target = tid;
+      myT.prog = 0;
+      myT.qi = nextQuestionIndex(r.g, list.length, prevQi);
+      myT.lockedAt = now;
+      return { room: r };
+    }
+
+    if (a.type === 'cancelTarget') {
+      if (r.status !== 'playing' || !r.g) return { error: 'കളി നടക്കുന്നില്ല' };
+      var cid = a.pid || by, ct = r.g.tanks[cid];
+      if (!ct || !ct.alive) return { error: 'ടാങ്ക് കളിയിലില്ല' };
+      ct.status = 'free';
+      ct.target = null;
+      ct.qi = null;
+      ct.prog = 0;
+      return { room: r };
+    }
+
+    if (a.type === 'shoot') {
+      if (r.status !== 'playing' || !r.g) return { error: 'കളി നടക്കുന്നില്ല' };
+      var attackerId = a.pid || by, targetId = a.target;
+      var ts = r.g.tanks, atk = ts[attackerId], tgt = ts[targetId];
+      if (!atk || !atk.alive) return { error: 'നിങ്ങളുടെ ടാങ്ക് നശിച്ചുപോയി' };
+      if (atk.status !== 'busy' || atk.target !== targetId) return { error: 'ആദ്യം ഈ ടാങ്കിനെ ടാർഗെറ്റ് ചെയ്യുക' };
+      if (!tgt || !tgt.alive) return { error: 'ഈ ടാങ്ക് ഇതിനകം പൊട്ടിത്തെറിച്ചു!' };
+      if ((tgt.shieldUntil || 0) > now) {
+        var leftSec = Math.ceil((tgt.shieldUntil - now) / 1000);
+        return { error: '🛡️ ടാർഗെറ്റിന് Shield ഉണ്ട്! ' + leftSec + ' സെക്കൻഡ് കാത്തിരിക്കൂ.' };
+      }
+      var qa = questionFor(r, attackerId, qs);
+      if (!qa) return { error: 'ചോദ്യം ലഭ്യമല്ല' };
+      if (!a.botBypass) {
+        if (String(a.q || '') !== qa.q || String(a.a || '') !== qa.a) {
+          return { error: '❌ ചോദ്യമോ ഉത്തരമോ കൃത്യമല്ല! അക്ഷരവും Capital/Small letter-ഉം ചിഹ്നവും നോക്കൂ.' };
+        }
+      }
+
+      // 1-Hit Instant Kill!
+      tgt.alive = false;
+      tgt.status = 'dead';
+      tgt.target = null;
+      tgt.qi = null;
+      tgt.prog = 0;
+      tgt.eliminatedAt = now;
+      tgt.eliminatedBy = attackerId;
+
+      // Attacker gets +1 kill, +10 pts, 5s Shield, resets to free
+      atk.kills = (atk.kills || 0) + 1;
+      atk.pts = (atk.pts || 0) + KILL_PTS;
+      atk.lastPtsAt = now;
+      atk.status = 'free';
+      atk.target = null;
+      atk.qi = null;
+      atk.prog = 0;
+      atk.shieldUntil = now + SHIELD_MS;
+
+      var atkName = (r.players[attackerId] && r.players[attackerId].name) || 'ടാങ്ക്';
+      var tgtName = (r.players[targetId] && r.players[targetId].name) || 'ടാങ്ക്';
+
+      // Anyone ELSE who was targeting targetId gets reset to 'free' + 5s Shield!
+      Object.keys(ts).forEach(function (oid) {
+        if (oid === attackerId || oid === targetId) return;
+        var ot = ts[oid];
+        if (ot && ot.alive && ot.status === 'busy' && ot.target === targetId) {
+          ot.status = 'free';
+          ot.target = null;
+          ot.qi = null;
+          ot.prog = 0;
+          ot.shieldUntil = now + SHIELD_MS;
+          ot.resetSeq = (ot.resetSeq || 0) + 1;
+          ot.resetMsg = '💥 നിങ്ങൾ ഉന്നം വെച്ച ' + tgtName + '-നെ ' + atkName + ' പൊട്ടിച്ചു! ടൈപ്പിംഗ് Reset ആയി (5s 🛡️ Shield കിട്ടി).';
+        }
+      });
+
+      r.g.shotSeq = (r.g.shotSeq || 0) + 1;
+      r.g.lastShot = { seq: r.g.shotSeq, by: attackerId, byName: atkName, target: targetId, targetName: tgtName, at: now };
+      pushFeed(r.g, '💥 ' + atkName + ' ➔ ' + tgtName + ' പൊട്ടിത്തെറിച്ചു! (+' + KILL_PTS + ' pts)', now, 'kill');
+
+      // Check auto-end (last survivor)
+      finishBySurvivor(r, now);
+      return { room: r };
+    }
+
+    if (a.type === 'endGame') {
+      if (r.status !== 'playing' || !r.g) return { error: 'കളി നടക്കുന്നില്ല' };
+      if (!isAdmin(r, by)) return { error: 'അഡ്മിന് മാത്രം' };
+      r.status = 'finished';
+      r.g.endedAt = now;
+      r.g.endReason = 'admin';
+      var lb = leaderboard(r);
+      r.g.rank = lb;
+      r.g.winner = lb[0] || null;
+
+      var wName = r.g.winner && r.players[r.g.winner] ? r.players[r.g.winner].name : '';
+      var wPts = (r.g.winner && r.g.tanks[r.g.winner] && r.g.tanks[r.g.winner].pts) || 0;
+      pushFeed(r.g, '🏁 അഡ്മിൻ കളി അവസാനിപ്പിച്ചു!' + (wName ? ' 🏆 ' + wName + ' (' + wPts + ' pts) ജയിച്ചു!' : ''), now, 'win');
+      return { room: r };
+    }
+
+    if (a.type === 'reset') {
+      if (!isAdmin(r, by)) return { error: 'അഡ്മിന് മാത്രം' };
+      r.status = 'lobby';
+      r.g = null;
+      Object.keys(r.players).forEach(function (id) {
+        r.players[id].rq = 0;
+        if (id === r.adm) r.players[id].role = r.ap ? 'r' : 's';
+      });
+      return { room: r };
+    }
+
+    return { error: 'അറിയാത്ത നീക്കം: ' + a.type };
+  }
+
+  root.TW = {
+    GM: GM,
+    ROOM_V: ROOM_V,
+    MAX_TANKS: MAX_TANKS,
+    MIN_TANKS: MIN_TANKS,
+    MAX_PLAYERS: MAX_PLAYERS,
+    SHIELD_MS: SHIELD_MS,
+    KILL_PTS: KILL_PTS,
+    cleanName: cleanName,
+    cleanPh: cleanPh,
+    validPh: validPh,
+    extractQA: extractQA,
+    pool: pool,
+    playable: playable,
+    isAdmin: isAdmin,
+    racerIds: racerIds,
+    inGame: inGame,
+    aliveIds: aliveIds,
+    newRoom: newRoom,
+    normalize: normalize,
+    canSelectTarget: canSelectTarget,
+    targetingMe: targetingMe,
+    leaderboard: leaderboard,
+    questionFor: questionFor,
+    reduce: reduce
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = root.TW;
+})(typeof window !== 'undefined' ? window : globalThis);

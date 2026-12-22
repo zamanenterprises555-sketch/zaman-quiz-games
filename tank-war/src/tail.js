@@ -1,0 +1,92 @@
+// ------------------------------------------------------------ Click & Action Handlers
+document.addEventListener('click', function (ev) {
+  var b = ev.target.closest('[data-act]'); if (!b) return;
+  var a = b.dataset.act, r = S.room;
+  if (a === 'toggleMute') { S.muted = !S.muted; LS.set('ztw_mute', S.muted); renderTop(); }
+  else if (a === 'create') createRoom();
+  else if (a === 'join') joinRoom(null, false);
+  else if (a === 'joinSpec') joinRoom(null, true);
+  else if (a === 'rejoin') { var ses = LS.get('ztw_session'); if (ses && ses.code) connect(ses.code, ses.pid, ses.name, ses.tok, false, ses.ph); }
+  else if (a === 'forget') { LS.del('ztw_session'); render(); }
+  else if (a === 'solo') startSolo();
+  else if (a === 'resumeSolo') resumeSolo();
+  else if (a === 'soloAgain') startSolo();
+  else if (a === 'homeSet') { S.homeSet = b.dataset.set; LS.set('ztw_set', S.homeSet); render(); }
+  else if (a === 'roomSet') dispatch({ type: 'set', set: b.dataset.set });
+  else if (a === 'role') {
+    var ph = '';
+    if (b.dataset.r === 'r' && $('#lobPh')) {
+      ph = T.cleanPh($('#lobPh').value);
+      if (!T.validPh(ph)) return toast('10 അക്ക മൊബൈൽ നമ്പർ നൽകുക (6, 7, 8, 9 ൽ തുടങ്ങണം)');
+      LS.set('zrr_phone', ph);
+    }
+    dispatch({ type: 'role', r: b.dataset.r, ph: ph });
+  }
+  else if (a === 'kick') dispatch({ type: 'kick', pid: b.dataset.id });
+  else if (a === 'start') dispatch({ type: 'start', seed: (Math.random() * 4294967295) >>> 0 });
+  else if (a === 'pickTarget') {
+    dispatch({ type: 'selectTarget', target: b.dataset.id }).then(function (ok) { if (ok) SFX.lock(); });
+  }
+  else if (a === 'cancelTarget') {
+    dispatch({ type: 'cancelTarget' });
+  }
+  else if (a === 'shoot') {
+    var myT = r && r.g && r.g.tanks && r.g.tanks[S.me];
+    if (!myT || !myT.target) return;
+    dispatch({ type: 'shoot', target: myT.target, q: S.typedQ, a: S.typedA });
+  }
+  else if (a === 'endGame') {
+    if (confirm('കളി ഇപ്പോൾ അവസാനിപ്പിച്ച് ഏറ്റവും കൂടുതൽ പോയിന്റ് ഉള്ള ആളിനെ വിന്നർ ആക്കണോ?')) {
+      dispatch({ type: 'endGame' });
+    }
+  }
+  else if (a === 'reset') dispatch({ type: 'reset' });
+  else if (a === 'leave') leave();
+  else if (a === 'copyLink' && r) copy(baseUrl() + '?room=' + r.code, 'റൂം ലിങ്ക് കോപ്പി ചെയ്തു');
+  else if (a === 'myLink' && r) { var s2 = LS.get('ztw_session'); if (s2) copy(baseUrl() + '?r=' + r.code + '&p=' + S.me + '&k=' + s2.tok, 'റീജോയിൻ ലിങ്ക് കോപ്പി ചെയ്തു'); }
+});
+
+function copy(t, msg) {
+  var done = function () { toast(msg || 'ലിങ്ക് കോപ്പി ചെയ്തു', true); };
+  if (navigator.clipboard) navigator.clipboard.writeText(t).then(done, function () { prompt('കോപ്പി ചെയ്യുക', t); });
+  else prompt('കോപ്പി ചെയ്യുക', t);
+}
+
+// ------------------------------------------------------------ Live Timer Tick (Shield countdowns + Solo Bots)
+function tick() {
+  var r = S.room;
+  if (!r || r.status !== 'playing' || !r.g) return;
+  if (S.solo) botTick(serverNow());
+  // Refresh shield countdowns & FX cleanly without disturbing typing inputs
+  if (S.typingKey) updateTypingUi();
+  var now = serverNow(), ts = r.g.tanks || {};
+  var anyShield = Object.keys(ts).some(function (id) { return ts[id] && ts[id].alive && (ts[id].shieldUntil || 0) > now - 1000; });
+  if (anyShield || (S.fxShot && Date.now() < S.fxUntil + 500) || (S.noticeMsg && Date.now() < S.noticeUntil + 500)) {
+    renderGame();
+  }
+}
+
+// ------------------------------------------------------------ Boot (matches Repair Rally / Football / Treasure)
+function boot() {
+  S.tick = setInterval(tick, 400);
+  watchCustom();
+  if (db) {
+    db.ref('rallyAdI/' + new Array(65).join('0')).once('value').then(function () { S.rules42 = true; if (isAdmPhone()) watchAdmins(); if (!S.room) render(); }).catch(function () { S.rules42 = false; });
+    if (isSub()) watchSa();
+    db.ref('rallyMkI/' + new Array(65).join('0')).once('value').then(function () {
+      S.rulesOld = false;
+      if (isAdmPhone()) db.ref('rallyProof/u' + deviceId()).set({ k: admHash(), t: TS() }).catch(function (e) { if (/permission/i.test(e && e.message)) { LS.del('zrr_adm'); stopMakers(); stopAdmins(); toast('👑 സൂപ്പർ അഡ്മിൻ PIN മാറിയിരിക്കുന്നു. പുതിയ PIN നൽകി തുറക്കുക'); if (!S.room) render(); } });
+    }).catch(function (e) { if (/permission/i.test(e && e.message)) { S.rulesOld = true; if (!S.room) render(); } });
+    if (isAdmPhone() || mkSes()) watchExtra(); if (mkSes()) watchMk();
+  }
+  var qp = new URLSearchParams(location.search);
+  render();
+  if (db) {
+    var rr = qp.get('r'), pp = qp.get('p'), kk = qp.get('k');
+    if (rr && pp && kk) { history.replaceState(null, '', location.pathname); useRejoinLink(rr.toUpperCase(), pp, kk); }
+    else { var ses = LS.get('ztw_session'); if (ses && ses.code && !ses.left) connect(ses.code, ses.pid, ses.name, ses.tok, false, ses.ph); }
+    setTimeout(cleanupOld, 4000);
+  }
+}
+boot();
+})();

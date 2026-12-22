@@ -1,0 +1,166 @@
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const TW = require('../tank-war/twengine.js');
+
+// Load actual shared rally/questions.js
+const qSrc = fs.readFileSync(path.join(__dirname, '../rally/questions.js'), 'utf8');
+const sandbox = {};
+vm.runInNewContext(qSrc + '; this.questionSets = questionSets;', sandbox);
+const QS = Object.assign({}, sandbox.questionSets, {
+  'DIRECT TEST': [
+    { q: 'What is Voltage?', ans: 'Electro Motive Force' },
+    { q: 'Ohm Law?', o: ['V = IR', 'P = VI'], a: 0 }
+  ]
+});
+
+let passed = 0;
+function test(name, fn) {
+  fn();
+  passed++;
+  console.log('✓', name);
+}
+
+test('extractQA handles both MCQ (rally/questions.js) and direct Q&A', () => {
+  const p1 = TW.pool(QS, 'OPTIONAL QUESTIONS 1');
+  assert(p1.length >= 20, 'Should load rally OPTIONAL QUESTIONS 1');
+  assert(p1[0].q.length > 0 && p1[0].a.length > 0);
+  const p2 = TW.pool(QS, 'DIRECT TEST');
+  assert.strictEqual(p2.length, 2);
+  assert.strictEqual(p2[0].a, 'Electro Motive Force');
+  assert.strictEqual(p2[1].a, 'V = IR');
+});
+
+test('room matches Firebase rooms/$code validation (v: 2, gm: tw1) & Admin ap toggle', () => {
+  let r = TW.newRoom({ code: 'AB12CD', pid: 'adm1', name: 'Anwar', now: 1000, adm: 'adm1', sa: 1, set: 'DIRECT TEST' });
+  assert.strictEqual(r.v, 2);
+  assert.strictEqual(r.gm, 'tw1');
+  assert.strictEqual(r.ap, false);
+  assert.strictEqual(TW.racerIds(r).length, 0); // admin not playing by default
+
+  let res = TW.reduce(r, { type: 'ap', by: 'adm1', on: true, ph: '9876543210', now: 1010 }, QS);
+  assert(!res.error);
+  r = res.room;
+  assert.strictEqual(r.ap, true);
+  assert.strictEqual(TW.racerIds(r).length, 1);
+});
+
+test('Free/Busy targeting lock + Counter-Target + Target Alert', () => {
+  let r = TW.newRoom({ code: 'TW0001', pid: 'A', name: 'A', now: 1000, set: 'DIRECT TEST' });
+  r = TW.reduce(r, { type: 'join', pid: 'B', name: 'B', ph: '9876543211', now: 1001 }, QS).room;
+  r = TW.reduce(r, { type: 'join', pid: 'C', name: 'C', ph: '9876543212', now: 1002 }, QS).room;
+  r = TW.reduce(r, { type: 'start', by: 'A', seed: 42, now: 2000 }, QS).room;
+
+  // A targets B (B is free -> allowed)
+  let res = TW.reduce(r, { type: 'selectTarget', by: 'A', target: 'B', now: 2100 }, QS);
+  assert(!res.error);
+  r = res.room;
+  assert.strictEqual(r.g.tanks.A.status, 'busy');
+  assert.strictEqual(r.g.tanks.A.target, 'B');
+  assert.deepStrictEqual(TW.targetingMe(r, 'B'), ['A']); // Target Alert for B!
+
+  // C tries to target A (A is busy targeting B, NOT C -> MUST BE BLOCKED!)
+  let blocked = TW.reduce(r, { type: 'selectTarget', by: 'C', target: 'A', now: 2200 }, QS);
+  assert(blocked.error, 'Busy player not targeting C must be locked');
+
+  // B tries to Counter-Target A (A is busy targeting B -> MUST BE ALLOWED!)
+  let counter = TW.reduce(r, { type: 'selectTarget', by: 'B', target: 'A', now: 2300 }, QS);
+  assert(!counter.error, 'Counter-Target must be allowed');
+});
+
+test('Strict exact Q&A matching (case + punctuation), 1-Hit Kill, 5s Shield & third-party Reset', () => {
+  let r = TW.newRoom({ code: 'TW0002', pid: 'A', name: 'A', now: 1000, set: 'DIRECT TEST' });
+  r = TW.reduce(r, { type: 'join', pid: 'B', name: 'B', ph: '9876543211', now: 1001 }, QS).room;
+  r = TW.reduce(r, { type: 'join', pid: 'C', name: 'C', ph: '9876543212', now: 1002 }, QS).room;
+  r = TW.reduce(r, { type: 'start', by: 'A', seed: 99, now: 2000 }, QS).room;
+
+  // Both A and C target B (B is free!)
+  r = TW.reduce(r, { type: 'selectTarget', by: 'A', target: 'B', now: 2100 }, QS).room;
+  r = TW.reduce(r, { type: 'selectTarget', by: 'C', target: 'B', now: 2150 }, QS).room;
+
+  const qa = TW.questionFor(r, 'A', QS);
+  // Wrong case must fail
+  let bad = TW.reduce(r, { type: 'shoot', by: 'A', target: 'B', q: qa.q.toLowerCase(), a: qa.a, now: 3000 }, QS);
+  assert(bad.error, 'Lowercase mismatch must fail');
+
+  // Exact match succeeds -> B dies in 1 hit, A gets +10 pts + 5s shield, C resets to free + 5s shield!
+  let ok = TW.reduce(r, { type: 'shoot', by: 'A', target: 'B', q: qa.q, a: qa.a, now: 3000 }, QS);
+  assert(!ok.error);
+  r = ok.room;
+  assert.strictEqual(r.g.tanks.B.alive, false);
+  assert.strictEqual(r.g.tanks.A.pts, 10);
+  assert.strictEqual(r.g.tanks.A.kills, 1);
+  assert.strictEqual(r.g.tanks.A.status, 'free');
+  assert.strictEqual(r.g.tanks.A.shieldUntil, 8000);
+  assert.strictEqual(r.g.tanks.C.status, 'free');
+  assert.strictEqual(r.g.tanks.C.target, null);
+  assert.strictEqual(r.g.tanks.C.shieldUntil, 8000);
+  assert(r.g.tanks.C.resetMsg.length > 0);
+
+  // C selects A and tries to shoot while A is still shielded (at t=5000 < 8000) -> MUST FAIL
+  r = TW.reduce(r, { type: 'selectTarget', by: 'C', target: 'A', now: 4000 }, QS).room;
+  const qaC = TW.questionFor(r, 'C', QS);
+  let shBlock = TW.reduce(r, { type: 'shoot', by: 'C', target: 'A', q: qaC.q, a: qaC.a, now: 5000 }, QS);
+  assert(shBlock.error, 'Cannot shoot shielded tank');
+});
+
+test('STRICTLY Highest-Points Winner (NO survivor bonus, NO survivor-based winner)', () => {
+  let r = TW.newRoom({ code: 'TW0003', pid: 'A', name: 'A', now: 1000, set: 'DIRECT TEST' });
+  r = TW.reduce(r, { type: 'join', pid: 'B', name: 'B', ph: '9876543211', now: 1001 }, QS).room;
+  r = TW.reduce(r, { type: 'join', pid: 'C', name: 'C', ph: '9876543212', now: 1002 }, QS).room;
+  r = TW.reduce(r, { type: 'join', pid: 'D', name: 'D', ph: '9876543213', now: 1003 }, QS).room;
+  r = TW.reduce(r, { type: 'start', by: 'A', seed: 7, now: 2000 }, QS).room;
+
+  // A kills B (+10)
+  r = TW.reduce(r, { type: 'selectTarget', by: 'A', target: 'B', now: 2100 }, QS).room;
+  let qa = TW.questionFor(r, 'A', QS);
+  r = TW.reduce(r, { type: 'shoot', by: 'A', target: 'B', q: qa.q, a: qa.a, now: 3000 }, QS).room;
+
+  // A kills C (+10 -> A now has 20 pts!)
+  r = TW.reduce(r, { type: 'selectTarget', by: 'A', target: 'C', now: 3100 }, QS).room;
+  qa = TW.questionFor(r, 'A', QS);
+  r = TW.reduce(r, { type: 'shoot', by: 'A', target: 'C', q: qa.q, a: qa.a, now: 4000 }, QS).room;
+  assert.strictEqual(r.g.tanks.A.pts, 20);
+
+  // After A's shield expires (t=10000), D kills A (+10 -> D has 10 pts and is the ONLY survivor!)
+  r = TW.reduce(r, { type: 'selectTarget', by: 'D', target: 'A', now: 9500 }, QS).room;
+  let qaD = TW.questionFor(r, 'D', QS);
+  r = TW.reduce(r, { type: 'shoot', by: 'D', target: 'A', q: qaD.q, a: qaD.a, now: 10000 }, QS).room;
+
+  // Match auto-ends, D gets NO survivor bonus (still 10 pts), and A (20 pts) is strictly the Winner!
+  assert.strictEqual(r.status, 'finished');
+  assert.strictEqual(r.g.endReason, 'last_tank');
+  assert.strictEqual(r.g.tanks.D.pts, 10, 'No survivor bonus allowed');
+  assert.strictEqual(r.g.winner, 'A', 'Highest points (A=20) must win over survivor (D=10)');
+  assert.strictEqual(r.g.rank[0], 'A');
+});
+
+test('Late Join spawns alive free tank with 5s Shield & Admin End Game declares points winner', () => {
+  let r = TW.newRoom({ code: 'TW0004', pid: 'adm1', name: 'Admin', now: 1000, adm: 'adm1', set: 'DIRECT TEST' });
+  r = TW.reduce(r, { type: 'join', pid: 'A', name: 'A', ph: '9876543211', now: 1001 }, QS).room;
+  r = TW.reduce(r, { type: 'join', pid: 'B', name: 'B', ph: '9876543212', now: 1002 }, QS).room;
+  r = TW.reduce(r, { type: 'join', pid: 'C', name: 'C', ph: '9876543213', now: 1003 }, QS).room;
+  r = TW.reduce(r, { type: 'start', by: 'adm1', seed: 12, now: 2000 }, QS).room;
+
+  // Late joiner L joins mid-game
+  r = TW.reduce(r, { type: 'join', pid: 'L', name: 'Late', ph: '9876543214', now: 3000 }, QS).room;
+  assert(r.players.L.rq > 0);
+  r = TW.reduce(r, { type: 'admit', by: 'adm1', pid: 'L', now: 3500 }, QS).room;
+  assert.strictEqual(r.g.tanks.L.alive, true);
+  assert.strictEqual(r.g.tanks.L.status, 'free');
+  assert.strictEqual(r.g.tanks.L.shieldUntil, 8500);
+
+  // B kills C (+10 pts)
+  r = TW.reduce(r, { type: 'selectTarget', by: 'B', target: 'C', now: 4000 }, QS).room;
+  let qaB = TW.questionFor(r, 'B', QS);
+  r = TW.reduce(r, { type: 'shoot', by: 'B', target: 'C', q: qaB.q, a: qaB.a, now: 5000 }, QS).room;
+
+  // Admin ends game early while 3 tanks (A, B, L) are still alive
+  r = TW.reduce(r, { type: 'endGame', by: 'adm1', now: 6000 }, QS).room;
+  assert.strictEqual(r.status, 'finished');
+  assert.strictEqual(r.g.endReason, 'admin');
+  assert.strictEqual(r.g.winner, 'B');
+});
+
+console.log('\nALL ' + passed + ' TANK WAR ENGINE TESTS PASSED!');

@@ -1,0 +1,397 @@
+var LJCFG = {
+  eng: T, run: 'playing',
+  inGame: function (r, id) { return !!r.g && T.inGame(r, id); },
+  full: function (r) { return Object.keys((r.g && r.g.tanks) || {}).length >= T.MAX_TANKS; },
+  admitBtns: function (r, id) { return '<button class="btn gold sm" data-act="ljAdmit" data-id="' + esc(id) + '">✅ ടാങ്ക് നൽകുക</button>'; },
+  admitNote: 'ചേർന്നയാൾക്ക് പുതിയ 🟢 Free ടാങ്കും 5 സെക്കൻഡ് 🛡️ Shield-ഉം ഉടൻ കിട്ടും.',
+  whereTxt: 'പുതിയ ടാങ്കുമായി 5 സെക്കൻഡ് Shield-ഓടെ കളിയിൽ ചേരാം',
+  apOnTxt: 'നിങ്ങൾക്കും സ്വന്തം ടാങ്ക് ഉണ്ടാകും; സാധാരണ കളിക്കാരനെപ്പോലെ ടാർഗെറ്റ് ചെയ്ത് കളിക്കാം.'
+};
+
+// ------------------------------------------------------------ Pure SVG Tank Graphic (No living beings)
+function tankSvg(color, dead, shielded, w) {
+  var c = dead ? '#546e7a' : (color || '#43a047');
+  return '<svg viewBox="0 0 96 58" width="' + (w || 78) + '" aria-hidden="true">' +
+    (dead ? '<path d="M22 14 L34 26 M34 14 L22 26 M62 12 L74 24 M74 12 L62 24" stroke="#ef4444" stroke-width="3" stroke-linecap="round"/>' : '') +
+    '<rect x="52" y="16" width="32" height="7" rx="3" fill="' + (dead ? '#455a64' : '#ffca28') + '" stroke="#111" stroke-width="2" transform="rotate(-10 52 19)"/>' +
+    '<rect x="26" y="13" width="32" height="17" rx="7" fill="' + c + '" stroke="#111" stroke-width="2"/>' +
+    '<circle cx="40" cy="21" r="4" fill="' + (shielded ? '#38bdf8' : '#fff59d') + '" stroke="#111" stroke-width="1.5"/>' +
+    '<path d="M12 35 L20 26 H72 L82 35 L78 44 H16 Z" fill="' + c + '" stroke="#111" stroke-width="2"/>' +
+    '<rect x="10" y="42" width="74" height="13" rx="6.5" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>' +
+    '<circle cx="20" cy="48.5" r="3.4" fill="#94a3b8"/><circle cx="34" cy="48.5" r="3.4" fill="#94a3b8"/><circle cx="48" cy="48.5" r="3.4" fill="#94a3b8"/><circle cx="62" cy="48.5" r="3.4" fill="#94a3b8"/><circle cx="74" cy="48.5" r="3.4" fill="#94a3b8"/>' +
+    '</svg>';
+}
+
+// ------------------------------------------------------------ Exact Character-by-Character Diff Preview
+function matchedPrefixLen(typed, target) {
+  var n = Math.min(typed.length, target.length), i = 0;
+  while (i < n && typed.charCodeAt(i) === target.charCodeAt(i)) i++;
+  return i;
+}
+function diffHtml(typed, target) {
+  var m = matchedPrefixLen(typed, target);
+  var okPart = target.slice(0, m);
+  var h = okPart ? '<span class="tw-ch-ok">' + esc(okPart) + '</span>' : '';
+  if (typed.length > m && m < target.length) {
+    h += '<span class="tw-ch-bad">' + esc(target[m]) + '</span>';
+    if (m + 1 < target.length) h += '<span class="tw-ch-rem">' + esc(target.slice(m + 1)) + '</span>';
+  } else if (m < target.length) {
+    h += '<span class="tw-ch-rem">' + esc(target.slice(m)) + '</span>';
+  }
+  return h;
+}
+function computeTypingProgress(tq, ta, qa) {
+  if (!qa) return 0;
+  var total = qa.q.length + qa.a.length;
+  if (!total) return 0;
+  var mq = matchedPrefixLen(tq, qa.q), ma = matchedPrefixLen(ta, qa.a);
+  return Math.floor(((mq + ma) / total) * 100);
+}
+
+// ------------------------------------------------------------ Render Router
+function show(id) { ['home', 'editor', 'lobby', 'game', 'result'].forEach(function (x) { var el = $('#' + x); if (el) el.hidden = x !== id; }); }
+function render() {
+  document.body.classList.toggle('inroom', !!S.room);
+  renderTop();
+  var r = S.room;
+  if (!r) {
+    var pages = { editor: renderEditor, makers: renderMakers, admins: renderAdmins, approve: renderApprove, qs: renderQs, maker: renderMaker };
+    if (pages[S.view]) { show('editor'); pages[S.view](); } else { show('home'); renderHome(); }
+    return;
+  }
+  if ($('#editor') && $('#editor').innerHTML) $('#editor').innerHTML = '';
+  if (r.status === 'lobby') { show('lobby'); renderLobby(); }
+  else if (r.status === 'playing') { show('game'); renderGame(); }
+  else { show('result'); renderResult(); }
+}
+function renderTop() {
+  var r = S.room, h = '';
+  if (r && !S.solo) h += '<span class="chip gold">' + esc(r.code) + '</span>';
+  if (r && S.solo) h += '<span class="chip green">സോളോ</span>';
+  if (isAdmPhone()) h += '<span class="chip gold" title="സൂപ്പർ അഡ്മിൻ">👑</span>';
+  else if (isSub()) h += '<span class="chip gold" title="അഡ്മിൻ">🛡️</span>';
+  h += '<button class="tw-mute" data-act="toggleMute" title="ശബ്ദം">' + (S.muted ? '🔇' : '🔊') + '</button>';
+  $('#topRight').innerHTML = h;
+}
+
+function setPicker(selected, canPick, act) {
+  return E.listSets(QS).filter(function (grp) { return grp.type.key === 'OPTIONAL QUESTIONS' || grp.sets.length; }).map(function (grp) {
+    var h = '<div class="setgrp"><div class="setgrp-h">' + esc(grp.type.ml) + '</div>';
+    h += grp.sets.filter(function (s) { return T.playable(QS, s.name); }).map(function (s) {
+      return '<button class="setbtn' + (s.name === selected ? ' sel' : '') + '"' + (canPick ? ' data-act="' + act + '" data-set="' + esc(s.name) + '"' : ' disabled') + '>' + (s.name === selected ? '✓ ' : '') + esc(s.name) + ' <small>(' + T.pool(QS, s.name).length + ' ചോദ്യം)</small></button>';
+    }).join('');
+    h += grp.sets.filter(function (s) { return !T.playable(QS, s.name); }).map(function (s) { return '<div class="soon">' + esc(s.name) + ' · ഉടൻ വരുന്നു (' + Math.min(s.count, E.SET_SIZE) + '/' + E.SET_SIZE + ')</div>'; }).join('');
+    if (!grp.sets.length) h += '<div class="soon">ഉടൻ വരുന്നു</div>';
+    return h + '</div>';
+  }).join('');
+}
+
+function rulesHtml() {
+  return '<details class="card rules"><summary><b>🪖 Tank War കളിക്കുന്ന വിധം</b></summary><ul>' +
+    '<li>⚔️ <b>Battle Royale:</b> Team vs Team അല്ല, എല്ലാവരും പരസ്പരം പോരാടും! ഓരോ ടാങ്കിനെ പൊട്ടിക്കുമ്പോഴും <b>+10 പോയിന്റ്</b>.</li>' +
+    '<li>🎯 <b>ടാർഗെറ്റ് തിരഞ്ഞെടുക്കൽ:</b> <b>🟢 Free</b> ആയ ആളിനെയോ, നിങ്ങളെ ഉന്നം വെച്ചിരിക്കുന്ന ആളിനെയോ (<b>Counter-Target</b>) മാത്രമേ ടാർഗെറ്റ് ചെയ്യാൻ പറ്റൂ. ഇപ്പോൾ ടൈപ്പ് ചെയ്യുന്ന (<b>⌨️ Busy</b>) ആളിനെ ടാർഗെറ്റ് ചെയ്യാൻ പറ്റില്ല.</li>' +
+    '<li>⌨️ <b>കൃത്യമായ ടൈപ്പിംഗ്:</b> ടാർഗെറ്റ് സെലക്ട് ചെയ്താൽ ചോദ്യവും ശരിയുത്തരവും സ്ക്രീനിൽ വരും. <b>ഒരു അക്ഷരമോ ചിഹ്നമോ English Capital/Small letter-ഓ തെറ്റാതെ</b> രണ്ടും ടൈപ്പ് ചെയ്ത് <b>🚀 Shoot Target</b> അടിക്കുക. Copy-Paste ബ്ലോക്ക് ആയിരിക്കും!</li>' +
+    '<li>💥 <b>1-Hit Kill &amp; 5s Shield:</b> ഷൂട്ട് കൊണ്ടാൽ ടാർഗെറ്റ് ഒറ്റ ഷോട്ടിൽ പൊട്ടിത്തെറിക്കും! പൊട്ടിച്ച ആൾക്കും, ടാർഗെറ്റ് പൊട്ടിപ്പോയി Reset ആയ ആൾക്കും <b>5 സെക്കൻഡ് 🛡️ Shield</b> കിട്ടും.</li>' +
+    '<li>🏆 <b>വിജയി:</b> 1 ടാങ്ക് മാത്രം ബാക്കിയാകുമ്പോൾ (അല്ലെങ്കിൽ അഡ്മിൻ <b>🏁 ഗെയിം അവസാനിപ്പിക്കുക</b> അമർത്തുമ്പോൾ) കളി അവസാനിക്കും. <b>ഏറ്റവും കൂടുതൽ പോയിന്റ് നേടിയ ആൾ വിന്നർ!</b></li>' +
+    '<li>📝 റിപ്പയർ റാലിയിലെ അതേ <b>Shared Question Sets</b>, അഡ്മിൻ <b>🎮 ഞാനും കളിക്കുന്നു</b>, <b>Late Join</b> സൗകര്യങ്ങൾ എല്ലാം ഇവിടെയുമുണ്ട്.</li></ul></details>';
+}
+function academyBtn() { return '<a class="btn gold academy" href="' + ACADEMY + '" target="_blank" rel="noopener">🎓 Zaman Smartphone Repair Academy-യിൽ ചേരൂ</a>'; }
+
+// ------------------------------------------------------------ Home Screen
+function renderHome() {
+  var ses = LS.get('ztw_session'), solo = LS.get('ztw_solo'), name = LS.get('zrr_name', ''), phone = LS.get('zrr_phone', '');
+  var pre = (new URLSearchParams(location.search)).get('room') || '';
+  homeSel();
+  var keepName = $('#nameIn') ? $('#nameIn').value : null, keepPh = $('#phoneIn') ? $('#phoneIn').value : null, nb = LS.get('ztw_bots', 3);
+  var h = '';
+  var mks = mkSes();
+  h += '<div class="card addq"><h3>📝 ചോദ്യം ചേർക്കുക</h3><p class="mut">റിപ്പയർ റാലിയിലെ അതേ ചോദ്യ ശേഖരം. ഇവിടെ ചേർക്കുന്നത് റാലിയിലും, റാലിയിൽ ചേർക്കുന്നത് ഇവിടെയും വരും. ' + (isAdmPhone() ? '👑 സൂപ്പർ അഡ്മിൻ തുറന്നിട്ടുണ്ട്.' : isSub() ? '🛡️ ' + esc(saSes().n) + ': അഡ്മിൻ.' : mks ? '✍️ ' + esc(mks.n) + ': ചോദ്യം ഉണ്ടാക്കുന്ന ആൾ.' : 'അൻവർ തന്ന ഫോൺ + PIN വേണം.') + '</p>' + customProgress(true) +
+    (mks && !isRoomAdmPhone() ? '<button class="btn gold" data-act="view" data-v="maker">✍️ എന്റെ ചോദ്യങ്ങൾ</button>' : '<button class="btn gold" data-act="editor">' + (isAdmPhone() ? '👑 സൂപ്പർ അഡ്മിൻ' : isSub() ? '🛡️ അഡ്മിൻ മെനു' : '📝 ചോദ്യം ചേർക്കുക / ലോഗിൻ') + '</button>') + '</div>';
+  if (ses && ses.code && !ses.left && db) h += '<div class="card rejoin"><b>🔁 നിങ്ങളുടെ റൂം: ' + esc(ses.code) + '</b><button class="btn" data-act="rejoin">തിരികെ കളിയിലേക്ക്</button><button class="btn sec sm" data-act="forget" style="margin-top:8px">മറക്കുക</button></div>';
+  if (solo && solo.status === 'playing') h += '<div class="card rejoin"><b>🔁 സോളോ യുദ്ധം പാതിയിലാണ്</b><button class="btn" data-act="resumeSolo">സോളോ തുടരുക</button></div>';
+  h += '<div class="card joinf"><label class="lbl">നിങ്ങളുടെ പേര്</label><input id="nameIn" maxlength="20" placeholder="ഉദാ: അൻവർ" value="' + esc(name) + '">' +
+    '<label class="lbl">മൊബൈൽ നമ്പർ (10 അക്കം)</label><input id="phoneIn" type="tel" inputmode="numeric" maxlength="14" autocomplete="tel-national" placeholder="ഉദാ: 98xxxxxxxx" value="' + esc(phone) + '">' +
+    '<p class="small">റൂമിൽ കളിക്കാൻ പേരും നമ്പറും വേണം (OTP ഇല്ല). നമ്പർ അഡ്മിന് മാത്രം കാണാം.' + (isRoomAdmPhone() ? ' 🛡️ അഡ്മിന് നമ്പർ വേണ്ട.' : '') + '</p>' +
+    '<button class="btn" data-act="create">🪖 പുതിയ Tank War റൂം ഉണ്ടാക്കുക</button>' +
+    '<div class="or">അല്ലെങ്കിൽ</div><label class="lbl">റൂം കോഡ്</label><div class="row"><input id="codeIn" maxlength="6" placeholder="ABC123" value="' + esc(pre) + '" style="text-transform:uppercase"><button class="btn blue" data-act="join" style="margin:0;flex:none;width:auto">ജോയിൻ</button></div>' +
+    '<button class="btn sec sm" data-act="joinSpec" style="margin-top:8px">👀 കാണിയായി മാത്രം ജോയിൻ</button></div>';
+  h += '<div class="card"><h3>🤖 സോളോ പ്രാക്ടീസ് (കമ്പ്യൂട്ടർ ടാങ്കുകളോട്)</h3><p class="mut">കമ്പ്യൂട്ടർ ടാങ്കുകളോട് പരസ്പരം വെടിവെച്ച് Tank War പ്രാക്ടീസ് ചെയ്യാം!</p>' +
+    '<label class="lbl">കമ്പ്യൂട്ടർ ടാങ്കുകൾ (1–10)</label><select id="soloBots">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (i) { return '<option value="' + i + '"' + (i === nb ? ' selected' : '') + '>' + i + '</option>'; }).join('') + '</select>' +
+    '<label class="lbl">ചോദ്യ സെറ്റ് (റിപ്പയർ റാലിയിലെ അതേ സെറ്റുകൾ)</label>' + setPicker(S.homeSet, true, 'homeSet') + '<p class="small">തിരഞ്ഞെടുത്തത്: <b>' + esc(S.homeSet || '—') + '</b></p>' +
+    '<button class="btn gold" data-act="solo">🚀 സോളോ യുദ്ധം തുടങ്ങുക</button></div>';
+  h += rulesHtml() + academyBtn() + '<p class="small foot">© Zaman Enterprises, Valanchery · Tank War v' + APP_V + '</p>';
+  $('#home').innerHTML = h;
+  if (keepName !== null && $('#nameIn')) $('#nameIn').value = keepName;
+  if (keepPh !== null && $('#phoneIn')) $('#phoneIn').value = keepPh;
+}
+
+// ------------------------------------------------------------ Lobby Screen
+function renderLobby() {
+  var r = S.room, me = r.players[S.me] || {}, admin = amAdmin(), racers = T.racerIds(r);
+  var specs = Object.keys(r.players).filter(function (id) { return !r.players[id].out && r.players[id].role !== 'r' && id !== r.adm; });
+  var link = baseUrl() + '?room=' + r.code;
+  var h = '<div class="card center"><div class="mut">Tank War റൂം കോഡ്</div><div class="code">' + esc(r.code) + '</div>' +
+    '<div class="row"><button class="btn sec sm" data-act="copyLink">🔗 ലിങ്ക് കോപ്പി</button><a class="btn sec sm" href="https://wa.me/?text=' + encodeURIComponent('Zaman Tank War-ൽ യുദ്ധത്തിന് വരൂ! റൂം കോഡ്: ' + r.code + ' ' + link) + '" target="_blank" rel="noopener">WhatsApp</a></div>' +
+    '<button class="btn sec sm" data-act="myLink" style="margin-top:8px">🔑 എന്റെ റീജോയിൻ ലിങ്ക്</button></div>';
+  h += '<div class="card"><h3>🪖 ടാങ്കുകൾ (' + racers.length + '/' + T.MAX_TANKS + ')</h3>' + racers.map(function (id) {
+    var p = r.players[id];
+    return '<div class="prow"><span class="dot" style="background:' + col(p.col) + '"></span><span class="pn">' + esc(p.name) + (id === S.me ? ' (ഞാൻ)' : '') + (admin && p.ph ? '<small class="ph">📱 ' + esc(phTxt(p.ph)) + '</small>' : '') + '</span>' + (p.online ? '' : '<span class="tag">ഓഫ്‌ലൈൻ</span>') + (admin && id !== r.adm ? '<button class="btn sec sm kick" data-act="kick" data-id="' + esc(id) + '">നീക്കുക</button>' : '') + '</div>';
+  }).join('') + (racers.length < 2 ? '<p class="mut">കുറഞ്ഞത് 2 ടാങ്കുകൾ വേണം. കോഡ് കൂട്ടുകാർക്ക് അയക്കൂ.</p>' : '') + '</div>';
+  if (r.adm) h += '<div class="card"><div class="prow"><span class="pn">🛡️ ' + esc(nm(r.adm)) + (r.adm === S.me ? ' (ഞാൻ)' : '') + '</span>' + (r.ap ? '<span class="tag gold">അഡ്മിൻ · 🎮 കളിക്കുന്നു</span>' : '<span class="tag gold">അഡ്മിൻ · നിയന്ത്രണം മാത്രം</span>') + '</div></div>';
+  if (specs.length) h += '<div class="card"><h3>👀 കാണികൾ (' + specs.length + ')</h3>' + specs.map(function (id) { var p = r.players[id]; return '<div class="prow"><span class="pn">' + esc(p.name) + (id === S.me ? ' (ഞാൻ)' : '') + '</span>' + (admin ? '<button class="btn sec sm kick" data-act="kick" data-id="' + esc(id) + '">നീക്കുക</button>' : '') + '</div>'; }).join('') + '</div>';
+  if (!admin && S.me !== r.adm) h += '<div class="card">' + (me.role === 'r' ? '<button class="btn sec" data-act="role" data-r="s">👀 കാണിയായി മാറുക</button>' : (racers.length < T.MAX_TANKS ? (T.validPh(me.ph) ? '' : '<label class="lbl">കളിക്കാൻ മൊബൈൽ നമ്പർ (10 അക്കം)</label><input id="lobPh" type="tel" inputmode="numeric" maxlength="14" value="' + esc(LS.get('zrr_phone', '')) + '">') + '<button class="btn" data-act="role" data-r="r">🪖 ടാങ്ക് എടുത്ത് ചേരുക</button>' : '<p class="mut">ടാങ്കുകൾ നിറഞ്ഞു.</p>')) + '</div>';
+  h += apHtml(r);
+  h += '<div class="card"><h3>📚 ചോദ്യ സെറ്റ്</h3>' + setPicker(r.set, admin, 'roomSet') + '<p class="small">തിരഞ്ഞെടുത്തത്: <b>' + esc(r.set) + '</b></p></div>';
+  if (admin) {
+    h += (isAdmPhone() ? '<button class="btn sec" data-act="addqRace">➕ ചോദ്യം ചേർക്കുക</button>' : '') +
+      '<button class="btn gold" data-act="start"' + (racers.length < 2 ? ' disabled' : '') + '>🚀 ടാങ്ക് യുദ്ധം തുടങ്ങുക</button>' +
+      (racers.length < 2 ? '<p class="small center">കുറഞ്ഞത് 2 കളിക്കാർ വേണം</p>' : '');
+  } else if (!r.adm) {
+    h += '<div class="card wait">🛡️ അഡ്മിൻ ഇതുവരെ റൂമിൽ ഇല്ല.' + (canClaim(r) ? '<button class="btn" data-act="claimRoom">🛡️ ഞാൻ അഡ്മിൻ</button>' : '') + '</div>';
+  } else {
+    h += '<div class="card wait">⏳ അഡ്മിൻ (' + esc(nm(r.adm)) + ') കളി തുടങ്ങാൻ കാത്തിരിക്കുന്നു…' + (isAdmPhone() && canClaim(r) ? '<button class="btn sec sm" data-act="claimRoom" style="margin-top:8px">👑 ഈ റൂം ഞാൻ ഏറ്റെടുക്കാം</button>' : '') + '</div>';
+  }
+  h += rulesHtml() + '<button class="btn sec" data-act="leave">റൂം വിടുക</button>';
+  $('#lobby').innerHTML = h;
+}
+
+// ------------------------------------------------------------ Active Battle Screen (IME-safe split DOM!)
+function ensureGameShell() {
+  var gEl = $('#game');
+  if (!gEl.querySelector('#twTopDyn')) {
+    gEl.innerHTML = '<div id="twTopDyn"></div><div id="twStationSlot"></div><div id="twArenaDyn"></div>';
+  }
+}
+
+function renderGame() {
+  ensureGameShell();
+  var r = S.room, g = r.g, now = serverNow(), locNow = Date.now(), admin = amAdmin();
+  var ts = g.tanks || {}, myT = ts[S.me], lb = T.leaderboard(r);
+  var attackers = T.targetingMe(r, S.me);
+
+  // 1) Top dynamic area: Live Points Leaderboard + Target Alert + FX + Shield + Notice + Late Join Banner
+  var topH = '';
+  ljToast(r);
+  topH += ljJoinedHtml(r);
+
+  // Live Points Leaderboard Strip
+  topH += '<div class="tw-lb" aria-label="ലൈവ് പോയിന്റ് ലീഡർബോർഡ്"><span class="tw-lb-title">🏆 LIVE:</span>' +
+    lb.map(function (id, idx) {
+      var t = ts[id];
+      return '<span class="tw-lb-item' + (idx === 0 && t.pts > 0 ? ' top1' : '') + (id === S.me ? ' me' : '') + (t.alive ? '' : ' dead') + '">' +
+        '<span>#' + (idx + 1) + '</span><span>' + esc(nm(id)) + '</span><span class="tw-lb-pts">' + (t.pts || 0) + 'pt</span></span>';
+    }).join('') + '</div>';
+
+  // Shot Explosion FX banner
+  if (S.fxShot && locNow < S.fxUntil) {
+    topH += '<div class="tw-fx">🚀💥 <b>' + esc(S.fxShot.byName) + '</b> ➔ <b>' + esc(S.fxShot.targetName) + '</b> പൊട്ടിത്തെറിച്ചു! (+' + T.KILL_PTS + ' pts)</div>';
+  }
+
+  // Target Alert Banner (with 1-tap Counter-Target button!)
+  if (myT && myT.alive && attackers.length) {
+    topH += '<div class="tw-alert">' + attackers.map(function (aid) {
+      var alreadyAiming = myT.status === 'busy' && myT.target === aid;
+      return '<div class="tw-alert-row"><span class="tw-alert-txt">⚠️ ' + esc(nm(aid)) + ' നിങ്ങളെ ഉന്നം വെച്ചിട്ടുണ്ട്!</span>' +
+        (alreadyAiming ? '<span class="tag gold">🎯 തിരിച്ച് ഉന്നം വെച്ചു</span>' : '<button class="btn" data-act="pickTarget" data-id="' + esc(aid) + '">🎯 തിരിച്ച് ഉന്നം വെക്കുക</button>') + '</div>';
+    }).join('') + '</div>';
+  }
+
+  // My Active Shield Bar
+  if (myT && myT.alive && (myT.shieldUntil || 0) > now) {
+    var shLeft = Math.ceil((myT.shieldUntil - now) / 1000);
+    topH += '<div class="tw-shield-bar"><span>🛡️ നിങ്ങൾക്ക് Shield ഉണ്ട്! ആരും Shoot ചെയ്യാൻ പറ്റില്ല</span><b>' + shLeft + 's</b></div>';
+  }
+
+  // Reset Notice
+  if (S.noticeMsg && locNow < S.noticeUntil) {
+    topH += '<div class="tw-notice">' + esc(S.noticeMsg) + '</div>';
+  }
+
+  // Spectator / Eliminated Status
+  if (myT && !myT.alive) {
+    topH += '<div class="card warn center">💥 <b>നിങ്ങളുടെ ടാങ്ക് പൊട്ടിത്തെറിച്ചു!</b><div class="small">ബാക്കി യുദ്ധം ലൈവായി കാണാം · നിങ്ങളുടെ പോയിന്റ്: <b>' + (myT.pts || 0) + ' pts</b> (' + (myT.kills || 0) + ' kills)</div></div>';
+  } else if (!myT && !admin) {
+    topH += '<div class="card center">👀 <b>കാണിയായി ലൈവ് യുദ്ധം കാണുന്നു</b></div>';
+  }
+  $('#twTopDyn').innerHTML = topH;
+
+  // 2) Typing Station Slot (ONLY rebuild DOM when typingKey changes so Android Malayalam IME NEVER breaks!)
+  var wantKey = (myT && myT.alive && myT.status === 'busy' && myT.target) ? (r.code + ':' + r.gn + ':' + myT.target + ':' + myT.qi) : '';
+  var stSlot = $('#twStationSlot');
+  if (wantKey !== S.typingKey) {
+    S.typingKey = wantKey;
+    S.typedQ = ''; S.typedA = ''; S.lastProgSent = -1;
+    if (wantKey) {
+      var qa = T.questionFor(r, S.me, QS);
+      stSlot.innerHTML = buildStationHtml(myT.target, qa);
+      bindStationAntiCheat();
+      updateTypingUi();
+    } else if (myT && myT.alive) {
+      stSlot.innerHTML = '<div class="card center" style="border-color:rgba(74,222,128,.4)">🟢 <b>നിങ്ങൾ Free ആണ്!</b><div class="small">താഴെ നിന്ന് <b>🟢 Free</b> ആയ ഒരു ടാങ്കിനെ തൊട്ട് Target ആക്കൂ!</div></div>';
+    } else {
+      stSlot.innerHTML = '';
+    }
+  } else if (wantKey) {
+    updateTypingUi();
+  }
+
+  // 3) Arena Tanks Grid + Battle Feed + Late Join + Admin Controls
+  var aliveCount = T.aliveIds(r).length;
+  var arH = '<div class="tw-arena-head"><h3>🪖 യുദ്ധക്കളം (' + aliveCount + ' ജീവനോടെ)</h3><span class="small">1 Kill = +' + T.KILL_PTS + ' pts</span></div>';
+  arH += '<div class="tw-grid">' + lb.map(function (id) {
+    var t = ts[id], isMe = id === S.me, shielded = t.alive && (t.shieldUntil || 0) > now;
+    var shSec = shielded ? Math.ceil((t.shieldUntil - now) / 1000) : 0;
+    var isMyTarget = myT && myT.alive && myT.status === 'busy' && myT.target === id;
+    var isTargetingMe = myT && myT.alive && t.alive && t.status === 'busy' && t.target === S.me;
+    var canPick = myT && myT.alive && !isMe && T.canSelectTarget(r, S.me, id);
+    var cls = 'tw-tank' + (isMe ? ' me' : '') + (isMyTarget ? ' targeted' : '') + (isTargetingMe ? ' attacker' : '') + (shielded ? ' shielded' : '') + (t.alive ? '' : ' dead');
+
+    var badge = !t.alive ? '<span class="tw-st-badge dead">💥 ഔട്ട്</span>'
+      : (t.status === 'busy' ? '<span class="tw-st-badge busy">⌨️ Busy</span>' : '<span class="tw-st-badge free">🟢 Free</span>');
+    var shBadge = shielded ? '<span class="tw-st-badge shield">🛡️ ' + shSec + 's</span>' : '';
+
+    var btn = '';
+    if (myT && myT.alive && !isMe && t.alive) {
+      if (isMyTarget) btn = '<button class="tw-pick-btn active" disabled>🎯 നിങ്ങളുടെ ടാർഗെറ്റ്</button>';
+      else if (isTargetingMe) btn = '<button class="tw-pick-btn counter" data-act="pickTarget" data-id="' + esc(id) + '">🎯 തിരിച്ച് ഉന്നം വെക്കുക</button>';
+      else if (canPick) btn = '<button class="tw-pick-btn" data-act="pickTarget" data-id="' + esc(id) + '">🎯 Target ആക്കുക</button>';
+      else btn = '<button class="tw-pick-btn locked" disabled>🔒 ടൈപ്പ് ചെയ്യുന്നു</button>';
+    }
+
+    return '<div class="' + cls + '">' +
+      '<div class="tw-tank-top"><span class="tw-tank-name">' + esc(nm(id)) + (isMe ? ' (ഞാൻ)' : '') + '</span><span class="tw-tank-pts">⭐ ' + (t.pts || 0) + ' · 💥' + (t.kills || 0) + '</span></div>' +
+      '<div class="tw-tank-svg">' + (shielded ? '<span class="tw-shield-ring"></span>' : '') + tankSvg(col(pcol(id)), !t.alive, shielded, 74) + '</div>' +
+      '<div class="tw-badges">' + badge + shBadge + '</div>' +
+      (t.alive && t.status === 'busy' && t.target ? '<div class="tw-aim-line">🎯 ഉന്നം: <b>' + esc(nm(t.target)) + '</b></div>' : '<div class="tw-aim-line">' + (t.alive ? 'തയ്യാറായി നിൽക്കുന്നു' : 'പൊട്ടിത്തെറിച്ചു') + '</div>') +
+      (t.alive ? '<div class="tw-pbar-lbl"><span>ടൈപ്പിംഗ്</span><span>' + (t.prog || 0) + '%</span></div><div class="tw-pbar"><i style="width:' + (t.prog || 0) + '%"></i></div>' : '') +
+      btn + '</div>';
+  }).join('') + '</div>';
+
+  // Live Battle Feed
+  if (g.feed && g.feed.length) {
+    arH += '<div class="tw-feed"><h4>📡 ലൈവ് യുദ്ധ വിവരങ്ങൾ</h4>' + g.feed.slice(0, 6).map(function (f) {
+      return '<div class="tw-feed-item ' + esc(f.k || '') + '">' + esc(f.text) + '</div>';
+    }).join('') + '</div>';
+  }
+
+  // Late join panels
+  arH += ljAdminHtml(r) + ljSpecHtml(r);
+
+  // Admin Controls (End Game Early by Points + Back to Lobby)
+  if (admin) {
+    arH += '<div class="card tw-adm-card"><h3>🛡️ അഡ്മിൻ കൺട്രോൾ</h3>' +
+      '<button class="btn tw-end-btn" data-act="endGame">🏁 ഗെയിം അവസാനിപ്പിക്കുക (പോയിന്റ് വിന്നർ)</button>' +
+      (S.solo ? '' : '<button class="btn sec sm" data-act="reset" style="margin-top:8px">⏹️ ലോബിയിലേക്ക് മടങ്ങുക</button>') +
+      '</div>';
+    if (!S.solo) arH += takeoverHtml();
+  }
+  arH += '<button class="btn sec" data-act="leave">' + (S.solo ? 'സോളോ നിർത്തുക' : 'റൂം വിടുക') + '</button>';
+  $('#twArenaDyn').innerHTML = arH;
+}
+
+function buildStationHtml(targetId, qa) {
+  if (!qa) return '<div class="card warn">ചോദ്യം ലോഡ് ആകുന്നു…</div>';
+  return '<div class="tw-station">' +
+    '<div class="tw-st-head"><span class="tw-st-target">🎯 ടാർഗെറ്റ്: ' + esc(nm(targetId)) + '</span><span class="tw-st-prog" id="twMyProg">0%</span></div>' +
+    (qa.img ? imgHtml(qa.img) : '') +
+    '<div class="tw-refbox tw-nocopy" id="twQRef"><div class="lbl-tag">ചോദ്യം (കൃത്യമായി ടൈപ്പ് ചെയ്യുക)</div><div id="twQDiff">' + diffHtml('', qa.q) + '</div></div>' +
+    '<textarea id="twQIn" class="tw-input" rows="2" placeholder="മുകളിലെ ചോദ്യം അതേപടി ടൈപ്പ് ചെയ്യുക..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>' +
+    '<div class="tw-hint-exact" id="twQHint"><span>Capital/Small, ചിഹ്നം ഒന്നും മാറരുത്</span><span>0 / ' + qa.q.length + '</span></div>' +
+    '<div class="tw-refbox ans tw-nocopy" id="twARef"><div class="lbl-tag">ശരിയുത്തരം (കൃത്യമായി ടൈപ്പ് ചെയ്യുക)</div><div id="twADiff">' + diffHtml('', qa.a) + '</div></div>' +
+    '<textarea id="twAIn" class="tw-input" rows="1" placeholder="മുകളിലെ ഉത്തരം അതേപടി ടൈപ്പ് ചെയ്യുക..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>' +
+    '<div class="tw-hint-exact" id="twAHint"><span>Copy-Paste ബ്ലോക്ക് ആണ്</span><span>0 / ' + qa.a.length + '</span></div>' +
+    '<div class="tw-shoot-row"><button class="tw-shoot-btn" id="twShootBtn" data-act="shoot" disabled>🚀 Shoot Target</button>' +
+    '<button class="btn sec tw-cancel-btn" data-act="cancelTarget" title="ടാർഗെറ്റ് മാറ്റുക">✖️ മാറ്റുക</button></div>' +
+    '</div>';
+}
+
+function bindStationAntiCheat() {
+  var block = function (e) { e.preventDefault(); toast('🚫 Copy-Paste അനുവദിക്കില്ല! സ്വയം ടൈപ്പ് ചെയ്യുക'); return false; };
+  ['twQRef', 'twARef', 'twQIn', 'twAIn'].forEach(function (id) {
+    var el = $('#' + id); if (!el) return;
+    ['copy', 'cut', 'paste', 'drop', 'dragstart', 'contextmenu'].forEach(function (ev) { el.addEventListener(ev, block); });
+  });
+  ['twQIn', 'twAIn'].forEach(function (id) {
+    var el = $('#' + id); if (!el) return;
+    el.addEventListener('compositionstart', function () { S.composing = true; });
+    el.addEventListener('compositionend', function () { S.composing = false; onTypingInput(); });
+    el.addEventListener('input', onTypingInput);
+    el.addEventListener('keydown', function (e) {
+      if ((e.ctrlKey || e.metaKey) && /^(c|v|x|a)$/i.test(e.key)) { e.preventDefault(); toast('🚫 Copy-Paste ബ്ലോക്ക് ആണ്!'); }
+    });
+  });
+}
+
+function onTypingInput() {
+  var qi = $('#twQIn'), ai = $('#twAIn');
+  if (qi) S.typedQ = qi.value;
+  if (ai) S.typedA = ai.value;
+  updateTypingUi();
+}
+
+function updateTypingUi() {
+  var r = S.room; if (!r || r.status !== 'playing' || !r.g) return;
+  var myT = r.g.tanks && r.g.tanks[S.me];
+  if (!myT || !myT.alive || myT.status !== 'busy') return;
+  var qa = T.questionFor(r, S.me, QS); if (!qa) return;
+  var tq = S.typedQ || '', ta = S.typedA || '';
+  var mq = matchedPrefixLen(tq, qa.q), ma = matchedPrefixLen(ta, qa.a);
+  var qExact = tq === qa.q, aExact = ta === qa.a;
+  var qErr = tq.length > mq, aErr = ta.length > ma;
+  var pct = computeTypingProgress(tq, ta, qa);
+
+  var qd = $('#twQDiff'); if (qd) qd.innerHTML = diffHtml(tq, qa.q);
+  var ad = $('#twADiff'); if (ad) ad.innerHTML = diffHtml(ta, qa.a);
+  var mp = $('#twMyProg'); if (mp) mp.textContent = pct + '%';
+
+  var qi = $('#twQIn');
+  if (qi) { qi.classList.toggle('match', qExact); qi.classList.toggle('mismatch', qErr); }
+  var ai = $('#twAIn');
+  if (ai) { ai.classList.toggle('match', aExact); ai.classList.toggle('mismatch', aErr); }
+
+  var qh = $('#twQHint');
+  if (qh) qh.innerHTML = (qExact ? '<span class="ok">✅ ചോദ്യം 100% ശരി!</span>' : qErr ? '<span class="err">❌ അക്ഷരം/Capital തെറ്റി (ചുവപ്പിൽ നോക്കൂ)</span>' : '<span>Capital/Small, ചിഹ്നം ശ്രദ്ധിക്കുക</span>') + '<span>' + mq + ' / ' + qa.q.length + '</span>';
+  var ah = $('#twAHint');
+  if (ah) ah.innerHTML = (aExact ? '<span class="ok">✅ ഉത്തരം 100% ശരി!</span>' : aErr ? '<span class="err">❌ അക്ഷരം/Capital തെറ്റി (ചുവപ്പിൽ നോക്കൂ)</span>' : '<span>Copy-Paste ബ്ലോക്ക് ആണ്</span>') + '<span>' + ma + ' / ' + qa.a.length + '</span>';
+
+  var tgt = r.g.tanks[myT.target], now = serverNow();
+  var shLeft = tgt && tgt.alive && (tgt.shieldUntil || 0) > now ? Math.ceil((tgt.shieldUntil - now) / 1000) : 0;
+  var btn = $('#twShootBtn');
+  if (btn) {
+    var ready = qExact && aExact && tgt && tgt.alive && shLeft === 0;
+    btn.disabled = !ready;
+    btn.classList.toggle('ready', ready);
+    if (qExact && aExact && shLeft > 0) btn.textContent = '🛡️ Shield (' + shLeft + 's)... കാത്തിരിക്കൂ';
+    else if (ready) btn.textContent = '🚀 Shoot ' + nm(myT.target) + '!';
+    else btn.textContent = '🚀 Shoot Target (' + pct + '%)';
+  }
+  pushProgress(pct, qExact && aExact);
+}
+
+// ------------------------------------------------------------ Result / Victory Screen
+function renderResult() {
+  var r = S.room, g = r.g || {}, admin = amAdmin(), ts = g.tanks || {};
+  var rank = (g.rank && g.rank.length) ? g.rank : T.leaderboard(r);
+  var w = g.winner || rank[0], wt = w ? ts[w] : null;
+  var reasonTxt = g.endReason === 'admin' ? 'അഡ്മിൻ കളി അവസാനിപ്പിച്ചു · ഏറ്റവും കൂടുതൽ പോയിന്റ് നേടിയ ആൾ വിന്നർ!' : '1 ടാങ്ക് മാത്രം ബാക്കിയായി · ഏറ്റവും കൂടുതൽ പോയിന്റ് നേടിയ ആൾ വിന്നർ!';
+
+  var h = '<div class="card tw-win-card"><div class="tw-win-trophy">🏆</div>' +
+    (w ? '<h2>' + esc(w === S.me ? 'നിങ്ങൾ ജയിച്ചു!' : nm(w) + ' ജയിച്ചു!') + '</h2><p><b>' + ((wt && wt.pts) || 0) + ' പോയിന്റ്</b> · 💥 ' + ((wt && wt.kills) || 0) + ' ടാങ്ക് പൊട്ടിച്ചു</p>' : '<h2>കളി കഴിഞ്ഞു</h2>') +
+    '<p class="small">' + esc(reasonTxt) + '</p></div>';
+
+  h += '<div class="card"><h3>📊 ഫൈനൽ പോയിന്റ് ലീഡർബോർഡ്</h3>' + rank.map(function (id, i) {
+    var t = ts[id] || {};
+    var medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : (i + 1);
+    return '<div class="tw-rank-row' + (i === 0 ? ' first' : '') + '">' +
+      '<span class="tw-rank-pos">' + medal + '</span>' +
+      '<span class="dot" style="background:' + col(pcol(id)) + '"></span>' +
+      '<span class="pn">' + esc(nm(id)) + (id === S.me ? ' (ഞാൻ)' : '') + (t.alive ? ' <span class="tag">🟢 ജീവനോടെ</span>' : '') + '</span>' +
+      '<span class="tw-rank-meta"><b>' + (t.pts || 0) + ' pts</b><br>💥 ' + (t.kills || 0) + ' kills</span></div>';
+  }).join('') + '</div>';
+
+  if (S.solo) h += '<button class="btn gold" data-act="soloAgain">▶ വീണ്ടും കളിക്കുക</button>';
+  else if (admin) h += '<button class="btn gold" data-act="reset">▶ അടുത്ത കളി (ലോബിയിലേക്ക്)</button>';
+  else h += '<div class="card wait">⏳ അഡ്മിൻ അടുത്ത കളി തുടങ്ങുമ്പോൾ ഇവിടെ കാണാം.</div>';
+  h += academyBtn() + '<button class="btn sec" data-act="leave">' + (S.solo ? 'ഹോമിലേക്ക്' : 'റൂം വിടുക') + '</button>';
+  $('#result').innerHTML = h;
+}
