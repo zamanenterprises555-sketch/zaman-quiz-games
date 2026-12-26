@@ -10,8 +10,8 @@ document.addEventListener('click', function (ev) {
   else if (a === 'forget') { LS.del('ztw_session'); render(); }
   else if (a === 'solo') startSolo();
   else if (a === 'resumeSolo') resumeSolo();
-  else if (a === 'soloAgain') startSolo();
-  else if (a === 'homeSet') { S.homeSet = b.dataset.set; LS.set('ztw_set', S.homeSet); render(); }
+  else if (a === 'soloAgain') { var as = $('#againSet'); if (as && as.value && setOk(as.value)) { S.homeSet = as.value; LS.set('ztw_set105', S.homeSet); } startSolo(); }
+  else if (a === 'homeSet') { S.homeSet = b.dataset.set; LS.set('ztw_set105', S.homeSet); render(); }
   else if (a === 'roomSet') dispatch({ type: 'set', set: b.dataset.set });
   else if (a === 'role') {
     var ph = '';
@@ -127,4 +127,11 @@ function boot() {
   }
 }
 boot();
+
+// v1.0.5: result-screen set dropdowns
+document.addEventListener('change', function (ev) {
+  var t = ev.target; if (!t) return;
+  if (t.id === 'againSet') { if (setOk(t.value)) { S.homeSet = t.value; LS.set('ztw_set105', S.homeSet); } }
+  else if (t.id === 'resSet') { if (S.room && !S.solo && setOk(t.value) && t.value !== S.room.set) dispatch({ type: 'set', set: t.value }); }
+});
 })();

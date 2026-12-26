@@ -1,4 +1,4 @@
-/* Zaman Tank War v1.0.4 - Battle Royale Exact Q&A Typing Quiz
+/* Zaman Tank War v1.0.5 - Battle Royale Exact Q&A Typing Quiz
  * Firebase RTDB: rooms/ (v: 2, gm: 'tw1') - no Firebase rules change needed.
  * SHARED WITH REPAIR RALLY (one question store, both ways): ../rally/questions.js + rallyQ/, rallyImg/,
  * rallySlot/, rallyPend/, rallyAdmin/, rallyProof/, rallyAd/, rallyAdI/, rallySProof/, rallyMk/, rallyMkI/, rallyMProof/.
@@ -16,7 +16,7 @@ var firebaseConfig = {
 };
 var ACADEMY = 'https://zamanenterprises555-sketch.github.io/zaman-smartphone-repair-academy/';
 var ROOMS = 'rooms/', PF = 'w'; // admin proofs: rallyProof/w{CODE}, rallySProof/w{CODE}
-var APP_V = '1.0.4';
+var APP_V = '1.0.5';
 var E = window.Engine, T = window.TW, BASE_QS = (typeof questionSets !== 'undefined') ? questionSets : {}, QS = BASE_QS;
 var db = null;
 try { if (window.firebase) { firebase.initializeApp(firebaseConfig); db = firebase.database(); var emu = null; try { emu = JSON.parse(localStorage.getItem('zrr_emu') || 'null'); } catch (e) {} if (emu && emu.h) db.useEmulator(emu.h, emu.p); } } catch (e) { db = null; }
@@ -51,7 +51,14 @@ function pcol(id) { var p = S.room && S.room.players && S.room.players[id]; retu
 function phTxt(p) { return p ? String(p).replace(/^(\d{5})(\d{5})$/, '$1 $2') : ''; }
 function baseUrl() { return location.origin + location.pathname; }
 function firstPlayable() { var ks = Object.keys(QS); for (var i = 0; i < ks.length; i++) if (T.playable(QS, ks[i])) return ks[i]; return ks[0] || 'OPTIONAL QUESTIONS 1'; }
-function homeSel() { if (!S.homeSet || !T.playable(QS, S.homeSet)) S.homeSet = LS.get('ztw_set') || firstPlayable(); if (!T.playable(QS, S.homeSet)) S.homeSet = firstPlayable(); }
+// v1.0.5: default question choice = all sets mixed
+var ALL = T.ALL_SET;
+function setOk(s) { return !!s && T.playable(QS, s); }
+function homeSel() {
+  if (!S.homeSet || !setOk(S.homeSet)) S.homeSet = LS.get('ztw_set105') || ALL; // old v1.0.4 choice is not reused: All Sets is the new default
+  if (!setOk(S.homeSet)) S.homeSet = setOk(ALL) ? ALL : firstPlayable();
+}
+function setText(s) { return T.setLabel(s) + ' (' + T.pool(QS, s).length + ' ചോദ്യം)'; }
 function myName() { var ip = $('#nameIn'), v = T.cleanName(ip ? ip.value : LS.get('zrr_name', '')); if (v) LS.set('zrr_name', v); return v; }
 function myPhone() { var ip = $('#phoneIn'), v = T.cleanPh(ip ? ip.value : LS.get('zrr_phone', '')); if (v) LS.set('zrr_phone', v); return v; }
 function genCode() { var c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', s = ''; for (var i = 0; i < 6; i++) s += c[Math.floor(Math.random() * c.length)]; return s; }
@@ -820,7 +827,7 @@ function createRoom() {
     if (res[0].exists()) return createRoom();
     homeSel();
     var adm = isRoomAdmPhone();
-    var room = T.newRoom({ code: code, pid: pid, name: name, now: serverNow(), th: res[1], set: S.homeSet || firstPlayable(), adm: adm ? pid : null, ph: adm ? '' : ph, sa: isAdmPhone() ? 1 : 0 });
+    var room = T.newRoom({ code: code, pid: pid, name: name, now: serverNow(), th: res[1], set: S.homeSet || ALL, adm: adm ? pid : null, ph: adm ? '' : ph, sa: isAdmPhone() ? 1 : 0 });
     var u = {}; u[ROOMS + code] = room; if (adm) { S.me = pid; admProof(u, PF + code); }
     return db.ref().update(u).then(function () { connect(code, pid, name, tok, false, adm ? '' : ph); });
   }).catch(function (e) { console.warn(e); toast(/permission/i.test(e && e.message) ? 'റൂം ഉണ്ടാക്കാൻ അനുവാദം കിട്ടിയില്ല. സോളോ കളിക്കാം' : 'റൂം ഉണ്ടാക്കാൻ പറ്റിയില്ല'); });
@@ -941,8 +948,8 @@ var BOT_SPEED = [0.65, 0.8, 0.55, 0.9, 0.72, 0.6, 0.85, 0.5, 0.76, 0.68];
 function startSolo() {
   var name = myName() || 'ഞാൻ';
   var nb = Math.min(10, Math.max(1, +(($('#soloBots') || {}).value || LS.get('ztw_bots', 3))));
-  homeSel(); if (!S.homeSet || !T.playable(QS, S.homeSet)) return toast('കളിക്കാൻ പറ്റുന്ന സെറ്റ് തിരഞ്ഞെടുക്കുക');
-  LS.set('ztw_bots', nb); LS.set('ztw_set', S.homeSet);
+  homeSel(); if (!setOk(S.homeSet)) return toast('കളിക്കാൻ പറ്റുന്ന സെറ്റ് തിരഞ്ഞെടുക്കുക');
+  LS.set('ztw_bots', nb); LS.set('ztw_set105', S.homeSet);
   var t = Date.now(), me = deviceId();
   var room = T.newRoom({ code: 'SOLO', pid: me, name: name, now: t, solo: true, set: S.homeSet });
   for (var i = 1; i <= nb; i++) {
@@ -1128,6 +1135,18 @@ function computeTypingProgress(tq, ta, qa) {
   return pct;
 }
 
+// v1.0.5: compact dropdown: All Sets Shuffled + every playable single set
+function againSelect(selected, id) {
+  var h = '<select id="' + id + '" class="tw-setsel">';
+  h += '<option value="' + ALL + '"' + (T.isAll(selected) ? ' selected' : '') + '>' + esc(setText(ALL)) + '</option>';
+  E.listSets(QS).forEach(function (grp) {
+    grp.sets.filter(function (x) { return T.playable(QS, x.name); }).forEach(function (x) {
+      h += '<option value="' + esc(x.name) + '"' + (x.name === selected ? ' selected' : '') + '>' + esc(setText(x.name)) + '</option>';
+    });
+  });
+  return h + '</select>';
+}
+
 // ------------------------------------------------------------ Render Router
 function show(id) { ['home', 'editor', 'lobby', 'game', 'result'].forEach(function (x) { var el = $('#' + x); if (el) el.hidden = x !== id; }); }
 function render() {
@@ -1155,7 +1174,10 @@ function renderTop() {
 }
 
 function setPicker(selected, canPick, act) {
-  return E.listSets(QS).filter(function (grp) { return grp.type.key === 'OPTIONAL QUESTIONS' || grp.sets.length; }).map(function (grp) {
+  // v1.0.5: All Sets Shuffled on top (default)
+  var allN = T.pool(QS, ALL).length;
+  var top = '<div class="setgrp"><div class="setgrp-h">🔀 എല്ലാ സെറ്റുകളും</div><button class="setbtn allset' + (T.isAll(selected) ? ' sel' : '') + '"' + (canPick && allN ? ' data-act="' + act + '" data-set="' + ALL + '"' : ' disabled') + '>' + (T.isAll(selected) ? '✓ ' : '') + esc(T.ALL_LABEL) + ' <small>(' + allN + ' ചോദ്യം)</small></button></div>';
+  return top + E.listSets(QS).filter(function (grp) { return grp.type.key === 'OPTIONAL QUESTIONS' || grp.sets.length; }).map(function (grp) {
     var h = '<div class="setgrp"><div class="setgrp-h">' + esc(grp.type.ml) + '</div>';
     h += grp.sets.filter(function (s) { return T.playable(QS, s.name); }).map(function (s) {
       return '<button class="setbtn' + (s.name === selected ? ' sel' : '') + '"' + (canPick ? ' data-act="' + act + '" data-set="' + esc(s.name) + '"' : ' disabled') + '>' + (s.name === selected ? '✓ ' : '') + esc(s.name) + ' <small>(' + T.pool(QS, s.name).length + ' ചോദ്യം)</small></button>';
@@ -1198,7 +1220,7 @@ function renderHome() {
     '<button class="btn sec sm" data-act="joinSpec" style="margin-top:8px">👀 കാണിയായി മാത്രം ജോയിൻ</button></div>';
   h += '<div class="card"><h3>🤖 സോളോ പ്രാക്ടീസ് (കമ്പ്യൂട്ടർ ടാങ്കുകളോട്)</h3><p class="mut">കമ്പ്യൂട്ടർ ടാങ്കുകളോട് പരസ്പരം വെടിവെച്ച് Tank War പ്രാക്ടീസ് ചെയ്യാം!</p>' +
     '<label class="lbl">കമ്പ്യൂട്ടർ ടാങ്കുകൾ (1–10)</label><select id="soloBots">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (i) { return '<option value="' + i + '"' + (i === nb ? ' selected' : '') + '>' + i + '</option>'; }).join('') + '</select>' +
-    '<label class="lbl">ചോദ്യ സെറ്റ് (റിപ്പയർ റാലിയിലെ അതേ സെറ്റുകൾ)</label>' + setPicker(S.homeSet, true, 'homeSet') + '<p class="small">തിരഞ്ഞെടുത്തത്: <b>' + esc(S.homeSet || '—') + '</b></p>' +
+    '<label class="lbl">ചോദ്യ സെറ്റ് (റിപ്പയർ റാലിയിലെ അതേ സെറ്റുകൾ)</label>' + setPicker(S.homeSet, true, 'homeSet') + '<p class="small">തിരഞ്ഞെടുത്തത്: <b>' + esc(S.homeSet ? setText(S.homeSet) : '—') + '</b></p>' +
     '<button class="btn gold" data-act="solo">🚀 സോളോ യുദ്ധം തുടങ്ങുക</button></div>';
   h += rulesHtml() + academyBtn() + '<p class="small foot">© Zaman Enterprises, Valanchery · Tank War v' + APP_V + '</p>';
   $('#home').innerHTML = h;
@@ -1222,7 +1244,7 @@ function renderLobby() {
   if (specs.length) h += '<div class="card"><h3>👀 കാണികൾ (' + specs.length + ')</h3>' + specs.map(function (id) { var p = r.players[id]; return '<div class="prow"><span class="pn">' + esc(p.name) + (id === S.me ? ' (ഞാൻ)' : '') + '</span>' + (admin ? '<button class="btn sec sm kick" data-act="kick" data-id="' + esc(id) + '">നീക്കുക</button>' : '') + '</div>'; }).join('') + '</div>';
   if (!admin && S.me !== r.adm) h += '<div class="card">' + (me.role === 'r' ? '<button class="btn sec" data-act="role" data-r="s">👀 കാണിയായി മാറുക</button>' : (racers.length < T.MAX_TANKS ? (T.validPh(me.ph) ? '' : '<label class="lbl">കളിക്കാൻ മൊബൈൽ നമ്പർ (10 അക്കം)</label><input id="lobPh" type="tel" inputmode="numeric" maxlength="14" value="' + esc(LS.get('zrr_phone', '')) + '">') + '<button class="btn" data-act="role" data-r="r">🪖 ടാങ്ക് എടുത്ത് ചേരുക</button>' : '<p class="mut">ടാങ്കുകൾ നിറഞ്ഞു.</p>')) + '</div>';
   h += apHtml(r);
-  h += '<div class="card"><h3>📚 ചോദ്യ സെറ്റ്</h3>' + setPicker(r.set, admin, 'roomSet') + '<p class="small">തിരഞ്ഞെടുത്തത്: <b>' + esc(r.set) + '</b></p></div>';
+  h += '<div class="card"><h3>📚 ചോദ്യ സെറ്റ്</h3>' + setPicker(r.set, admin, 'roomSet') + '<p class="small">തിരഞ്ഞെടുത്തത്: <b>' + esc(setText(r.set)) + '</b></p></div>';
   if (admin) {
     h += (isAdmPhone() ? '<button class="btn sec" data-act="addqRace">➕ ചോദ്യം ചേർക്കുക</button>' : '') +
       '<button class="btn gold" data-act="start"' + (racers.length < 2 ? ' disabled' : '') + '>🚀 ടാങ്ക് യുദ്ധം തുടങ്ങുക</button>' +
@@ -1558,8 +1580,15 @@ function renderResult() {
       '<span class="tw-rank-meta"><b>' + (t.pts || 0) + ' pts</b><br>💥 ' + (t.kills || 0) + ' kills</span></div>';
   }).join('') + '</div>';
 
-  if (S.solo) h += '<button class="btn gold" data-act="soloAgain">▶ വീണ്ടും കളിക്കുക</button>';
-  else if (admin) h += '<button class="btn gold" data-act="reset">▶ അടുത്ത കളി (ലോബിയിലേക്ക്)</button>';
+  // v1.0.5: choose the question set for the next game right on the result screen
+  if (S.solo) {
+    homeSel();
+    h += '<div class="card tw-again-set"><label class="lbl" for="againSet">📚 ചോദ്യ സെറ്റ്</label>' + againSelect(S.homeSet, 'againSet') + '</div>';
+    h += '<button class="btn gold" data-act="soloAgain">▶ വീണ്ടും കളിക്കുക</button>';
+  } else if (admin) {
+    h += '<div class="card tw-again-set"><label class="lbl" for="resSet">📚 അടുത്ത കളിയിലെ ചോദ്യ സെറ്റ്</label>' + againSelect(r.set, 'resSet') + '</div>';
+    h += '<button class="btn gold" data-act="reset">▶ അടുത്ത കളി (ലോബിയിലേക്ക്)</button>';
+  }
   else h += '<div class="card wait">⏳ അഡ്മിൻ അടുത്ത കളി തുടങ്ങുമ്പോൾ ഇവിടെ കാണാം.</div>';
   h += academyBtn() + '<button class="btn sec" data-act="leave">' + (S.solo ? 'ഹോമിലേക്ക്' : 'റൂം വിടുക') + '</button>';
   $('#result').innerHTML = h;
@@ -1626,8 +1655,8 @@ document.addEventListener('click', function (ev) {
   else if (a === 'forget') { LS.del('ztw_session'); render(); }
   else if (a === 'solo') startSolo();
   else if (a === 'resumeSolo') resumeSolo();
-  else if (a === 'soloAgain') startSolo();
-  else if (a === 'homeSet') { S.homeSet = b.dataset.set; LS.set('ztw_set', S.homeSet); render(); }
+  else if (a === 'soloAgain') { var as = $('#againSet'); if (as && as.value && setOk(as.value)) { S.homeSet = as.value; LS.set('ztw_set105', S.homeSet); } startSolo(); }
+  else if (a === 'homeSet') { S.homeSet = b.dataset.set; LS.set('ztw_set105', S.homeSet); render(); }
   else if (a === 'roomSet') dispatch({ type: 'set', set: b.dataset.set });
   else if (a === 'role') {
     var ph = '';
@@ -1743,4 +1772,11 @@ function boot() {
   }
 }
 boot();
+
+// v1.0.5: result-screen set dropdowns
+document.addEventListener('change', function (ev) {
+  var t = ev.target; if (!t) return;
+  if (t.id === 'againSet') { if (setOk(t.value)) { S.homeSet = t.value; LS.set('ztw_set105', S.homeSet); } }
+  else if (t.id === 'resSet') { if (S.room && !S.solo && setOk(t.value) && t.value !== S.room.set) dispatch({ type: 'set', set: t.value }); }
+});
 })();

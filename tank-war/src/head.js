@@ -1,4 +1,4 @@
-/* Zaman Tank War v1.0.4 - Battle Royale Exact Q&A Typing Quiz
+/* Zaman Tank War v1.0.5 - Battle Royale Exact Q&A Typing Quiz
  * Firebase RTDB: rooms/ (v: 2, gm: 'tw1') - no Firebase rules change needed.
  * SHARED WITH REPAIR RALLY (one question store, both ways): ../rally/questions.js + rallyQ/, rallyImg/,
  * rallySlot/, rallyPend/, rallyAdmin/, rallyProof/, rallyAd/, rallyAdI/, rallySProof/, rallyMk/, rallyMkI/, rallyMProof/.
@@ -16,7 +16,7 @@ var firebaseConfig = {
 };
 var ACADEMY = 'https://zamanenterprises555-sketch.github.io/zaman-smartphone-repair-academy/';
 var ROOMS = 'rooms/', PF = 'w'; // admin proofs: rallyProof/w{CODE}, rallySProof/w{CODE}
-var APP_V = '1.0.4';
+var APP_V = '1.0.5';
 var E = window.Engine, T = window.TW, BASE_QS = (typeof questionSets !== 'undefined') ? questionSets : {}, QS = BASE_QS;
 var db = null;
 try { if (window.firebase) { firebase.initializeApp(firebaseConfig); db = firebase.database(); var emu = null; try { emu = JSON.parse(localStorage.getItem('zrr_emu') || 'null'); } catch (e) {} if (emu && emu.h) db.useEmulator(emu.h, emu.p); } } catch (e) { db = null; }
@@ -51,7 +51,14 @@ function pcol(id) { var p = S.room && S.room.players && S.room.players[id]; retu
 function phTxt(p) { return p ? String(p).replace(/^(\d{5})(\d{5})$/, '$1 $2') : ''; }
 function baseUrl() { return location.origin + location.pathname; }
 function firstPlayable() { var ks = Object.keys(QS); for (var i = 0; i < ks.length; i++) if (T.playable(QS, ks[i])) return ks[i]; return ks[0] || 'OPTIONAL QUESTIONS 1'; }
-function homeSel() { if (!S.homeSet || !T.playable(QS, S.homeSet)) S.homeSet = LS.get('ztw_set') || firstPlayable(); if (!T.playable(QS, S.homeSet)) S.homeSet = firstPlayable(); }
+// v1.0.5: default question choice = all sets mixed
+var ALL = T.ALL_SET;
+function setOk(s) { return !!s && T.playable(QS, s); }
+function homeSel() {
+  if (!S.homeSet || !setOk(S.homeSet)) S.homeSet = LS.get('ztw_set105') || ALL; // old v1.0.4 choice is not reused: All Sets is the new default
+  if (!setOk(S.homeSet)) S.homeSet = setOk(ALL) ? ALL : firstPlayable();
+}
+function setText(s) { return T.setLabel(s) + ' (' + T.pool(QS, s).length + ' ചോദ്യം)'; }
 function myName() { var ip = $('#nameIn'), v = T.cleanName(ip ? ip.value : LS.get('zrr_name', '')); if (v) LS.set('zrr_name', v); return v; }
 function myPhone() { var ip = $('#phoneIn'), v = T.cleanPh(ip ? ip.value : LS.get('zrr_phone', '')); if (v) LS.set('zrr_phone', v); return v; }
 function genCode() { var c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', s = ''; for (var i = 0; i < 6; i++) s += c[Math.floor(Math.random() * c.length)]; return s; }

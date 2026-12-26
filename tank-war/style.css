@@ -177,3 +177,8 @@
 .tw-feed-item.bye { color: #fde68a; font-weight: 700; }
 .tw-feed-item.round { color: #93c5fd; font-weight: 700; }
 .tw-feed-item.lock { color: #fdba74; }
+
+/* v1.0.5: result-screen question set dropdown */
+.tw-again-set { text-align: left; }
+.tw-setsel { width: 100%; max-width: 100%; box-sizing: border-box; font-size: 15px; padding: 10px; border-radius: 10px; }
+.setbtn.allset { font-weight: 800; }

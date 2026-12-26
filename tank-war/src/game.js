@@ -54,7 +54,7 @@ function createRoom() {
     if (res[0].exists()) return createRoom();
     homeSel();
     var adm = isRoomAdmPhone();
-    var room = T.newRoom({ code: code, pid: pid, name: name, now: serverNow(), th: res[1], set: S.homeSet || firstPlayable(), adm: adm ? pid : null, ph: adm ? '' : ph, sa: isAdmPhone() ? 1 : 0 });
+    var room = T.newRoom({ code: code, pid: pid, name: name, now: serverNow(), th: res[1], set: S.homeSet || ALL, adm: adm ? pid : null, ph: adm ? '' : ph, sa: isAdmPhone() ? 1 : 0 });
     var u = {}; u[ROOMS + code] = room; if (adm) { S.me = pid; admProof(u, PF + code); }
     return db.ref().update(u).then(function () { connect(code, pid, name, tok, false, adm ? '' : ph); });
   }).catch(function (e) { console.warn(e); toast(/permission/i.test(e && e.message) ? 'റൂം ഉണ്ടാക്കാൻ അനുവാദം കിട്ടിയില്ല. സോളോ കളിക്കാം' : 'റൂം ഉണ്ടാക്കാൻ പറ്റിയില്ല'); });
@@ -175,8 +175,8 @@ var BOT_SPEED = [0.65, 0.8, 0.55, 0.9, 0.72, 0.6, 0.85, 0.5, 0.76, 0.68];
 function startSolo() {
   var name = myName() || 'ഞാൻ';
   var nb = Math.min(10, Math.max(1, +(($('#soloBots') || {}).value || LS.get('ztw_bots', 3))));
-  homeSel(); if (!S.homeSet || !T.playable(QS, S.homeSet)) return toast('കളിക്കാൻ പറ്റുന്ന സെറ്റ് തിരഞ്ഞെടുക്കുക');
-  LS.set('ztw_bots', nb); LS.set('ztw_set', S.homeSet);
+  homeSel(); if (!setOk(S.homeSet)) return toast('കളിക്കാൻ പറ്റുന്ന സെറ്റ് തിരഞ്ഞെടുക്കുക');
+  LS.set('ztw_bots', nb); LS.set('ztw_set105', S.homeSet);
   var t = Date.now(), me = deviceId();
   var room = T.newRoom({ code: 'SOLO', pid: me, name: name, now: t, solo: true, set: S.homeSet });
   for (var i = 1; i <= nb; i++) {

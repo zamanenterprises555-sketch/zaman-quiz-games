@@ -1,4 +1,5 @@
-/* Zaman Tank War - Battle Royale Quiz Engine (v1.0.4)
+/* Zaman Tank War - Battle Royale Quiz Engine (v1.0.5)
+ *  - v1.0.5 All Sets Shuffled: set '__all__' = questions of every playable shared set, mixed, no repeat until all are used.
  * Pure state reducer shared by Solo and Multiplayer (Firebase RTDB rooms/ with v: 2, gm: 'tw1').
  * Uses the EXACT same Shared Question Sets as Repair Rally (../rally/questions.js + Firebase rallyQ/).
  *
@@ -107,7 +108,20 @@
     return { q: q, a: a, img: item.img || '' };
   }
 
-  function pool(qs, setName) {
+  // v1.0.5: the "All Sets Shuffled" choice
+  var ALL_SET = '__all__';
+  var ALL_LABEL = '🔀 എല്ലാ ചോദ്യങ്ങളും മിക്സ് (All Sets Shuffled)';
+  function isAll(setName) { return setName === ALL_SET || setName === 'all'; }
+  function setLabel(setName) { return isAll(setName) ? ALL_LABEL : String(setName == null ? '' : setName); }
+  // every set that has at least one usable question, in a fixed order (same on every phone)
+  function allSetNames(qs) {
+    return Object.keys(qs || {}).filter(function (k) { return !isAll(k) && Array.isArray(qs[k]); }).sort(function (a, b) {
+      var na = parseInt((a.match(/(\d+)\s*$/) || [])[1] || '0', 10), nb = parseInt((b.match(/(\d+)\s*$/) || [])[1] || '0', 10);
+      var pa = a.replace(/\s*\d+\s*$/, ''), pb = b.replace(/\s*\d+\s*$/, '');
+      return pa < pb ? -1 : pa > pb ? 1 : na - nb || (a < b ? -1 : a > b ? 1 : 0);
+    });
+  }
+  function onePool(qs, setName) {
     var arr = (qs || {})[setName];
     if (!Array.isArray(arr)) return [];
     var out = [];
@@ -115,6 +129,18 @@
       var qa = extractQA(arr[i]);
       if (qa) out.push(qa);
     }
+    return out;
+  }
+  function pool(qs, setName) {
+    if (!isAll(setName)) return onePool(qs, setName);
+    var out = [], seen = {};
+    allSetNames(qs).forEach(function (name) {
+      onePool(qs, name).forEach(function (qa) {
+        var key = normTyped(qa.q) + '\u0000' + normTyped(qa.a);
+        if (seen[key]) return; // same question in two sets: only once
+        seen[key] = 1; out.push(qa);
+      });
+    });
     return out;
   }
 
@@ -209,19 +235,30 @@
 
   function nextQuestionIndex(g, poolLen, prevQi) {
     if (!poolLen || poolLen <= 0) return 0;
-    if (!g.deck || g.deck.length !== poolLen) {
+    function fresh(extra) {
       var idxs = [];
       for (var i = 0; i < poolLen; i++) idxs.push(i);
-      g.deck = shuffle(idxs, (g.seed || 1) + (g.deckPos || 0) + 17);
+      g.deck = shuffle(idxs, (g.seed || 1) + (g.deckCycle || 0) * 7919 + extra + 17);
       g.deckPos = 0;
     }
-    var pos = g.deckPos % g.deck.length;
-    var qi = g.deck[pos];
-    g.deckPos = pos + 1;
+    if (!g.deck || g.deck.length !== poolLen) fresh(0);
+    // v1.0.5: when every question was used once, reshuffle (new order) instead of repeating the same order
+    if (g.deckPos >= g.deck.length) {
+      var lastQi = g.deck[g.deck.length - 1];
+      g.deckCycle = (g.deckCycle || 0) + 1;
+      fresh(0);
+      if (poolLen > 1 && g.deck[0] === lastQi) { var sw = g.deck[0]; g.deck[0] = g.deck[1]; g.deck[1] = sw; }
+    }
+    var qi = g.deck[g.deckPos];
+    g.deckPos = g.deckPos + 1;
     if (poolLen > 1 && qi === prevQi) {
-      pos = g.deckPos % g.deck.length;
-      qi = g.deck[pos];
-      g.deckPos = pos + 1;
+      if (g.deckPos >= g.deck.length) {
+        g.deckCycle = (g.deckCycle || 0) + 1;
+        fresh(0);
+        if (g.deck[0] === qi && poolLen > 1) { var sw2 = g.deck[0]; g.deck[0] = g.deck[1]; g.deck[1] = sw2; }
+      }
+      qi = g.deck[g.deckPos];
+      g.deckPos = g.deckPos + 1;
     }
     return qi;
   }
@@ -428,7 +465,7 @@
     }
 
     if (a.type === 'set') {
-      if (r.status !== 'lobby') return { error: 'ലോബിയിൽ മാത്രം' };
+      if (r.status !== 'lobby' && r.status !== 'finished') return { error: 'ലോബിയിൽ മാത്രം' }; // v1.0.5: admin may pick the set on the result screen
       if (!isAdmin(r, by)) return { error: 'അഡ്മിന് മാത്രം' };
       if (!playable(qs, a.set)) return { error: 'ഈ സെറ്റിൽ ചോദ്യങ്ങളില്ല' };
       r.set = a.set;
@@ -677,6 +714,11 @@
     sameExact: sameExact,
     pool: pool,
     playable: playable,
+    ALL_SET: ALL_SET,
+    ALL_LABEL: ALL_LABEL,
+    isAll: isAll,
+    setLabel: setLabel,
+    allSetNames: allSetNames,
     isAdmin: isAdmin,
     racerIds: racerIds,
     inGame: inGame,

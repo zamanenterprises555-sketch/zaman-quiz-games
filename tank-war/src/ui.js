@@ -92,6 +92,18 @@ function computeTypingProgress(tq, ta, qa) {
   return pct;
 }
 
+// v1.0.5: compact dropdown: All Sets Shuffled + every playable single set
+function againSelect(selected, id) {
+  var h = '<select id="' + id + '" class="tw-setsel">';
+  h += '<option value="' + ALL + '"' + (T.isAll(selected) ? ' selected' : '') + '>' + esc(setText(ALL)) + '</option>';
+  E.listSets(QS).forEach(function (grp) {
+    grp.sets.filter(function (x) { return T.playable(QS, x.name); }).forEach(function (x) {
+      h += '<option value="' + esc(x.name) + '"' + (x.name === selected ? ' selected' : '') + '>' + esc(setText(x.name)) + '</option>';
+    });
+  });
+  return h + '</select>';
+}
+
 // ------------------------------------------------------------ Render Router
 function show(id) { ['home', 'editor', 'lobby', 'game', 'result'].forEach(function (x) { var el = $('#' + x); if (el) el.hidden = x !== id; }); }
 function render() {
@@ -119,7 +131,10 @@ function renderTop() {
 }
 
 function setPicker(selected, canPick, act) {
-  return E.listSets(QS).filter(function (grp) { return grp.type.key === 'OPTIONAL QUESTIONS' || grp.sets.length; }).map(function (grp) {
+  // v1.0.5: All Sets Shuffled on top (default)
+  var allN = T.pool(QS, ALL).length;
+  var top = '<div class="setgrp"><div class="setgrp-h">🔀 എല്ലാ സെറ്റുകളും</div><button class="setbtn allset' + (T.isAll(selected) ? ' sel' : '') + '"' + (canPick && allN ? ' data-act="' + act + '" data-set="' + ALL + '"' : ' disabled') + '>' + (T.isAll(selected) ? '✓ ' : '') + esc(T.ALL_LABEL) + ' <small>(' + allN + ' ചോദ്യം)</small></button></div>';
+  return top + E.listSets(QS).filter(function (grp) { return grp.type.key === 'OPTIONAL QUESTIONS' || grp.sets.length; }).map(function (grp) {
     var h = '<div class="setgrp"><div class="setgrp-h">' + esc(grp.type.ml) + '</div>';
     h += grp.sets.filter(function (s) { return T.playable(QS, s.name); }).map(function (s) {
       return '<button class="setbtn' + (s.name === selected ? ' sel' : '') + '"' + (canPick ? ' data-act="' + act + '" data-set="' + esc(s.name) + '"' : ' disabled') + '>' + (s.name === selected ? '✓ ' : '') + esc(s.name) + ' <small>(' + T.pool(QS, s.name).length + ' ചോദ്യം)</small></button>';
@@ -162,7 +177,7 @@ function renderHome() {
     '<button class="btn sec sm" data-act="joinSpec" style="margin-top:8px">👀 കാണിയായി മാത്രം ജോയിൻ</button></div>';
   h += '<div class="card"><h3>🤖 സോളോ പ്രാക്ടീസ് (കമ്പ്യൂട്ടർ ടാങ്കുകളോട്)</h3><p class="mut">കമ്പ്യൂട്ടർ ടാങ്കുകളോട് പരസ്പരം വെടിവെച്ച് Tank War പ്രാക്ടീസ് ചെയ്യാം!</p>' +
     '<label class="lbl">കമ്പ്യൂട്ടർ ടാങ്കുകൾ (1–10)</label><select id="soloBots">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (i) { return '<option value="' + i + '"' + (i === nb ? ' selected' : '') + '>' + i + '</option>'; }).join('') + '</select>' +
-    '<label class="lbl">ചോദ്യ സെറ്റ് (റിപ്പയർ റാലിയിലെ അതേ സെറ്റുകൾ)</label>' + setPicker(S.homeSet, true, 'homeSet') + '<p class="small">തിരഞ്ഞെടുത്തത്: <b>' + esc(S.homeSet || '—') + '</b></p>' +
+    '<label class="lbl">ചോദ്യ സെറ്റ് (റിപ്പയർ റാലിയിലെ അതേ സെറ്റുകൾ)</label>' + setPicker(S.homeSet, true, 'homeSet') + '<p class="small">തിരഞ്ഞെടുത്തത്: <b>' + esc(S.homeSet ? setText(S.homeSet) : '—') + '</b></p>' +
     '<button class="btn gold" data-act="solo">🚀 സോളോ യുദ്ധം തുടങ്ങുക</button></div>';
   h += rulesHtml() + academyBtn() + '<p class="small foot">© Zaman Enterprises, Valanchery · Tank War v' + APP_V + '</p>';
   $('#home').innerHTML = h;
@@ -186,7 +201,7 @@ function renderLobby() {
   if (specs.length) h += '<div class="card"><h3>👀 കാണികൾ (' + specs.length + ')</h3>' + specs.map(function (id) { var p = r.players[id]; return '<div class="prow"><span class="pn">' + esc(p.name) + (id === S.me ? ' (ഞാൻ)' : '') + '</span>' + (admin ? '<button class="btn sec sm kick" data-act="kick" data-id="' + esc(id) + '">നീക്കുക</button>' : '') + '</div>'; }).join('') + '</div>';
   if (!admin && S.me !== r.adm) h += '<div class="card">' + (me.role === 'r' ? '<button class="btn sec" data-act="role" data-r="s">👀 കാണിയായി മാറുക</button>' : (racers.length < T.MAX_TANKS ? (T.validPh(me.ph) ? '' : '<label class="lbl">കളിക്കാൻ മൊബൈൽ നമ്പർ (10 അക്കം)</label><input id="lobPh" type="tel" inputmode="numeric" maxlength="14" value="' + esc(LS.get('zrr_phone', '')) + '">') + '<button class="btn" data-act="role" data-r="r">🪖 ടാങ്ക് എടുത്ത് ചേരുക</button>' : '<p class="mut">ടാങ്കുകൾ നിറഞ്ഞു.</p>')) + '</div>';
   h += apHtml(r);
-  h += '<div class="card"><h3>📚 ചോദ്യ സെറ്റ്</h3>' + setPicker(r.set, admin, 'roomSet') + '<p class="small">തിരഞ്ഞെടുത്തത്: <b>' + esc(r.set) + '</b></p></div>';
+  h += '<div class="card"><h3>📚 ചോദ്യ സെറ്റ്</h3>' + setPicker(r.set, admin, 'roomSet') + '<p class="small">തിരഞ്ഞെടുത്തത്: <b>' + esc(setText(r.set)) + '</b></p></div>';
   if (admin) {
     h += (isAdmPhone() ? '<button class="btn sec" data-act="addqRace">➕ ചോദ്യം ചേർക്കുക</button>' : '') +
       '<button class="btn gold" data-act="start"' + (racers.length < 2 ? ' disabled' : '') + '>🚀 ടാങ്ക് യുദ്ധം തുടങ്ങുക</button>' +
@@ -522,8 +537,15 @@ function renderResult() {
       '<span class="tw-rank-meta"><b>' + (t.pts || 0) + ' pts</b><br>💥 ' + (t.kills || 0) + ' kills</span></div>';
   }).join('') + '</div>';
 
-  if (S.solo) h += '<button class="btn gold" data-act="soloAgain">▶ വീണ്ടും കളിക്കുക</button>';
-  else if (admin) h += '<button class="btn gold" data-act="reset">▶ അടുത്ത കളി (ലോബിയിലേക്ക്)</button>';
+  // v1.0.5: choose the question set for the next game right on the result screen
+  if (S.solo) {
+    homeSel();
+    h += '<div class="card tw-again-set"><label class="lbl" for="againSet">📚 ചോദ്യ സെറ്റ്</label>' + againSelect(S.homeSet, 'againSet') + '</div>';
+    h += '<button class="btn gold" data-act="soloAgain">▶ വീണ്ടും കളിക്കുക</button>';
+  } else if (admin) {
+    h += '<div class="card tw-again-set"><label class="lbl" for="resSet">📚 അടുത്ത കളിയിലെ ചോദ്യ സെറ്റ്</label>' + againSelect(r.set, 'resSet') + '</div>';
+    h += '<button class="btn gold" data-act="reset">▶ അടുത്ത കളി (ലോബിയിലേക്ക്)</button>';
+  }
   else h += '<div class="card wait">⏳ അഡ്മിൻ അടുത്ത കളി തുടങ്ങുമ്പോൾ ഇവിടെ കാണാം.</div>';
   h += academyBtn() + '<button class="btn sec" data-act="leave">' + (S.solo ? 'ഹോമിലേക്ക്' : 'റൂം വിടുക') + '</button>';
   $('#result').innerHTML = h;
