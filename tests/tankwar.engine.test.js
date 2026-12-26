@@ -46,7 +46,7 @@ test('room matches Firebase rooms/$code validation (v: 2, gm: tw1) & Admin ap to
   assert.strictEqual(TW.racerIds(r).length, 1);
 });
 
-test('Free/Busy targeting lock + Counter-Target + Target Alert', () => {
+test('v1.0.4 mutual duel lock: A picks B -> B auto-locked onto A; C gets Bye (was: Free/Busy + Counter-Target)', () => {
   let r = TW.newRoom({ code: 'TW0001', pid: 'A', name: 'A', now: 1000, set: 'DIRECT TEST' });
   r = TW.reduce(r, { type: 'join', pid: 'B', name: 'B', ph: '9876543211', now: 1001 }, QS).room;
   r = TW.reduce(r, { type: 'join', pid: 'C', name: 'C', ph: '9876543212', now: 1002 }, QS).room;
@@ -59,14 +59,19 @@ test('Free/Busy targeting lock + Counter-Target + Target Alert', () => {
   assert.strictEqual(r.g.tanks.A.status, 'busy');
   assert.strictEqual(r.g.tanks.A.target, 'B');
   assert.deepStrictEqual(TW.targetingMe(r, 'B'), ['A']); // Target Alert for B!
+  // v1.0.4: B is automatically locked back onto A
+  assert.strictEqual(r.g.tanks.B.status, 'busy');
+  assert.strictEqual(r.g.tanks.B.target, 'A');
+  assert.strictEqual(typeof r.g.tanks.B.qi, 'number', 'locked-back player gets own question');
 
-  // C tries to target A (A is busy targeting B, NOT C -> MUST BE BLOCKED!)
+  // C tries to target A (A is in a duel with B -> MUST BE BLOCKED!)
   let blocked = TW.reduce(r, { type: 'selectTarget', by: 'C', target: 'A', now: 2200 }, QS);
   assert(blocked.error, 'Busy player not targeting C must be locked');
 
-  // B tries to Counter-Target A (A is busy targeting B -> MUST BE ALLOWED!)
-  let counter = TW.reduce(r, { type: 'selectTarget', by: 'B', target: 'A', now: 2300 }, QS);
-  assert(!counter.error, 'Counter-Target must be allowed');
+  // B is locked onto A and cannot pick C
+  let counter = TW.reduce(r, { type: 'selectTarget', by: 'B', target: 'C', now: 2300 }, QS);
+  assert(counter.error, 'Locked player cannot pick anyone else');
+  assert.strictEqual(r.g.tanks.C.status, 'bye', 'C has no opponent this round -> Bye');
 });
 
 test('Strict exact Q&A matching (case + punctuation), 1-Hit Kill, 5s Shield & third-party Reset', () => {
@@ -75,9 +80,10 @@ test('Strict exact Q&A matching (case + punctuation), 1-Hit Kill, 5s Shield & th
   r = TW.reduce(r, { type: 'join', pid: 'C', name: 'C', ph: '9876543212', now: 1002 }, QS).room;
   r = TW.reduce(r, { type: 'start', by: 'A', seed: 99, now: 2000 }, QS).room;
 
-  // Both A and C target B (B is free!)
+  // v1.0.4: A targets B -> B is locked onto A (C gets a Bye). Third-party sharing is no longer possible.
   r = TW.reduce(r, { type: 'selectTarget', by: 'A', target: 'B', now: 2100 }, QS).room;
-  r = TW.reduce(r, { type: 'selectTarget', by: 'C', target: 'B', now: 2150 }, QS).room;
+  assert(TW.reduce(r, { type: 'selectTarget', by: 'C', target: 'B', now: 2150 }, QS).error, 'C cannot share B');
+  assert.strictEqual(r.g.tanks.B.target, 'A');
 
   const qa = TW.questionFor(r, 'A', QS);
   // Wrong case must fail
@@ -91,48 +97,57 @@ test('Strict exact Q&A matching (case + punctuation), 1-Hit Kill, 5s Shield & th
   assert.strictEqual(r.g.tanks.B.alive, false);
   assert.strictEqual(r.g.tanks.A.pts, 10);
   assert.strictEqual(r.g.tanks.A.kills, 1);
+  // v1.0.4: duel over -> round 2 starts at once (A winner + C bye), both free again
+  assert.strictEqual(r.g.round, 2);
   assert.strictEqual(r.g.tanks.A.status, 'free');
   assert.strictEqual(r.g.tanks.A.shieldUntil, 8000);
   assert.strictEqual(r.g.tanks.C.status, 'free');
   assert.strictEqual(r.g.tanks.C.target, null);
-  assert.strictEqual(r.g.tanks.C.shieldUntil, 8000);
-  assert(r.g.tanks.C.resetMsg.length > 0);
 
-  // C selects A and tries to shoot while A is still shielded (at t=5000 < 8000) -> MUST FAIL
+  // Round 2: C selects A and tries to shoot while A is still shielded (at t=5000 < 8000) -> MUST FAIL
   r = TW.reduce(r, { type: 'selectTarget', by: 'C', target: 'A', now: 4000 }, QS).room;
+  assert.strictEqual(r.g.tanks.A.target, 'C', 'A locked back onto C');
   const qaC = TW.questionFor(r, 'C', QS);
   let shBlock = TW.reduce(r, { type: 'shoot', by: 'C', target: 'A', q: qaC.q, a: qaC.a, now: 5000 }, QS);
   assert(shBlock.error, 'Cannot shoot shielded tank');
 });
 
-test('STRICTLY Highest-Points Winner (NO survivor bonus, NO survivor-based winner)', () => {
+test('STRICTLY Highest-Points Winner (NO survivor bonus, NO survivor-based winner) - v1.0.4 rounds', () => {
   let r = TW.newRoom({ code: 'TW0003', pid: 'A', name: 'A', now: 1000, set: 'DIRECT TEST' });
-  r = TW.reduce(r, { type: 'join', pid: 'B', name: 'B', ph: '9876543211', now: 1001 }, QS).room;
-  r = TW.reduce(r, { type: 'join', pid: 'C', name: 'C', ph: '9876543212', now: 1002 }, QS).room;
-  r = TW.reduce(r, { type: 'join', pid: 'D', name: 'D', ph: '9876543213', now: 1003 }, QS).room;
+  ['B', 'C', 'D', 'E'].forEach((id, i) => { r = TW.reduce(r, { type: 'join', pid: id, name: id, ph: '987654321' + i, now: 1001 + i }, QS).room; });
   r = TW.reduce(r, { type: 'start', by: 'A', seed: 7, now: 2000 }, QS).room;
+  const shoot = (by, target, now) => {
+    const qa = TW.questionFor(r, by, QS);
+    const res = TW.reduce(r, { type: 'shoot', by, target, q: qa.q, a: qa.a, now }, QS);
+    assert(!res.error, by + ' shoot: ' + res.error);
+    r = res.room;
+  };
 
-  // A kills B (+10)
+  // Round 1 (5 players): A beats B (+10), C beats D (+10), E gets a Bye
   r = TW.reduce(r, { type: 'selectTarget', by: 'A', target: 'B', now: 2100 }, QS).room;
-  let qa = TW.questionFor(r, 'A', QS);
-  r = TW.reduce(r, { type: 'shoot', by: 'A', target: 'B', q: qa.q, a: qa.a, now: 3000 }, QS).room;
+  r = TW.reduce(r, { type: 'selectTarget', by: 'C', target: 'D', now: 2200 }, QS).room;
+  assert.strictEqual(r.g.tanks.E.status, 'bye');
+  shoot('A', 'B', 3000);
+  assert.strictEqual(r.g.round, 1, 'round waits for the other duel');
+  shoot('C', 'D', 3100);
+  assert.strictEqual(r.g.round, 2);
 
-  // A kills C (+10 -> A now has 20 pts!)
-  r = TW.reduce(r, { type: 'selectTarget', by: 'A', target: 'C', now: 3100 }, QS).room;
-  qa = TW.questionFor(r, 'A', QS);
-  r = TW.reduce(r, { type: 'shoot', by: 'A', target: 'C', q: qa.q, a: qa.a, now: 4000 }, QS).room;
+  // Round 2 (A, C, E): A beats C (+10 -> A has 20), E Bye
+  r = TW.reduce(r, { type: 'selectTarget', by: 'A', target: 'C', now: 4000 }, QS).room;
+  assert.strictEqual(r.g.tanks.E.status, 'bye');
+  shoot('A', 'C', 9000);
   assert.strictEqual(r.g.tanks.A.pts, 20);
+  assert.strictEqual(r.g.round, 3);
 
-  // After A's shield expires (t=10000), D kills A (+10 -> D has 10 pts and is the ONLY survivor!)
-  r = TW.reduce(r, { type: 'selectTarget', by: 'D', target: 'A', now: 9500 }, QS).room;
-  let qaD = TW.questionFor(r, 'D', QS);
-  r = TW.reduce(r, { type: 'shoot', by: 'D', target: 'A', q: qaD.q, a: qaD.a, now: 10000 }, QS).room;
+  // Round 3: E beats A (+10) and is the ONLY survivor
+  r = TW.reduce(r, { type: 'selectTarget', by: 'E', target: 'A', now: 15000 }, QS).room;
+  shoot('E', 'A', 16000);
 
-  // Match auto-ends, D gets NO survivor bonus (still 10 pts), and A (20 pts) is strictly the Winner!
+  // Match auto-ends, E gets NO survivor bonus (still 10 pts), and A (20 pts) is strictly the Winner!
   assert.strictEqual(r.status, 'finished');
   assert.strictEqual(r.g.endReason, 'last_tank');
-  assert.strictEqual(r.g.tanks.D.pts, 10, 'No survivor bonus allowed');
-  assert.strictEqual(r.g.winner, 'A', 'Highest points (A=20) must win over survivor (D=10)');
+  assert.strictEqual(r.g.tanks.E.pts, 10, 'No survivor bonus allowed');
+  assert.strictEqual(r.g.winner, 'A', 'Highest points (A=20) must win over survivor (E=10)');
   assert.strictEqual(r.g.rank[0], 'A');
 });
 
@@ -176,9 +191,9 @@ test('v1.0.2 strict busy lock: busy player cannot switch, counter, or cancel', (
   assert.strictEqual(r.g.tanks.A.target, 'B');
   const cancel = TW.reduce(r, { type: 'cancelTarget', by: 'A', now: 2300 }, QS);
   assert(cancel.error, 'busy player must not cancel');
-  // B is free and A is targeting B, so B may counter. After B locks A, B is busy and cannot switch.
-  r = TW.reduce(r, { type: 'selectTarget', by: 'B', target: 'A', now: 2400 }, QS).room;
+  // v1.0.4: B was locked onto A automatically. B is busy and cannot switch.
   assert.strictEqual(r.g.tanks.B.status, 'busy');
+  assert.strictEqual(r.g.tanks.B.target, 'A');
   const busyCounter = TW.reduce(r, { type: 'selectTarget', by: 'B', target: 'C', now: 2500 }, QS);
   assert(busyCounter.error, 'busy counter-targeter stays locked');
 });
@@ -193,8 +208,10 @@ test('v1.0.2 mid-game leave eliminates tank, frees attackers with shield, and ca
   assert.strictEqual(r.g.tanks.B.alive, false);
   assert.strictEqual(r.g.tanks.B.status, 'dead');
   assert.strictEqual(r.players.B.online, false);
-  assert.strictEqual(r.g.tanks.C.status, 'free');
+  // v1.0.4: B left during the duel C vs B -> C finished the round; A had a Bye -> round 2, C free again
   assert.strictEqual(r.g.tanks.C.shieldUntil, 8000);
+  assert.strictEqual(r.g.round, 2);
+  assert.strictEqual(r.g.tanks.C.status, 'free');
   assert.strictEqual(r.status, 'playing');
   r = TW.reduce(r, { type: 'leaveGame', by: 'C', now: 4000 }, QS).room;
   assert.strictEqual(r.status, 'finished');
@@ -233,18 +250,17 @@ test('v1.0.2 invisible joiners, curly quotes and dashes match, English case stay
 });
 
 
-test('v1.0.2 shared target logs feed and sharedWith lists the other attacker', () => {
+test('v1.0.4 shared targets are impossible: C cannot also target B (was: shared target feed)', () => {
   let r = TW.newRoom({ code: 'TW0106', pid: 'A', name: 'A', now: 1000, set: 'DIRECT TEST' });
   r = TW.reduce(r, { type: 'join', pid: 'B', name: 'B', ph: '9876543211', now: 1001 }, QS).room;
   r = TW.reduce(r, { type: 'join', pid: 'C', name: 'C', ph: '9876543212', now: 1002 }, QS).room;
   r = TW.reduce(r, { type: 'start', by: 'A', seed: 5, now: 2000 }, QS).room;
   r = TW.reduce(r, { type: 'selectTarget', by: 'A', target: 'B', now: 2100 }, QS).room;
   assert.deepStrictEqual(TW.sharedWith(r, 'A'), []);
-  r = TW.reduce(r, { type: 'selectTarget', by: 'C', target: 'B', now: 2200 }, QS).room;
-  assert.deepStrictEqual(TW.sharedWith(r, 'A'), ['C']);
-  assert.deepStrictEqual(TW.sharedWith(r, 'C'), ['A']);
-  assert(r.g.feed[0].text.indexOf('ടാർഗെറ്റ് ചെയ്തു') >= 0, r.g.feed[0].text);
-  assert.strictEqual(r.g.feed[0].k, 'share');
+  assert(TW.reduce(r, { type: 'selectTarget', by: 'C', target: 'B', now: 2200 }, QS).error, 'C cannot target B');
+  assert(TW.reduce(r, { type: 'selectTarget', by: 'B', target: 'C', now: 2250 }, QS).error, 'B cannot target C');
+  assert.deepStrictEqual(TW.sharedWith(r, 'A'), []);
+  assert(r.g.feed[0].text.indexOf('Bye') >= 0, r.g.feed[0].text);
 });
 
 

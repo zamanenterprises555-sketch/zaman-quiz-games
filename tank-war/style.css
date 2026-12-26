@@ -169,3 +169,11 @@
 /* v1.0.3: answer placeholder stays on one line on 360px */
 #twAIn { min-height: 46px; }
 #twAIn::placeholder, #twQIn::placeholder { white-space: nowrap; }
+
+/* v1.0.4: rounds, mutual duel lock, bye */
+.tw-round { text-align: center; font-size: 13px; color: #dbeafe; background: rgba(37,99,235,.18); border: 1px solid rgba(96,165,250,.35); border-radius: 999px; padding: 4px 10px; margin-bottom: 8px; }
+.tw-st-badge.done { background: rgba(34,197,94,.18); color: #bbf7d0; }
+.tw-st-badge.bye { background: rgba(251,191,36,.2); color: #fde68a; }
+.tw-feed-item.bye { color: #fde68a; font-weight: 700; }
+.tw-feed-item.round { color: #93c5fd; font-weight: 700; }
+.tw-feed-item.lock { color: #fdba74; }

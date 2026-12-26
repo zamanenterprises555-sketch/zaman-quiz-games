@@ -33,7 +33,9 @@ document.addEventListener('click', function (ev) {
   else if (a === 'shoot') {
     var myT = r && r.g && r.g.tanks && r.g.tanks[S.me];
     if (!myT || !myT.target) return;
-    dispatch({ type: 'shoot', target: myT.target, q: S.typedQ, a: S.typedA });
+    syncTypedFromDom(); // v1.0.4: send exactly what is in the boxes now
+    var tgtId = myT.target, sq = S.typedQ, sa = S.typedA;
+    dispatch({ type: 'shoot', target: tgtId, q: sq, a: sa });
   }
   else if (a === 'endGame') {
     if (confirm('കളി ഇപ്പോൾ അവസാനിപ്പിച്ച് ഏറ്റവും കൂടുതൽ പോയിന്റ് ഉള്ള ആളിനെ വിന്നർ ആക്കണോ?')) {

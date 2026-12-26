@@ -1,4 +1,4 @@
-/* Zaman Tank War - Battle Royale Quiz Engine (v1.0.0)
+/* Zaman Tank War - Battle Royale Quiz Engine (v1.0.4)
  * Pure state reducer shared by Solo and Multiplayer (Firebase RTDB rooms/ with v: 2, gm: 'tw1').
  * Uses the EXACT same Shared Question Sets as Repair Rally (../rally/questions.js + Firebase rallyQ/).
  *
@@ -6,7 +6,10 @@
  *  - Free-for-all Battle Royale: every player gets a tank; last surviving tank wins.
  *  - Exact Q&A Typing: player picks a target -> receives Question + Exact Answer -> must type BOTH
  *    character-for-character (exact letters, punctuation, English uppercase/lowercase) with Copy-Paste blocked.
- *  - Target Selection Lock: can ONLY target an alive player who is 'free' OR is currently targeting YOU (Counter-Target).
+ *  - v1.0.4 Rounds + Mutual Duel Lock: when A selects B, B is automatically locked onto A (1v1 duel).
+ *    Neither can pick anyone else and nobody else can pick A or B. Each fights ONE duel per round.
+ *  - v1.0.4 Bye: a player left without an opponent this round (odd count) gets a Bye and goes to the
+ *    next round without fighting. When every duel of the round is over, the next round starts.
  *  - Live Non-stop & 1-Hit Kill: clicking Shoot Target destroys the target instantly (+10 pts, +1 kill).
  *  - 5-Second Shield: granted to the killer after a kill, to anyone whose target was destroyed by someone else (reset),
  *    and to late-joining tanks on spawn. Shielded tanks cannot be shot until shield expires.
@@ -55,8 +58,24 @@
   // v1.0.3: Malayalam keyboards (Android Gboard) emit visually identical but differently encoded text.
   // Legacy chillu = consonant + virama + ZWJ, so convert those BEFORE stripping joiners.
   // Atomic chillu nta (ൻ + ് + റ) is the same glyph as na + ് + റ (ന്റ).
+  // v1.0.4: typed text is compared leniently ONLY for keyboard side-effects that the player cannot see
+  // or did not mean: leading/trailing spaces or newlines (Gboard auto-space, Enter key), repeated spaces,
+  // and untypeable "fancy" Unicode letters (Mathematical Bold letters like G-bold -> G). English case,
+  // spelling, inner spaces and visible punctuation stay strict.
+  function normTyped(s) {
+    s = normExact(s).replace(/[\s\u00A0\u2000-\u200B\u2028\u2029\u3000]+/g, ' ').trim();
+    return s;
+  }
+  function sameExact(typed, expected) { return normTyped(typed) === normTyped(expected); }
+
   function normExact(s) {
     s = displayExact(s);
+    if (s.normalize) s = s.normalize('NFKC'); // fancy styled Latin letters -> plain letters
+    s = s.replace(/[\u03A9\u2126]/g, 'Ohm'); // Greek Omega / Ohm sign -> typable "Ohm"
+    // v1.0.4: na + virama + ZWJ + ra is drawn as the nta conjunct (same as na + virama + ra),
+    // NOT as chillu-n + ra. Map it to nta BEFORE the legacy-chillu rule below, otherwise it became
+    // chillu-n + ra and a player who typed the normal nta saw the same text but could not Shoot.
+    s = s.replace(/\u0D28\u0D4D\u200D\u0D31/g, '\u0D28\u0D4D\u0D31');
     s = s
       .replace(/\u0D23\u0D4D\u200D/g, '\u0D7A')
       .replace(/\u0D28\u0D4D\u200D/g, '\u0D7B')
@@ -72,7 +91,6 @@
       .replace(/\u0D4C/g, '\u0D57');
     return s.replace(/[\u200B\u200C\u200D\uFEFF]/g, '');
   }
-  function sameExact(typed, expected) { return normExact(typed) === normExact(expected); }
 
   function extractQA(item) {
     if (!item || typeof item !== 'object') return null;
@@ -170,12 +188,14 @@
       r.g.deck = Array.isArray(r.g.deck) ? r.g.deck : [];
       r.g.feed = Array.isArray(r.g.feed) ? r.g.feed : [];
       r.g.deckPos = +r.g.deckPos || 0;
+      r.g.round = +r.g.round || 1;
       r.g.shotSeq = +r.g.shotSeq || 0;
       Object.keys(r.g.tanks).forEach(function (id) {
         var t = r.g.tanks[id];
         if (!t) return;
         t.alive = !!t.alive;
-        t.status = t.alive ? (t.status === 'busy' && t.target ? 'busy' : 'free') : 'dead';
+        // v1.0.4 round statuses: busy (in a duel), done (won this round's duel, waits), bye (no opponent)
+        t.status = !t.alive ? 'dead' : (t.status === 'busy' && t.target ? 'busy' : ((t.status === 'done' || t.status === 'bye') ? t.status : 'free'));
         t.target = t.status === 'busy' ? t.target : null;
         t.prog = +t.prog || 0;
         t.kills = +t.kills || 0;
@@ -206,18 +226,80 @@
     return qi;
   }
 
-  // Exact Target Selection Rule:
-  // You can ONLY select an alive opponent who is 'free' OR is currently targeting YOU (Counter-Target).
+  // v1.0.4 Mutual Duel Lock rule:
+  // You can select ONLY an alive opponent who is still 'free' this round, and only while YOU are 'free'.
+  // The selected opponent is locked back onto you automatically, so nobody can share or steal a target.
   function canSelectTarget(r, me, tid) {
     if (!r || r.status !== 'playing' || !r.g || !me || !tid || me === tid) return false;
     var ts = r.g.tanks || {}, myT = ts[me], tgT = ts[tid];
     if (!myT || !myT.alive || !tgT || !tgT.alive) return false;
-    // v1.0.2 strict busy lock: once you are typing, you cannot switch or counter until you shoot,
-    // your target is destroyed by someone else, or you are eliminated.
-    if (myT.status === 'busy') return false;
-    if (tgT.status === 'free') return true;
-    if (tgT.status === 'busy' && tgT.target === me) return true; // Counter-Target!
-    return false;
+    if (myT.status !== 'free') return false;
+    return tgT.status === 'free';
+  }
+
+  // Why can't I pick this tank? (simple Malayalam reason for the UI)
+  function targetBlockReason(r, me, tid) {
+    if (canSelectTarget(r, me, tid)) return '';
+    var ts = (r && r.g && r.g.tanks) || {}, myT = ts[me], tgT = ts[tid];
+    if (!myT || !myT.alive) return 'നിങ്ങൾ കളിയിലില്ല';
+    if (!tgT || !tgT.alive) return 'ഈ ടാങ്ക് ഇപ്പോൾ കളിയിലില്ല';
+    if (myT.status === 'busy') return '🔒 നിങ്ങൾ ഇപ്പോൾ ഒരു ഡ്യുവലിൽ ആണ്';
+    if (myT.status === 'done') return '✅ ഈ റൗണ്ടിലെ പോരാട്ടം കഴിഞ്ഞു. അടുത്ത റൗണ്ട് കാത്തിരിക്കൂ';
+    if (myT.status === 'bye') return '🎟️ Bye! പോരാടാതെ അടുത്ത റൗണ്ടിലേക്ക്';
+    if (tgT.status === 'busy') return '🔒 ഇയാൾ മറ്റൊരാളുമായി ഡ്യുവലിൽ ആണ്';
+    if (tgT.status === 'done') return '✅ ഇയാൾ ഈ റൗണ്ടിലെ പോരാട്ടം കഴിഞ്ഞു';
+    if (tgT.status === 'bye') return '🎟️ ഇയാൾക്ക് ഈ റൗണ്ടിൽ Bye ആണ്';
+    return 'ഇപ്പോൾ തിരഞ്ഞെടുക്കാൻ പറ്റില്ല';
+  }
+
+  function idsWithStatus(r, st) {
+    var ts = (r && r.g && r.g.tanks) || {};
+    return Object.keys(ts).filter(function (id) { return ts[id] && ts[id].alive && ts[id].status === st; });
+  }
+
+  // Round check after every change:
+  //  - exactly one 'free' player and nobody else free -> that player gets a Bye for this round
+  //  - no 'busy' duel left and nobody 'free' -> next round (all alive players become free again)
+  function settleRounds(r, now) {
+    if (!r || r.status !== 'playing' || !r.g) return;
+    var g = r.g, guard = 0;
+    while (guard++ < 4) {
+      if (finishBySurvivor(r, now)) return;
+      var free = idsWithStatus(r, 'free'), busy = idsWithStatus(r, 'busy');
+      if (free.length === 1) {
+        var bid = free[0], bt = g.tanks[bid];
+        bt.status = 'bye'; bt.target = null; bt.qi = null; bt.prog = 0;
+        var bn = (r.players[bid] && r.players[bid].name) || 'ടാങ്ക്';
+        pushFeed(g, '🎟️ ' + bn + '-ന് ഈ റൗണ്ടിൽ എതിരാളി ഇല്ല (Bye)! പോരാടാതെ അടുത്ത റൗണ്ടിലേക്ക്.', now, 'bye');
+        free = [];
+      }
+      if (busy.length === 0 && free.length === 0) {
+        var alive = aliveIds(r);
+        if (alive.length < 2) return;
+        g.round = (+g.round || 1) + 1;
+        alive.forEach(function (id) {
+          var t = g.tanks[id];
+          t.status = 'free'; t.target = null; t.qi = null; t.prog = 0;
+        });
+        pushFeed(g, '🔔 റൗണ്ട് ' + g.round + ' തുടങ്ങി! ' + alive.length + ' ടാങ്കുകൾ. പുതിയ ടാർഗെറ്റ് തിരഞ്ഞെടുക്കൂ.', now, 'round');
+        continue; // next round may itself have a single player? no (alive >= 2) but re-check anyway
+      }
+      return;
+    }
+  }
+
+  function releasePartner(r, goneId, now, msg) {
+    // The duel partner of a player who left / was kicked has finished this round's duel.
+    var ts = r.g.tanks;
+    Object.keys(ts).forEach(function (oid) {
+      var ot = ts[oid];
+      if (oid !== goneId && ot && ot.alive && ot.status === 'busy' && ot.target === goneId) {
+        ot.status = 'done'; ot.target = null; ot.qi = null; ot.prog = 0;
+        ot.shieldUntil = now + SHIELD_MS;
+        ot.resetSeq = (ot.resetSeq || 0) + 1;
+        ot.resetMsg = msg;
+      }
+    });
   }
 
   // Who is currently targeting me?
@@ -365,14 +447,8 @@
         r.g.tanks[kid].target = null;
         r.g.tanks[kid].qi = null;
         r.g.tanks[kid].prog = 0;
-        // Free anyone targeting kicked tank
-        Object.keys(r.g.tanks).forEach(function (oid) {
-          var ot = r.g.tanks[oid];
-          if (ot && ot.alive && ot.status === 'busy' && ot.target === kid) {
-            ot.status = 'free'; ot.target = null; ot.qi = null; ot.prog = 0; ot.shieldUntil = now + SHIELD_MS;
-          }
-        });
-        finishBySurvivor(r, now);
+        releasePartner(r, kid, now, '🚫 ' + (r.players[kid].name || 'ടാങ്ക്') + ' നീക്കം ചെയ്യപ്പെട്ടു. ഈ റൗണ്ടിലെ ഡ്യുവൽ കഴിഞ്ഞു (5s 🛡️ Shield).');
+        settleRounds(r, now);
       }
       return { room: r };
     }
@@ -401,6 +477,9 @@
       };
       r.g.jn = { id: aid, n: ap.name, at: now, k: aid + '_' + now };
       pushFeed(r.g, '🙋 ' + ap.name + ' പുതിയ ടാങ്കുമായി കളിയിൽ ചേർന്നു! (5s 🛡️)', now, 'join');
+      // v1.0.4: if someone was waiting with a Bye this round, the new tank can be paired with them.
+      idsWithStatus(r, 'bye').forEach(function (id) { r.g.tanks[id].status = 'free'; });
+      settleRounds(r, now);
       return { room: r };
     }
 
@@ -432,6 +511,7 @@
         tanks: tanks,
         feed: [{ text: '🚀 ടാങ്ക് യുദ്ധം തുടങ്ങി! ' + racers.length + ' ടാങ്കുകൾ കളത്തിൽ!', at: now, k: 'start' }],
         shotSeq: 0,
+        round: 1,
         lastShot: null,
         winner: null,
         endReason: null,
@@ -443,31 +523,21 @@
     if (a.type === 'selectTarget') {
       if (r.status !== 'playing' || !r.g) return { error: 'കളി നടക്കുന്നില്ല' };
       var me = a.pid || by, tid = a.target;
-      if (!canSelectTarget(r, me, tid)) {
-        var tgT = r.g.tanks[tid];
-        if (!tgT || !tgT.alive) return { error: 'ഈ ടാങ്ക് ഇപ്പോൾ കളിയിലില്ല' };
-        return { error: '⌨️ ഇയാൾ ഇപ്പോൾ ടൈപ്പ് ചെയ്യുകയാണ്! 🟢 Free ആയ ആളിനെയോ നിങ്ങളെ ഉന്നം വെച്ച ആളിനെയോ മാത്രം തിരഞ്ഞെടുക്കാം.' };
-      }
+      if (!r.g.tanks[me] || !r.g.tanks[me].alive) return { error: 'നിങ്ങളുടെ ടാങ്ക് കളിയിലില്ല' };
+      if (!canSelectTarget(r, me, tid)) return { error: targetBlockReason(r, me, tid) };
       var list = pool(qs, r.set);
       if (!list.length) return { error: 'ചോദ്യങ്ങളില്ല' };
-      var myT = r.g.tanks[me];
-      var prevQi = myT.qi;
-      myT.status = 'busy';
-      myT.target = tid;
-      myT.prog = 0;
-      myT.qi = nextQuestionIndex(r.g, list.length, prevQi);
-      myT.lockedAt = now;
-      // v1.0.2 shared target alert: 2+ players aiming at the same tank is logged for everyone.
-      var sharers = Object.keys(r.g.tanks).filter(function (id) {
-        var t = r.g.tanks[id];
-        return t && t.alive && t.status === 'busy' && t.target === tid;
-      }).sort(function (a, b) { return ((r.g.tanks[a].lockedAt || 0) - (r.g.tanks[b].lockedAt || 0)); });
-      if (sharers.length >= 2) {
-        var names = sharers.map(function (id) { return (r.players[id] && r.players[id].name) || 'ടാങ്ക്'; });
-        var joined = names.length === 2 ? names[0] + '-യും ' + names[1] + '-യും' : names.slice(0, -1).map(function (n) { return n + '-യും'; }).join(' ') + ' ' + names[names.length - 1] + '-യും';
-        var tname = (r.players[tid] && r.players[tid].name) || 'ടാങ്ക്';
-        pushFeed(r.g, '🎯 ' + joined + ' ' + tname + '-യെ ടാർഗെറ്റ് ചെയ്തു!', now, 'share');
-      }
+      var myT = r.g.tanks[me], opT = r.g.tanks[tid];
+      // v1.0.4 mutual lock: A picks B -> B is locked onto A automatically. Both get their own question.
+      myT.status = 'busy'; myT.target = tid; myT.prog = 0;
+      myT.qi = nextQuestionIndex(r.g, list.length, myT.qi);
+      myT.lockedAt = now; myT.picked = 1;
+      opT.status = 'busy'; opT.target = me; opT.prog = 0;
+      opT.qi = nextQuestionIndex(r.g, list.length, opT.qi);
+      opT.lockedAt = now; opT.picked = 0;
+      var an = (r.players[me] && r.players[me].name) || 'ടാങ്ക്', bn = (r.players[tid] && r.players[tid].name) || 'ടാങ്ക്';
+      pushFeed(r.g, '🎯 ' + an + ' ⚔️ ' + bn + ' — പരസ്പരം ലോക്ക്! ഈ ഡ്യുവലിൽ ആദ്യം ശരിയായി Shoot ചെയ്യുന്നയാൾ ജയിക്കും.', now, 'lock');
+      settleRounds(r, now);
       return { room: r };
     }
 
@@ -475,7 +545,7 @@
       if (r.status !== 'playing' || !r.g) return { error: 'കളി നടക്കുന്നില്ല' };
       var cid = a.pid || by, ct = r.g.tanks[cid];
       if (!ct || !ct.alive) return { error: 'ടാങ്ക് കളിയിലില്ല' };
-      if (ct.status === 'busy') return { error: '⌨️ ടാർഗെറ്റ് ലോക്ക് ആണ്. Shoot ചെയ്യുന്നത് വരെ മാറ്റാൻ പറ്റില്ല.' };
+      if (ct.status === 'busy') return { error: '🔒 ഡ്യുവൽ ലോക്ക് ആണ്. ഈ റൗണ്ട് കഴിയുന്നത് വരെ മാറ്റാൻ പറ്റില്ല.' };
       return { room: r };
     }
 
@@ -488,17 +558,9 @@
         lt.alive = false; lt.status = 'dead'; lt.target = null; lt.qi = null; lt.prog = 0;
         lt.eliminatedAt = now;
         var lname = r.players[lid].name || 'ടാങ്ക്';
-        Object.keys(r.g.tanks).forEach(function (oid) {
-          var ot = r.g.tanks[oid];
-          if (oid !== lid && ot && ot.alive && ot.status === 'busy' && ot.target === lid) {
-            ot.status = 'free'; ot.target = null; ot.qi = null; ot.prog = 0;
-            ot.shieldUntil = now + SHIELD_MS;
-            ot.resetSeq = (ot.resetSeq || 0) + 1;
-            ot.resetMsg = '🚪 ' + lname + ' റൂം വിട്ടു. ടൈപ്പിംഗ് Reset ആയി (5s 🛡️ Shield കിട്ടി).';
-          }
-        });
+        releasePartner(r, lid, now, '🚪 ' + lname + ' റൂം വിട്ടു. ഈ റൗണ്ടിലെ ഡ്യുവൽ കഴിഞ്ഞു (5s 🛡️ Shield കിട്ടി).');
         pushFeed(r.g, '🚪 ' + lname + ' റൂം വിട്ടു. ടാങ്ക് ഔട്ട് ആയി.', now, 'kill');
-        finishBySurvivor(r, now);
+        settleRounds(r, now);
       }
       return { room: r };
     }
@@ -531,11 +593,11 @@
       tgt.eliminatedAt = now;
       tgt.eliminatedBy = attackerId;
 
-      // Attacker gets +1 kill, +10 pts, 5s Shield, resets to free
+      // Attacker gets +1 kill, +10 pts, 5s Shield, and waits ('done') for the next round
       atk.kills = (atk.kills || 0) + 1;
       atk.pts = (atk.pts || 0) + KILL_PTS;
       atk.lastPtsAt = now;
-      atk.status = 'free';
+      atk.status = 'done';
       atk.target = null;
       atk.qi = null;
       atk.prog = 0;
@@ -563,8 +625,8 @@
       r.g.lastShot = { seq: r.g.shotSeq, by: attackerId, byName: atkName, target: targetId, targetName: tgtName, at: now };
       pushFeed(r.g, '💥 ' + atkName + ' ➔ ' + tgtName + ' പൊട്ടിത്തെറിച്ചു! (+' + KILL_PTS + ' pts)', now, 'kill');
 
-      // Check auto-end (last survivor)
-      finishBySurvivor(r, now);
+      // Check auto-end (last survivor), Bye, and next round
+      settleRounds(r, now);
       return { room: r };
     }
 
@@ -622,6 +684,9 @@
     newRoom: newRoom,
     normalize: normalize,
     canSelectTarget: canSelectTarget,
+    targetBlockReason: targetBlockReason,
+    settleRounds: settleRounds,
+    normTyped: normTyped,
     targetingMe: targetingMe,
     sharedWith: sharedWith,
     leaderboard: leaderboard,

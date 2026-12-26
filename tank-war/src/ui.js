@@ -23,7 +23,7 @@ function tankSvg(color, dead, shielded, w) {
 }
 
 // ------------------------------------------------------------ Exact Character-by-Character Diff Preview
-function nx(s) { return T.normExact ? T.normExact(s) : String(s == null ? '' : s); }
+function nx(s) { return T.normTyped ? T.normTyped(s) : (T.normExact ? T.normExact(s) : String(s == null ? '' : s)); }
 function matchedPrefixLen(typed, target) {
   typed = nx(typed); target = nx(target);
   var n = Math.min(typed.length, target.length), i = 0;
@@ -60,6 +60,7 @@ function clusterEnd(cuts, idx) {
   for (var i = 0; i < cuts.length; i++) if (cuts[i] > idx) return cuts[i];
   return cuts[cuts.length - 1];
 }
+function alive0(r) { return T.aliveIds(r).length; }
 function diffHtml(typed, target) {
   typed = nx(typed); target = nx(target);
   var m = matchedPrefixLen(typed, target);
@@ -132,7 +133,8 @@ function setPicker(selected, canPick, act) {
 function rulesHtml() {
   return '<details class="card rules"><summary><b>🪖 Tank War കളിക്കുന്ന വിധം</b></summary><ul>' +
     '<li>⚔️ <b>Battle Royale:</b> Team vs Team അല്ല, എല്ലാവരും പരസ്പരം പോരാടും! ഓരോ ടാങ്കിനെ പൊട്ടിക്കുമ്പോഴും <b>+10 പോയിന്റ്</b>.</li>' +
-    '<li>🎯 <b>ടാർഗെറ്റ് തിരഞ്ഞെടുക്കൽ:</b> <b>🟢 Free</b> ആയ ആളിനെയോ, നിങ്ങളെ ഉന്നം വെച്ചിരിക്കുന്ന ആളിനെയോ (<b>Counter-Target</b>) മാത്രമേ ടാർഗെറ്റ് ചെയ്യാൻ പറ്റൂ. ഇപ്പോൾ ടൈപ്പ് ചെയ്യുന്ന (<b>⌨️ Busy</b>) ആളിനെ ടാർഗെറ്റ് ചെയ്യാൻ പറ്റില്ല.</li>' +
+    '<li>🎯 <b>ടാർഗെറ്റ് ലോക്ക് (റൗണ്ട് രീതി):</b> ഒരാൾ <b>🟢 Free</b> ആയ ഒരാളെ ടാർഗെറ്റ് ചെയ്താൽ, തിരഞ്ഞെടുക്കപ്പെട്ട ആളും <b>തിരിച്ച് അയാളുമായി തന്നെ ലോക്ക്</b> ആകും (1 vs 1 ഡ്യുവൽ). രണ്ടുപേർക്കും മറ്റൊരാളെ തിരഞ്ഞെടുക്കാൻ പറ്റില്ല; മറ്റാരും അവരെ ടാർഗെറ്റ് ചെയ്യാനും പറ്റില്ല. ഓരോ റൗണ്ടിലും ഓരോ ഡ്യുവൽ മാത്രം.</li>' +
+    '<li>🎟️ <b>Bye:</b> ഈ റൗണ്ടിൽ ആരെങ്കിലും ടാർഗെറ്റ് ചെയ്യപ്പെടാതെ (എതിരാളി ഇല്ലാതെ) ബാക്കിയായാൽ, അയാൾ <b>പോരാടാതെ തന്നെ അടുത്ത റൗണ്ടിലേക്ക്</b> കടക്കും. ഈ റൗണ്ടിലെ എല്ലാ ഡ്യുവലും കഴിയുമ്പോൾ അടുത്ത റൗണ്ട് തുടങ്ങും.</li>' +
     '<li>⌨️ <b>കൃത്യമായ ടൈപ്പിംഗ്:</b> ടാർഗെറ്റ് സെലക്ട് ചെയ്താൽ ചോദ്യവും ശരിയുത്തരവും സ്ക്രീനിൽ വരും. <b>ഒരു അക്ഷരമോ ചിഹ്നമോ English Capital/Small letter-ഓ തെറ്റാതെ</b> രണ്ടും ടൈപ്പ് ചെയ്ത് <b>🚀 Shoot Target</b> അടിക്കുക. Copy-Paste ബ്ലോക്ക് ആയിരിക്കും!</li>' +
     '<li>💥 <b>1-Hit Kill &amp; 5s Shield:</b> ഷൂട്ട് കൊണ്ടാൽ ടാർഗെറ്റ് ഒറ്റ ഷോട്ടിൽ പൊട്ടിത്തെറിക്കും! പൊട്ടിച്ച ആൾക്കും, ടാർഗെറ്റ് പൊട്ടിപ്പോയി Reset ആയ ആൾക്കും <b>5 സെക്കൻഡ് 🛡️ Shield</b> കിട്ടും.</li>' +
     '<li>🏆 <b>വിജയി:</b> 1 ടാങ്ക് മാത്രം ബാക്കിയാകുമ്പോൾ (അല്ലെങ്കിൽ അഡ്മിൻ <b>🏁 ഗെയിം അവസാനിപ്പിക്കുക</b> അമർത്തുമ്പോൾ) കളി അവസാനിക്കും. <b>ഏറ്റവും കൂടുതൽ പോയിന്റ് നേടിയ ആൾ വിന്നർ!</b></li>' +
@@ -228,11 +230,10 @@ function renderGame() {
     }).join('') + '</div>';
 
   // Shared Target Alert: I and someone else are aiming at the same tank
-  var sharers = (T.sharedWith && myT && myT.alive) ? T.sharedWith(r, S.me) : [];
-  if (sharers.length && myT.target) {
-    var otherNames = sharers.map(function (id) { return esc(nm(id)); });
-    var otherTxt = otherNames.length === 1 ? otherNames[0] : otherNames.slice(0, -1).join(', ') + ', ' + otherNames[otherNames.length - 1];
-    topH += '<div class="tw-share">⚡ നിങ്ങളും ' + otherTxt + '-ഉം ' + esc(nm(myT.target)) + '-നെ ആണ് ടാർഗെറ്റ് ചെയ്തിരിക്കുന്നത്! ആദ്യം Shoot അടിക്കുന്ന ആൾ ജയിക്കും!</div>';
+  // v1.0.4 round banner
+  topH += '<div class="tw-round">🔔 <b>റൗണ്ട് ' + (+g.round || 1) + '</b> · ' + alive0(r) + ' ടാങ്കുകൾ ജീവനോടെ</div>';
+  if (myT && myT.alive && myT.status === 'busy' && myT.target) {
+    topH += '<div class="tw-share">⚔️ ഡ്യുവൽ: <b>നിങ്ങൾ 🆚 ' + esc(nm(myT.target)) + '</b> — പരസ്പരം ലോക്ക് ആണ്! ആദ്യം ശരിയായി Shoot ചെയ്യുന്നയാൾ ജയിക്കും.</div>';
   }
 
   // Shot Explosion FX banner
@@ -240,13 +241,9 @@ function renderGame() {
     topH += '<div class="tw-fx">🚀💥 <b>' + esc(S.fxShot.byName) + '</b> ➔ <b>' + esc(S.fxShot.targetName) + '</b> പൊട്ടിത്തെറിച്ചു! (+' + T.KILL_PTS + ' pts)</div>';
   }
 
-  // Target Alert Banner (with 1-tap Counter-Target button!)
-  if (myT && myT.alive && attackers.length) {
-    topH += '<div class="tw-alert">' + attackers.map(function (aid) {
-      var alreadyAiming = myT.status === 'busy' && myT.target === aid;
-      return '<div class="tw-alert-row"><span class="tw-alert-txt">⚠️ ' + esc(nm(aid)) + ' നിങ്ങളെ ഉന്നം വെച്ചിട്ടുണ്ട്!</span>' +
-        (alreadyAiming ? '<span class="tag gold">🎯 തിരിച്ച് ഉന്നം വെച്ചു</span>' : (myT.status === 'busy' ? '<span class="tag">⌨️ നിങ്ങളുടെ ടാർഗെറ്റ് പൂർത്തിയാക്കൂ</span>' : '<button class="btn" data-act="pickTarget" data-id="' + esc(aid) + '">🎯 തിരിച്ച് ഉന്നം വെക്കുക</button>')) + '</div>';
-    }).join('') + '</div>';
+  // v1.0.4 Target Alert: the one who was picked is locked back automatically
+  if (myT && myT.alive && myT.status === 'busy' && myT.target && !myT.picked) {
+    topH += '<div class="tw-alert"><div class="tw-alert-row"><span class="tw-alert-txt">⚠️ ' + esc(nm(myT.target)) + ' നിങ്ങളെ ടാർഗെറ്റ് ചെയ്തു! നിങ്ങൾ തിരിച്ച് ' + esc(nm(myT.target)) + '-മായി ലോക്ക് ആയി. മറ്റാരെയും തിരഞ്ഞെടുക്കാൻ പറ്റില്ല.</span></div></div>';
   }
 
   // My Active Shield Bar
@@ -271,7 +268,10 @@ function renderGame() {
   // 2) Typing Station Slot (ONLY rebuild DOM when typingKey changes so Android Malayalam IME NEVER breaks!)
   var wantKey = (myT && myT.alive && myT.status === 'busy' && myT.target) ? (r.code + ':' + r.gn + ':' + myT.target + ':' + myT.qi) : '';
   var stSlot = $('#twStationSlot');
-  if (wantKey !== S.typingKey) {
+  // v1.0.4: idle cards (Free / won-round / Bye) also depend on my status, so track a slot key
+  var slotKey = wantKey || ('idle:' + (myT ? (myT.alive ? myT.status : 'dead') : 'none') + ':' + r.gn);
+  if (wantKey !== S.typingKey || slotKey !== S.slotKey) {
+    S.slotKey = slotKey;
     S.typingKey = wantKey;
     S.typedQ = ''; S.typedA = ''; S.lastProgSent = -1;
     if (wantKey) {
@@ -279,8 +279,12 @@ function renderGame() {
       stSlot.innerHTML = buildStationHtml(myT.target, qa);
       bindStationAntiCheat();
       updateTypingUi();
+    } else if (myT && myT.alive && myT.status === 'done') {
+      stSlot.innerHTML = '<div class="card center" style="border-color:rgba(74,222,128,.5)">✅ <b>ഈ റൗണ്ടിലെ ഡ്യുവൽ നിങ്ങൾ ജയിച്ചു!</b><div class="small">മറ്റ് ഡ്യുവലുകൾ കഴിയുമ്പോൾ <b>അടുത്ത റൗണ്ട്</b> തുടങ്ങും. കാത്തിരിക്കൂ…</div></div>';
+    } else if (myT && myT.alive && myT.status === 'bye') {
+      stSlot.innerHTML = '<div class="card center" style="border-color:rgba(251,191,36,.6)">🎟️ <b>Bye! ഈ റൗണ്ടിൽ നിങ്ങൾക്ക് എതിരാളി ഇല്ല.</b><div class="small">നിങ്ങൾ <b>പോരാടാതെ തന്നെ അടുത്ത റൗണ്ടിലേക്ക്</b> കടക്കും. ഡ്യുവലുകൾ കഴിയുന്നത് വരെ കാത്തിരിക്കൂ…</div></div>';
     } else if (myT && myT.alive) {
-      stSlot.innerHTML = '<div class="card center" style="border-color:rgba(74,222,128,.4)">🟢 <b>നിങ്ങൾ Free ആണ്!</b><div class="small">താഴെ നിന്ന് <b>🟢 Free</b> ആയ ഒരു ടാങ്കിനെ തൊട്ട് Target ആക്കൂ!</div></div>';
+      stSlot.innerHTML = '<div class="card center" style="border-color:rgba(74,222,128,.4)">🟢 <b>നിങ്ങൾ Free ആണ്!</b><div class="small">താഴെ നിന്ന് <b>🟢 Free</b> ആയ ഒരു ടാങ്കിനെ തൊട്ട് Target ആക്കൂ! തിരഞ്ഞെടുക്കപ്പെട്ട ആൾ തിരിച്ച് നിങ്ങളുമായി ലോക്ക് ആകും.</div></div>';
     } else {
       stSlot.innerHTML = '';
     }
@@ -300,7 +304,7 @@ function renderGame() {
     var cls = 'tw-tank' + (isMe ? ' me' : '') + (isMyTarget ? ' targeted' : '') + (isTargetingMe ? ' attacker' : '') + (shielded ? ' shielded' : '') + (t.alive ? '' : ' dead');
 
     var badge = !t.alive ? '<span class="tw-st-badge dead">💥 ഔട്ട്</span>'
-      : (t.status === 'busy' ? '<span class="tw-st-badge busy">⌨️ Busy</span>' : '<span class="tw-st-badge free">🟢 Free</span>');
+      : (t.status === 'busy' ? '<span class="tw-st-badge busy">⚔️ ഡ്യുവൽ</span>' : t.status === 'done' ? '<span class="tw-st-badge done">✅ റൗണ്ട് കഴിഞ്ഞു</span>' : t.status === 'bye' ? '<span class="tw-st-badge bye">🎟️ Bye</span>' : '<span class="tw-st-badge free">🟢 Free</span>');
     var shBadge = shielded ? '<span class="tw-st-badge shield">🛡️ ' + shSec + 's</span>' : '';
     var pl = r.players[id];
     var offBadge = (t.alive && pl && pl.online === false && !pl.bot) ? '<span class="tw-st-badge off">📡 Offline</span>' : '';
@@ -309,17 +313,23 @@ function renderGame() {
     var btn = '';
     if (myT && myT.alive && !isMe && t.alive) {
       if (isMyTarget) btn = '<button class="tw-pick-btn active" disabled>🎯 നിങ്ങളുടെ ടാർഗെറ്റ്</button>';
-      else if (isTargetingMe && myT.status !== 'busy') btn = '<button class="tw-pick-btn counter" data-act="pickTarget" data-id="' + esc(id) + '">🎯 തിരിച്ച് ഉന്നം വെക്കുക</button>';
-      else if (isTargetingMe) btn = '<button class="tw-pick-btn locked" disabled>🔒 നിങ്ങളെ ഉന്നം വെച്ചു</button>';
       else if (canPick) btn = '<button class="tw-pick-btn" data-act="pickTarget" data-id="' + esc(id) + '">🎯 Target ആക്കുക</button>';
-      else btn = '<button class="tw-pick-btn locked" disabled>🔒 ടൈപ്പ് ചെയ്യുന്നു</button>';
+      else if (myT.status === 'busy' && isTargetingMe) btn = '<button class="tw-pick-btn locked" disabled>⚔️ നിങ്ങളുടെ എതിരാളി</button>';
+      else if (t.status === 'bye') btn = '<button class="tw-pick-btn locked" disabled>🎟️ Bye</button>';
+      else if (t.status === 'busy') btn = '<button class="tw-pick-btn locked" disabled>🔒 മറ്റൊരാളുമായി ഡ്യുവലിൽ</button>';
+      else if (t.status === 'done') btn = '<button class="tw-pick-btn locked" disabled>✅ ഈ റൗണ്ട് കഴിഞ്ഞു</button>';
+      else if (myT.status !== 'free') btn = '<button class="tw-pick-btn locked" disabled>' + (myT.status === 'bye' ? '🎟️ Bye' : '✅ അടുത്ത റൗണ്ട് വരെ') + '</button>';
+      else if (t.status === 'busy') btn = '<button class="tw-pick-btn locked" disabled>🔒 മറ്റൊരാളുമായി ഡ്യുവലിൽ</button>';
+      else if (t.status === 'done') btn = '<button class="tw-pick-btn locked" disabled>✅ ഈ റൗണ്ട് കഴിഞ്ഞു</button>';
+      else if (t.status === 'bye') btn = '<button class="tw-pick-btn locked" disabled>🎟️ Bye</button>';
+      else btn = '<button class="tw-pick-btn locked" disabled>🔒 ലോക്ക്</button>';
     }
 
     return '<div class="' + cls + '">' +
       '<div class="tw-tank-top"><span class="tw-tank-name">' + esc(nm(id)) + (isMe ? ' (ഞാൻ)' : '') + '</span><span class="tw-tank-pts">⭐ ' + (t.pts || 0) + ' · 💥' + (t.kills || 0) + '</span></div>' +
       '<div class="tw-tank-svg">' + (shielded ? '<span class="tw-shield-ring"></span>' : '') + tankSvg(col(pcol(id)), !t.alive, shielded, 74) + '</div>' +
       '<div class="tw-badges">' + badge + shBadge + offBadge + '</div>' +
-      (t.alive && t.status === 'busy' && t.target ? '<div class="tw-aim-line">🎯 ഉന്നം: <b>' + esc(nm(t.target)) + '</b></div>' : '<div class="tw-aim-line">' + (t.alive ? 'തയ്യാറായി നിൽക്കുന്നു' : 'പൊട്ടിത്തെറിച്ചു') + '</div>') +
+      (t.alive && t.status === 'busy' && t.target ? '<div class="tw-aim-line">⚔️ ഡ്യുവൽ: <b>' + esc(nm(t.target)) + '</b></div>' : '<div class="tw-aim-line">' + (!t.alive ? 'പൊട്ടിത്തെറിച്ചു' : t.status === 'done' ? 'അടുത്ത റൗണ്ട് കാത്തിരിക്കുന്നു' : t.status === 'bye' ? 'പോരാടാതെ അടുത്ത റൗണ്ടിലേക്ക്' : 'തയ്യാറായി നിൽക്കുന്നു') + '</div>') +
       (t.alive ? '<div class="tw-pbar-lbl"><span>ടൈപ്പിംഗ്</span><span>' + (t.prog || 0) + '%</span></div><div class="tw-pbar"><i style="width:' + (t.prog || 0) + '%"></i></div>' : '') +
       btn + kickBtn + '</div>';
   }).join('') + '</div>';
@@ -392,11 +402,20 @@ function bindStationAntiCheat() {
       if (el._twComp || e.isComposing || S.composing) { onTypingInput(); return; }
       var prev = el._twOk || '';
       var now = el.value || '';
-      var jump = now.length - prev.length;
-      var inserted = (e && typeof e.data === 'string') ? e.data : '';
-      var multi = /\S+\s+\S+/.test(inserted);
-      var big = jump >= 6 && !(e && e.inputType === 'insertCompositionText');
-      if ((multi || big) && now !== prev) {
+      // v1.0.4: block ONLY real paste / drop / voice dictation / multi-word inserts.
+      // Before, any insert of 6+ characters was undone, so a Gboard suggestion tap or a whole
+      // Malayalam word committed at once (common without composition events) was erased and the
+      // player could never finish typing -> Shoot never enabled.
+      var t = (e && e.inputType) || '';
+      var added = insertedChunk(prev, now);
+      var blocked = false;
+      if (t === 'insertFromPaste' || t === 'insertFromDrop' || t === 'insertFromDictation' || t === 'insertFromYank') blocked = true;
+      // Multi-word / long inserts are NOT blocked: Gboard suggestion-strip taps, swipe typing and
+      // autocorrect commit several words at once as insertText, and blocking them erased the text so
+      // the player could never finish -> Shoot never enabled. Paste / drop / voice are blocked above
+      // (paste & drop events, Ctrl+V, beforeinput insertFromPaste/Drop/Dictation).
+      else if (!t && added.trim().length >= 60) blocked = true; // unknown source + huge chunk = likely paste
+      if (blocked && now !== prev) {
         el.value = prev;
         if (id === 'twQIn') S.typedQ = prev; else S.typedA = prev;
         toast('🎤 Voice Typing / Paste അനുവദനീയമല്ല! കീബോർഡിൽ ടൈപ്പ് ചെയ്യൂ.');
@@ -408,18 +427,41 @@ function bindStationAntiCheat() {
     });
     el.addEventListener('keydown', function (e) {
       if ((e.ctrlKey || e.metaKey) && /^(c|v|x|a)$/i.test(e.key)) { e.preventDefault(); toast('🚫 Copy-Paste ബ്ലോക്ക് ആണ്!'); }
+      // v1.0.4: Enter in the text box used to add a hidden new line -> answer looked right but Shoot stayed off.
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (id === 'twQIn') { var nx2 = $('#twAIn'); if (nx2) nx2.focus(); }
+        else { var sb = $('#twShootBtn'); if (sb && !sb.disabled) sb.focus(); else toast('ചോദ്യവും ഉത്തരവും കൃത്യമായാൽ 🚀 Shoot അമർത്താം'); }
+      }
     });
   });
 }
 
-function onTypingInput() {
+// Text that was added between prev and now (ignores common prefix/suffix)
+function insertedChunk(prev, now) {
+  prev = String(prev || ''); now = String(now || '');
+  if (now.length <= prev.length) return '';
+  var i = 0;
+  while (i < prev.length && prev.charAt(i) === now.charAt(i)) i++;
+  var j = 0;
+  while (j < prev.length - i && prev.charAt(prev.length - 1 - j) === now.charAt(now.length - 1 - j)) j++;
+  return now.slice(i, now.length - j);
+}
+
+// v1.0.4: always read what is REALLY in the boxes (some Android keyboards change text without an input event)
+function syncTypedFromDom() {
   var qi = $('#twQIn'), ai = $('#twAIn');
   if (qi) S.typedQ = qi.value;
   if (ai) S.typedA = ai.value;
+}
+
+function onTypingInput() {
+  syncTypedFromDom();
   updateTypingUi();
 }
 
 function updateTypingUi() {
+  syncTypedFromDom();
   var r = S.room; if (!r || r.status !== 'playing' || !r.g) return;
   var myT = r.g.tanks && r.g.tanks[S.me];
   if (!myT || !myT.alive || myT.status !== 'busy') return;
