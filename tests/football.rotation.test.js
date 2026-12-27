@@ -1,6 +1,6 @@
 // node tests/football.rotation.test.js : Football Quiz v2.3.0 (hub v2.7.6) SAVE & COUNTER-SHOT ROTATION
 // kickoff all right = shot (no goal); the other team all right = save + counter-shot, back and forth;
-// one wrong / timeout on ANY turn = that team concedes, the other team +1 goal; next kickoff by the conceding team;
+// one wrong / timeout on ANY turn = that team concedes, the other team +1 goal; next kickoff by the OTHER team, the one that scored (v2.3.1);
 // half time / full time / penalties wait for a rally (a shot in the air) to finish; solo, admin plays, late join.
 const fs = require('fs'); global.window = global;
 eval(fs.readFileSync(__dirname + '/../rally/questions.js', 'utf8').replace('const questionSets', 'global.questionSets'));
@@ -51,29 +51,29 @@ after(m); ok(m.g.cur.t === 'b' && m.g.cur.sv === 1, 'B save turn');
 T += 2000; m.R({ type: 'ans', pid: 'b0', ok: true, by: 'b0' }); ok(m.g.phase === 'q', 'one right answer: waiting for the team mate');
 m.R({ type: 'ans', pid: 'b1', ok: false, by: 'b1' }); l = m.g.last;
 ok(m.g.phase === 'res' && l.k === 'goal' && l.by === 'a' && l.t === 'b' && l.sv === 1 && score(m) === '1-0', 'save turn: one B player wrong = team B concedes, team A +1 GOAL');
-ok(!m.g.shot && !m.g.rl && m.g.poss === 'b', 'rally reset; the conceding team (B) starts the next kickoff');
+ok(!m.g.shot && !m.g.rl && m.g.poss === 'a', 'rally reset; the other team (A, scored) starts the next kickoff');
 ok(m.g.log[m.g.log.length - 1].k === 'goal' && m.g.log[m.g.log.length - 1].by === 'a', 'log: goal for A');
-after(m); ok(m.g.phase === 'q' && m.g.cur.t === 'b' && !m.g.cur.sv, 'next kickoff: team B, a kickoff shot (not a save)');
+after(m); ok(m.g.phase === 'q' && m.g.cur.t === 'a' && !m.g.cur.sv, 'next kickoff: team A, a kickoff shot (not a save)');
 
 // ---- 4. wrong on a kickoff = the kicking team concedes
-l = turn(m, ['b0']);
-ok(l.k === 'goal' && l.by === 'a' && !l.sv && score(m) === '2-0' && m.g.poss === 'b' && !m.g.shot, 'kickoff: one B player wrong = team B concedes, team A +1 GOAL; B kicks off again');
+l = turn(m, ['a0']);
+ok(l.k === 'goal' && l.by === 'b' && !l.sv && score(m) === '1-1' && m.g.poss === 'b' && !m.g.shot, 'kickoff: one A player wrong = team A concedes, team B +1 GOAL; ball goes to team B');
 
 // ---- 5. timeout on kickoff and on save
 after(m); let at = m.g.cur.at;
 ok(!m.R({ type: 'timeout', by: 'a0', now: at + F.ANS_MS + F.GRACE_MS + 10 }).error, 'timeout accepted after 1 minute');
 T = at + F.ANS_MS + F.GRACE_MS + 10; l = m.g.last;
-ok(l.k === 'goal' && l.t === 'b' && l.by === 'a' && score(m) === '3-0' && Object.values(l.ans).every(x => x.t === 1), 'kickoff timeout (no answer in 1 minute) = team B concedes, team A goal');
-after(m); l = turn(m, []); ok(l.k === 'shot' && m.g.shot === 'b', 'B kickoff all right = shot on A');
-after(m); ok(m.g.cur.t === 'a' && m.g.cur.sv === 1, 'A save turn'); at = m.g.cur.at;
-m.R({ type: 'ans', pid: 'a0', ok: true, by: 'a0', now: at + 3000 });
-m.R({ type: 'timeout', by: 'b0', now: at + F.ANS_MS + F.GRACE_MS + 10 }); T = at + F.ANS_MS + F.GRACE_MS + 10; l = m.g.last;
-ok(l.k === 'goal' && l.t === 'a' && l.by === 'b' && l.sv === 1 && score(m) === '3-1' && m.g.poss === 'a' && !m.g.shot, 'save timeout = team A concedes, team B +1 GOAL; A kicks off next');
+ok(l.k === 'goal' && l.t === 'b' && l.by === 'a' && score(m) === '2-1' && Object.values(l.ans).every(x => x.t === 1) && m.g.poss === 'a', 'kickoff timeout (no answer in 1 minute) = team B concedes, team A goal; ball to team A');
+after(m); l = turn(m, []); ok(l.k === 'shot' && m.g.shot === 'a', 'A kickoff all right = shot on B');
+after(m); ok(m.g.cur.t === 'b' && m.g.cur.sv === 1, 'B save turn'); at = m.g.cur.at;
+m.R({ type: 'ans', pid: 'b0', ok: true, by: 'b0', now: at + 3000 });
+m.R({ type: 'timeout', by: 'a0', now: at + F.ANS_MS + F.GRACE_MS + 10 }); T = at + F.ANS_MS + F.GRACE_MS + 10; l = m.g.last;
+ok(l.k === 'goal' && l.t === 'b' && l.by === 'a' && l.sv === 1 && score(m) === '3-1' && m.g.poss === 'a' && !m.g.shot, 'save timeout = team B concedes, team A +1 GOAL; team A kicks off next');
 
 // ---- 6. goal for the other side after a long rally, then clean kickoff
 after(m); l = turn(m, []); ok(l.k === 'shot', 'A kickoff shot'); after(m); l = turn(m, []); ok(l.k === 'save', 'B save + counter'); after(m); l = turn(m, ['a1']);
-ok(l.k === 'goal' && l.by === 'b' && score(m) === '3-2' && m.g.poss === 'a', 'A fails its save after a rally = team B goal; A kicks off next');
-after(m); ok(m.g.cur.t === 'a' && !m.g.cur.sv && !m.g.shot, 'clean kickoff for A');
+ok(l.k === 'goal' && l.by === 'b' && score(m) === '3-2' && m.g.poss === 'b', 'A fails its save after a rally = team B goal; team B kicks off next');
+after(m); ok(m.g.cur.t === 'b' && !m.g.cur.sv && !m.g.shot, 'clean kickoff for B');
 
 // ---- 7. half time waits for the rally (shot in the air) to finish
 m = mk(1, 1); kick(m, 'a'); const k0 = T;
@@ -125,8 +125,9 @@ ok(m.room.players.n1 && m.room.players.n1.rq === 1, 'late joiner asks');
 ok(!m.R({ type: 'admit', pid: 'n1', team: 'b', by: 'adm' }).error && !m.g.cur.qs.n1, 'late joiner admitted to B, not in the running save turn');
 l = turn(m, []); ok(l.k === 'save', 'B (with admin) saves + counter-shoots');
 after(m); l = turn(m, ['a0']); ok(l.by === 'b', 'A fails: B goal');
-after(m); ok(m.g.cur.t === 'a', 'A kickoff'); l = turn(m, []); after(m);
-ok(m.g.cur.t === 'b' && !!m.g.cur.qs.n1, 'late joiner plays from the next turn of his team');
+after(m); ok(m.g.cur.t === 'b', 'B (scored) kickoff, v2.3.1'); l = turn(m, []); after(m);
+ok(m.g.cur.t === 'a' && m.g.cur.sv === 1, 'A save turn'); l = turn(m, ['a0']); ok(l.by === 'b', 'A fails: B goal'); after(m);
+ok(m.g.cur.t === 'b' && !m.g.cur.sv && !!m.g.cur.qs.n1, 'late joiner plays from the next turn of his team');
 
 // ---- 12. solo: same rules
 let s = F.newRoom({ code: 'SOLO', pid: 'me', name: 'Me', now: 1, solo: true, set: SET, role: 'a' });
@@ -139,7 +140,7 @@ s = F.reduce(s, { type: 'ans', pid: 'me', ok: true, by: 'solo', now: 20000 }, QS
 ok(s.g.last.k === 'save' && s.g.shot === 'a' && s.g.sc.a === 0, 'solo: we save + counter-shoot');
 s = F.reduce(s, { type: 'next', by: 'solo', now: 21000 + F.RES_MS }, QS).room;
 s = F.reduce(s, { type: 'ans', pid: 'c1', ok: false, by: 'solo', now: 30000 }, QS).room;
-ok(s.g.last.k === 'goal' && s.g.last.by === 'a' && s.g.sc.a === 1 && s.g.poss === 'b', 'solo: computer fails the save = my goal; computer kicks off next');
+ok(s.g.last.k === 'goal' && s.g.last.by === 'a' && s.g.sc.a === 1 && s.g.poss === 'a', 'solo: computer fails the save = my goal; my team kicks off next (v2.3.1)');
 
 console.log('\n' + passes + ' passed, ' + fails + ' failed');
 process.exit(fails ? 1 : 0);

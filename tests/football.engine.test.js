@@ -64,18 +64,18 @@ after(m); ok(m.g.phase === 'q' && m.g.cur.t === 'b' && m.g.cur.sv === 1, 'next t
 // one wrong = turnover, at once
 T += 2000; m.R({ type: 'ans', pid: 'b0', ok: true, by: 'b0' }); ok(m.g.phase === 'q', 'one right answer: still waiting for the others');
 T += 500; m.R({ type: 'ans', pid: 'b1', ok: false, by: 'b1' });
-ok(m.g.phase === 'res' && m.g.last.k === 'goal' && m.g.last.by === 'a' && m.g.sc.a === 1 && m.g.sc.b === 0 && m.g.poss === 'b' && !m.g.shot, 'save turn: one wrong = team B concedes, team A +1 goal at once; B (conceded) kicks off next');
+ok(m.g.phase === 'res' && m.g.last.k === 'goal' && m.g.last.by === 'a' && m.g.sc.a === 1 && m.g.sc.b === 0 && m.g.poss === 'a' && !m.g.shot, 'save turn: one wrong = team B concedes, team A +1 goal at once; v2.3.1: team A (scored) kicks off next');
 ok(!!m.R({ type: 'ans', pid: 'b2', ok: true, by: 'b2' }).error, 'no answers after the attack is over');
-after(m); ok(m.g.cur.t === 'b' && !m.g.cur.sv, 'next kickoff: team B');
-l = attack(m, ['b1']); ok(l.k === 'goal' && l.by === 'a' && m.g.sc.a === 2 && m.g.poss === 'b', 'kickoff: team B one wrong = team A goal, B kicks off again');
-after(m); l = attack(m, []); ok(l.k === 'shot' && m.g.shot === 'b' && m.g.sc.a === 2, 'B kickoff all right = shot on A');
+after(m); ok(m.g.cur.t === 'a' && !m.g.cur.sv, 'next kickoff: team A (the other team, not the one that conceded)');
+l = attack(m, ['a1']); ok(l.k === 'goal' && l.by === 'b' && m.g.sc.b === 1 && m.g.poss === 'b', 'kickoff: team A one wrong = team B goal, ball goes to team B');
+after(m); l = attack(m, []); ok(l.k === 'shot' && m.g.shot === 'b' && m.g.sc.a === 1, 'B kickoff all right = shot on A');
 after(m); ok(m.g.cur.t === 'a' && m.g.cur.sv === 1, 'A save turn');
-l = attack(m, []); ok(l.k === 'save' && m.g.shot === 'a' && m.g.sc.a === 2 && m.g.sc.b === 0, 'A all right = save + counter-shot, still no goal');
-after(m); l = attack(m, ['b0']); ok(l.k === 'goal' && l.by === 'a' && l.sv === 1 && m.g.sc.a === 3 && m.g.poss === 'b', 'B fails the save: team A goal');
+l = attack(m, []); ok(l.k === 'save' && m.g.shot === 'a' && m.g.sc.a === 1 && m.g.sc.b === 1, 'A all right = save + counter-shot, still no goal');
+after(m); l = attack(m, ['b0']); ok(l.k === 'goal' && l.by === 'a' && l.sv === 1 && m.g.sc.a === 2 && m.g.poss === 'a', 'B fails the save: team A goal; team A kicks off next');
 // no answer in 1 minute = wrong
 after(m); const at0 = m.g.cur.at; m.R({ type: 'ans', pid: Object.keys(m.g.cur.qs)[0], ok: true, by: Object.keys(m.g.cur.qs)[0], now: at0 + 5000 });
 ok(!!m.R({ type: 'timeout', by: 'b0', now: at0 + 30000 }).error, 'timeout not before 1 minute');
-ok(!m.R({ type: 'timeout', by: 'b0', now: at0 + F.ANS_MS + F.GRACE_MS + 10 }).error && m.g.last.k === 'goal' && m.g.last.t === 'b' && m.g.last.by === 'a' && m.g.last.ans.b1.t === 1 && m.g.poss === 'b' && m.g.sc.a === 4, 'no answer within 1 minute = wrong = that team (B) concedes, team A goal');
+ok(!m.R({ type: 'timeout', by: 'b0', now: at0 + F.ANS_MS + F.GRACE_MS + 10 }).error && m.g.last.k === 'goal' && m.g.last.t === 'a' && m.g.last.by === 'b' && Object.values(m.g.last.ans).some(x => x.t === 1) && m.g.poss === 'b' && m.g.sc.b === 2, 'no answer within 1 minute = wrong = that team (A) concedes, team B goal; ball to team B');
 T = at0 + F.ANS_MS + F.GRACE_MS + 10;
 const late = mk(1, 1); kick(late, 'a'); const la = late.g.cur.at; late.R({ type: 'ans', pid: 'a0', ok: true, by: 'a0', now: la + F.ANS_MS + F.GRACE_MS + 5 });
 ok(late.g.last.k === 'goal' && late.g.last.by === 'b' && late.g.sc.b === 1, 'a right answer after the minute counts as wrong (team B goal)');
@@ -144,7 +144,7 @@ ok(s.g.phase === 'q' && Object.keys(s.g.cur.qs).sort().join() === 'm1,me', 'solo
 let r1 = F.reduce(s, { type: 'ans', pid: 'm1', ok: true, by: 'm1', now: 9000 }, QS); ok(!r1.error, 'solo: a computer player answers'); s = r1.room;
 s = F.reduce(s, { type: 'ans', pid: 'me', ok: true, by: 'solo', now: 9500 }, QS).room; ok(s.g.last.k === 'shot' && s.g.sc.a === 0 && s.g.shot === 'a', 'solo: both right = shot on the computer team (no goal yet)');
 s = F.reduce(s, { type: 'next', by: 'solo', now: 9500 + F.RES_MS }, QS).room; ok(s.g.cur.t === 'b' && s.g.cur.sv === 1, 'solo: computer team save turn');
-s = F.reduce(s, { type: 'ans', pid: 'c1', ok: false, by: 'solo', now: 9500 + F.RES_MS + 2000 }, QS).room; ok(s.g.last.k === 'goal' && s.g.last.by === 'a' && s.g.sc.a === 1 && s.g.poss === 'b', 'solo: computer team fails the save = my team goal');
+s = F.reduce(s, { type: 'ans', pid: 'c1', ok: false, by: 'solo', now: 9500 + F.RES_MS + 2000 }, QS).room; ok(s.g.last.k === 'goal' && s.g.last.by === 'a' && s.g.sc.a === 1 && s.g.poss === 'a', 'solo: computer team fails the save = my team goal; v2.3.1: my team kicks off next');
 
 // ---- v2.1.0: the result list data (everybody sees it after an attack)
 ok(F.RES_MS === 5000, 'result pause is 5 s');
@@ -154,7 +154,7 @@ ok(L.ans.a0.ok === true && L.ans.a0.x === 'Thermistor' && L.ans.a1.ok === false 
 ok(!L.ans.a2, 'result: a player who had not answered when the attack ended early has no answer (shown as «ഉത്തരം കൊടുക്കും മുൻപേ ആക്രമണം തീർന്നു»)');
 ok(F.clock(m.g, m.g.until) - F.clock(m.g, m.g.until - F.RES_MS) === F.RES_MS, 'the 5 s result pause is part of the game clock');
 ok(!!m.R({ type: 'ans', pid: 'a2', ok: true, typed: 'x', by: 'a2' }).error, 'the late player cannot answer after the attack ended');
-after(m); ok(m.g.cur.t === 'a' && !m.g.cur.sv && !m.g.cur.ans.a0, 'after the goal the conceding team (A) starts the next kickoff, clean');
+after(m); ok(m.g.cur.t === 'b' && !m.g.cur.sv && !m.g.cur.ans.b0, 'after the goal the other team (B, scored) starts the next kickoff, clean (v2.3.1)');
 m = mk(3, 2); kick(m, 'a'); const t0 = m.g.cur.at; m.R({ type: 'ans', pid: 'a0', ok: true, typed: 'ശരി', by: 'a0', now: t0 + 5000 });
 m.R({ type: 'timeout', by: 'b0', now: t0 + F.ANS_MS + F.GRACE_MS + 5 }); L = m.g.last;
 ok(L.k === 'goal' && L.by === 'b' && L.ans.a0.ok && !L.ans.a0.t && L.ans.a1.t === 1 && L.ans.a2.t === 1 && L.ans.a1.x === '' && !L.ans.a1.ok, 'result: timeout = ⏳ for the players who did not answer, the right one stays ✅');

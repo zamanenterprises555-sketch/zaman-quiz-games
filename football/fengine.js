@@ -16,7 +16,7 @@
  *  4. save & counter-shot: B everybody right = SAVE + COUNTER-SHOT: B saves and the same turn is a shot back at A's goal; then A tries to
  *     save + counter-shoot, and so on, back and forth, as long as every team gets every question right.
  *  4b. on ANY turn (kickoff shot or save & counter-shot): one wrong answer (or no answer in 1 minute) = that team CONCEDES: the other team
- *     gets +1 goal. After a goal the rally is over and the team that conceded starts the next kickoff.
+ *     gets +1 goal. After a goal the rally is over and the OTHER team (the team that scored) starts the next kickoff (v2.3.1).
  *  5. 20 minutes on a real clock (answer typing time counts). Half time at 10:00 (the attack in progress finishes first); at half time the
  *     admin may change the set. 2nd half: the team that did not start the 1st half gets the ball. At 20:00 the attack in progress
  *     finishes, then the match ends.
@@ -114,8 +114,9 @@
     if (c.pen) { g.pen[t].push(allOk ? 1 : 0); g.pen.t = other(t); }
     else if (allOk) { // v2.3.0: kickoff all right = SHOT; save turn all right = SAVE + COUNTER-SHOT. Either way a shot is now on the other goal
       k = g.shot ? 'save' : 'shot'; g.rl = (g.rl || 0) + 1; g.shot = t; g.poss = other(t);
-    } else { // v2.3.0: one wrong / timeout on any turn = this team concedes, the other team scores; the conceding team starts the next kickoff
-      k = 'goal'; by = other(t); g.sc[by]++; g.poss = t; g.shot = ''; g.rl = 0;
+    } else { // v2.3.0: one wrong / timeout on any turn = this team concedes, the other team scores
+      // v2.3.1: after a goal the ball goes to the OTHER team (the team that scored), never back to the team that just conceded
+      k = 'goal'; by = other(t); g.sc[by]++; g.poss = by; g.shot = ''; g.rl = 0;
     }
     g.last = { k: k, t: t, at: now, n: c.n, pen: c.pen ? 1 : 0, qs: c.qs, ans: c.ans, c: clock(g, now) };
     if (!c.pen && k !== 'goal') g.last.rl = g.rl;
