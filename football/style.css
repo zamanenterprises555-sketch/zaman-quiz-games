@@ -56,3 +56,11 @@ body{background:radial-gradient(120% 60% at 50% -10%,#14502c 0%,var(--bg) 60%)}
 .ljask,.ljbowl{border:2px dashed #19b46b}.ljwait,.ljbowlme{border:1px solid #f5b301}
 .lockq{font-style:italic;opacity:.9}
 .ljbowl .prow,.ljreq .prow{flex-wrap:wrap}
+
+/* v2.3.0 (hub v2.7.6): save & counter-shot rotation */
+.fmode{margin-top:8px;padding:6px 10px;border-radius:10px;background:rgba(255,255,255,.14);font-weight:800;font-size:14px;text-align:center;line-height:1.5}
+.fmode.sv{background:rgba(245,179,1,.22);border:1px solid #f5b301}
+.shotbox{background:linear-gradient(135deg,#0d3b66,#1565c0);color:#fff;border:0;animation:pop .4s ease}.shotbox h2,.shotbox p{color:#fff}.shotbox .small{color:#e3f2fd;opacity:.92}
+.savebox{background:linear-gradient(135deg,#e65100,#f9a825);color:#1b1300;border:0;animation:pop .4s ease}.savebox h2,.savebox p{color:#1b1300}.savebox .small{color:#3e2723;opacity:.92}
+.comm .cline.shot{color:#90caf9}.comm .cline.save{color:#ffd54f}
+@media (prefers-reduced-motion:reduce){.shotbox,.savebox{animation:none}}

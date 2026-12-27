@@ -46,9 +46,9 @@ let fails = 0, passes = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FA
   ok(await p.evaluate(() => document.querySelectorAll('.att .adq').length === 3 && !!document.querySelector('#watchCard')), 'admin sees each attacker\'s question and right answer + who answered');
   await p.screenshot({ path: SH + 'r4-attack-admin.png' });
   s = await view('b0', 2);
-  ok(await p.evaluate(() => !document.querySelector('#ansIn') && !document.querySelector('.adq') && /ടീം A ആക്രമിക്കുന്നു/.test(document.querySelector('#game').textContent)), 'other team: watches, no questions shown');
+  ok(await p.evaluate(() => !document.querySelector('#ansIn') && !document.querySelector('.adq') && /ടീം A: കിക്കോഫ് ഷോട്ട്/.test(document.querySelector('#game').textContent)), 'other team: watches, no questions shown');
   s = await view('a1', 3);
-  ok(s.phase === 'res' && await p.evaluate(() => /ഗോൾ/.test(document.querySelector('#resCard').textContent)), 'everybody right: GOAL picture for everybody');
+  ok(s.phase === 'res' && await p.evaluate(() => /⚽ ഷോട്ട്/.test(document.querySelector('#resCard').textContent) && ZFQ.S.room.g.sc.a === 0 && ZFQ.S.room.g.last.k === 'shot'), 'everybody right on the kickoff: SHOT picture for everybody (no goal yet)');
   s = await view('s0', 4);
   ok(s.phase === 'half' && await p.evaluate(() => /ഹാഫ് ടൈം/.test(document.querySelector('#game').textContent) && !document.querySelector('#resumeBtn')), 'half time (spectator): waits, no buttons');
   s = await view('adm', 4);

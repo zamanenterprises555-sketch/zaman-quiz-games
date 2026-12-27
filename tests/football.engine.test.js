@@ -1,4 +1,4 @@
-// node tests/football.engine.test.js : Zaman Football Quiz v2 match rules (hub v2.4.0)
+// node tests/football.engine.test.js : Zaman Football Quiz v2 match rules (hub v2.4.0; v2.3.0 save & counter-shot rotation: all right = shot / save, one wrong = the other team scores)
 const fs = require('fs'); global.window = global;
 eval(fs.readFileSync(__dirname + '/../rally/questions.js', 'utf8').replace('const questionSets', 'global.questionSets'));
 global.Engine = require('../rally/engine.js'); const F = require('../football/fengine.js');
@@ -56,25 +56,29 @@ ok(new Set(Object.values(qa)).size === 3 && Object.values(qa).every(x => POOL.in
 ok(F.clock(g, T + 5000) === 5000, 'clock runs from the kick-off');
 ok(!!m.R({ type: 'ans', pid: 'b0', ok: true, by: 'b0' }).error, 'the other team cannot answer');
 ok(!!m.R({ type: 'ans', pid: 'a1', ok: true, by: 'a0' }).error, 'nobody answers for somebody else');
-// all correct = goal
+// v2.3.0: all correct on the kickoff = SHOT on team B (no goal yet); team B saves + counter-shoots
 let l = attack(m, []);
-ok(l.k === 'goal' && m.g.sc.a === 1 && m.g.sc.b === 0, 'all correct = GOAL');
-ok(m.g.poss === 'b' && m.g.phase === 'res', 'after a goal the ball goes to the team that conceded');
-after(m); ok(m.g.phase === 'q' && m.g.cur.t === 'b', 'next attack: team B');
+ok(l.k === 'shot' && m.g.sc.a === 0 && m.g.sc.b === 0 && m.g.shot === 'a', 'kickoff: all correct = SHOT on team B, no goal yet');
+ok(m.g.poss === 'b' && m.g.phase === 'res', 'questions go to team B at once');
+after(m); ok(m.g.phase === 'q' && m.g.cur.t === 'b' && m.g.cur.sv === 1, 'next turn: team B save & counter-shot');
 // one wrong = turnover, at once
 T += 2000; m.R({ type: 'ans', pid: 'b0', ok: true, by: 'b0' }); ok(m.g.phase === 'q', 'one right answer: still waiting for the others');
 T += 500; m.R({ type: 'ans', pid: 'b1', ok: false, by: 'b1' });
-ok(m.g.phase === 'res' && m.g.last.k === 'miss' && m.g.sc.b === 0 && m.g.poss === 'a', 'one wrong = no goal, the ball goes to the other team at once');
+ok(m.g.phase === 'res' && m.g.last.k === 'goal' && m.g.last.by === 'a' && m.g.sc.a === 1 && m.g.sc.b === 0 && m.g.poss === 'b' && !m.g.shot, 'save turn: one wrong = team B concedes, team A +1 goal at once; B (conceded) kicks off next');
 ok(!!m.R({ type: 'ans', pid: 'b2', ok: true, by: 'b2' }).error, 'no answers after the attack is over');
-after(m); l = attack(m, ['a2']); ok(l.k === 'miss' && m.g.poss === 'b', 'team A misses too: ball back to B (alternates until a goal)');
-after(m); l = attack(m, []); ok(l.k === 'goal' && m.g.sc.b === 1 && m.g.poss === 'a', 'B scores: ball to A');
+after(m); ok(m.g.cur.t === 'b' && !m.g.cur.sv, 'next kickoff: team B');
+l = attack(m, ['b1']); ok(l.k === 'goal' && l.by === 'a' && m.g.sc.a === 2 && m.g.poss === 'b', 'kickoff: team B one wrong = team A goal, B kicks off again');
+after(m); l = attack(m, []); ok(l.k === 'shot' && m.g.shot === 'b' && m.g.sc.a === 2, 'B kickoff all right = shot on A');
+after(m); ok(m.g.cur.t === 'a' && m.g.cur.sv === 1, 'A save turn');
+l = attack(m, []); ok(l.k === 'save' && m.g.shot === 'a' && m.g.sc.a === 2 && m.g.sc.b === 0, 'A all right = save + counter-shot, still no goal');
+after(m); l = attack(m, ['b0']); ok(l.k === 'goal' && l.by === 'a' && l.sv === 1 && m.g.sc.a === 3 && m.g.poss === 'b', 'B fails the save: team A goal');
 // no answer in 1 minute = wrong
-after(m); const at0 = m.g.cur.at; m.R({ type: 'ans', pid: 'a0', ok: true, by: 'a0', now: at0 + 5000 });
+after(m); const at0 = m.g.cur.at; m.R({ type: 'ans', pid: Object.keys(m.g.cur.qs)[0], ok: true, by: Object.keys(m.g.cur.qs)[0], now: at0 + 5000 });
 ok(!!m.R({ type: 'timeout', by: 'b0', now: at0 + 30000 }).error, 'timeout not before 1 minute');
-ok(!m.R({ type: 'timeout', by: 'b0', now: at0 + F.ANS_MS + F.GRACE_MS + 10 }).error && m.g.last.k === 'miss' && m.g.last.ans.a1.t === 1 && m.g.poss === 'b', 'no answer within 1 minute = wrong (turnover)');
+ok(!m.R({ type: 'timeout', by: 'b0', now: at0 + F.ANS_MS + F.GRACE_MS + 10 }).error && m.g.last.k === 'goal' && m.g.last.t === 'b' && m.g.last.by === 'a' && m.g.last.ans.b1.t === 1 && m.g.poss === 'b' && m.g.sc.a === 4, 'no answer within 1 minute = wrong = that team (B) concedes, team A goal');
 T = at0 + F.ANS_MS + F.GRACE_MS + 10;
 const late = mk(1, 1); kick(late, 'a'); const la = late.g.cur.at; late.R({ type: 'ans', pid: 'a0', ok: true, by: 'a0', now: la + F.ANS_MS + F.GRACE_MS + 5 });
-ok(late.g.last.k === 'miss', 'a right answer after the minute counts as wrong');
+ok(late.g.last.k === 'goal' && late.g.last.by === 'b' && late.g.sc.b === 1, 'a right answer after the minute counts as wrong (team B goal)');
 // no repeats over a whole match
 const seen = []; let dup = false;
 m = mk(2, 2); kick(m, 'a');
@@ -138,21 +142,23 @@ s.players.m1 = { name: 'bot', role: 'a', bot: true, skill: 0.8, online: true, jo
 let rr = F.reduce(s, { type: 'start', seed: 5, tw: 'a', by: 'solo', now: 10 }, QS); s = rr.room; s = F.reduce(s, { type: 'next', by: 'solo', now: 10 + F.TOSS_MS }, QS).room;
 ok(s.g.phase === 'q' && Object.keys(s.g.cur.qs).sort().join() === 'm1,me', 'solo: you + computer team mate get questions');
 let r1 = F.reduce(s, { type: 'ans', pid: 'm1', ok: true, by: 'm1', now: 9000 }, QS); ok(!r1.error, 'solo: a computer player answers'); s = r1.room;
-s = F.reduce(s, { type: 'ans', pid: 'me', ok: true, by: 'solo', now: 9500 }, QS).room; ok(s.g.last.k === 'goal' && s.g.sc.a === 1, 'solo: both right = goal');
+s = F.reduce(s, { type: 'ans', pid: 'me', ok: true, by: 'solo', now: 9500 }, QS).room; ok(s.g.last.k === 'shot' && s.g.sc.a === 0 && s.g.shot === 'a', 'solo: both right = shot on the computer team (no goal yet)');
+s = F.reduce(s, { type: 'next', by: 'solo', now: 9500 + F.RES_MS }, QS).room; ok(s.g.cur.t === 'b' && s.g.cur.sv === 1, 'solo: computer team save turn');
+s = F.reduce(s, { type: 'ans', pid: 'c1', ok: false, by: 'solo', now: 9500 + F.RES_MS + 2000 }, QS).room; ok(s.g.last.k === 'goal' && s.g.last.by === 'a' && s.g.sc.a === 1 && s.g.poss === 'b', 'solo: computer team fails the save = my team goal');
 
 // ---- v2.1.0: the result list data (everybody sees it after an attack)
 ok(F.RES_MS === 5000, 'result pause is 5 s');
 m = mk(3, 2); kick(m, 'a'); T += 4000; m.R({ type: 'ans', pid: 'a0', ok: true, typed: '  Thermistor   ', by: 'a0' }); T += 1000; m.R({ type: 'ans', pid: 'a1', ok: false, typed: 'തെറ്റ്', by: 'a1' });
-let L = m.g.last; ok(m.g.phase === 'res' && L.k === 'miss' && Object.keys(L.qs).sort().join() === 'a0,a1,a2', 'result: the whole team is listed (all 3 members + their questions)');
+let L = m.g.last; ok(m.g.phase === 'res' && L.k === 'goal' && L.by === 'b' && Object.keys(L.qs).sort().join() === 'a0,a1,a2', 'result: the whole team is listed (all 3 members + their questions)');
 ok(L.ans.a0.ok === true && L.ans.a0.x === 'Thermistor' && L.ans.a1.ok === false && L.ans.a1.x === 'തെറ്റ്', 'result: right / wrong + the typed answer of each player');
 ok(!L.ans.a2, 'result: a player who had not answered when the attack ended early has no answer (shown as «ഉത്തരം കൊടുക്കും മുൻപേ ആക്രമണം തീർന്നു»)');
 ok(F.clock(m.g, m.g.until) - F.clock(m.g, m.g.until - F.RES_MS) === F.RES_MS, 'the 5 s result pause is part of the game clock');
 ok(!!m.R({ type: 'ans', pid: 'a2', ok: true, typed: 'x', by: 'a2' }).error, 'the late player cannot answer after the attack ended');
-after(m); ok(m.g.cur.t === 'b' && !m.g.cur.ans.b0, 'next attack starts clean');
+after(m); ok(m.g.cur.t === 'a' && !m.g.cur.sv && !m.g.cur.ans.a0, 'after the goal the conceding team (A) starts the next kickoff, clean');
 m = mk(3, 2); kick(m, 'a'); const t0 = m.g.cur.at; m.R({ type: 'ans', pid: 'a0', ok: true, typed: 'ശരി', by: 'a0', now: t0 + 5000 });
 m.R({ type: 'timeout', by: 'b0', now: t0 + F.ANS_MS + F.GRACE_MS + 5 }); L = m.g.last;
-ok(L.k === 'miss' && L.ans.a0.ok && !L.ans.a0.t && L.ans.a1.t === 1 && L.ans.a2.t === 1 && L.ans.a1.x === '' && !L.ans.a1.ok, 'result: timeout = ⏳ for the players who did not answer, the right one stays ✅');
-m = mk(2, 2); kick(m, 'b'); attack(m, []); ok(m.g.last.ans.b0.ok && m.g.last.ans.b1.ok && Object.keys(m.g.last.ans).length === 2, 'result after a goal: everybody ✅');
+ok(L.k === 'goal' && L.by === 'b' && L.ans.a0.ok && !L.ans.a0.t && L.ans.a1.t === 1 && L.ans.a2.t === 1 && L.ans.a1.x === '' && !L.ans.a1.ok, 'result: timeout = ⏳ for the players who did not answer, the right one stays ✅');
+m = mk(2, 2); kick(m, 'b'); attack(m, []); ok(m.g.last.k === 'shot' && m.g.last.ans.b0.ok && m.g.last.ans.b1.ok && Object.keys(m.g.last.ans).length === 2, 'result after a kickoff shot: everybody ✅');
 m = mk(1, 1); kick(m, 'a'); T += F.HALF_MS; attack(m, []); after(m); m.R({ type: 'resume', by: 'adm' }); T += F.HALF_MS; attack(m, []); after(m);
 ok(m.g.pen && m.g.cur.pen === 1, 'penalty setup'); attack(m, ['a0', 'b0']); ok(m.g.last.pen === 1 && Object.keys(m.g.last.qs).length === 1 && m.g.last.ans[Object.keys(m.g.last.qs)[0]], 'result list also exists for a penalty kick (one kicker)');
 

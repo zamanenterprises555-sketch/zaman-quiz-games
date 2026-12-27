@@ -8,8 +8,15 @@
  *  1. computer toss: the ball goes to one team.
  *  2. every member of the team with the ball gets a DIFFERENT question of the chosen set, no options: he types the answer within 1 minute
  *     (ANS_MS), all at the same time, each on his own phone. No answer in 1 minute = wrong.
- *  3. everybody right = GOAL. One wrong = the ball goes to the other team (same rule), until a goal.
+ *  3. everybody right = GOAL. One wrong = the ball goes to the other team (same rule), until a goal.   [v2.2.0 and before]
  *  4. after a goal the ball goes to the team that conceded.
+ * v2.3.0 (hub v2.7.6): SAVE & COUNTER-SHOT ROTATION (replaces 3 and 4):
+ *  3. kickoff: the team with the ball (A) answers; everybody right = a SHOT on the other team's (B) goal. NO goal yet: fresh questions go
+ *     to B at once, to save and counter-shoot.
+ *  4. save & counter-shot: B everybody right = SAVE + COUNTER-SHOT: B saves and the same turn is a shot back at A's goal; then A tries to
+ *     save + counter-shoot, and so on, back and forth, as long as every team gets every question right.
+ *  4b. on ANY turn (kickoff shot or save & counter-shot): one wrong answer (or no answer in 1 minute) = that team CONCEDES: the other team
+ *     gets +1 goal. After a goal the rally is over and the team that conceded starts the next kickoff.
  *  5. 20 minutes on a real clock (answer typing time counts). Half time at 10:00 (the attack in progress finishes first); at half time the
  *     admin may change the set. 2nd half: the team that did not start the 1st half gets the ball. At 20:00 the attack in progress
  *     finishes, then the match ends.
@@ -66,6 +73,7 @@
     var g = room.g; g.at = now;
     if (g.pen) return nextKick(room, now, qs);
     var c = clock(g, now);
+    if (!g.shot) { // v2.3.0: a shot in the air (the other team still has to save) = the rally goes on, even after 10:00 / 20:00
     if (g.half === 1 && c >= HALF_MS) { pause(g, now); g.base = HALF_MS; g.phase = 'half'; g.cur = null; return; }
     if (g.half === 2 && c >= GAME_MS) {
       pause(g, now); g.cur = null;
@@ -73,12 +81,13 @@
       g.pen = { f: rnd((g.seed || 1) + 99)() < 0.5 ? 'a' : 'b', a: [], b: [] }; g.pen.t = g.pen.f;
       return nextKick(room, now, qs);
     }
+    }
     var ids = team(g, g.poss), refs = pick(qs, g, ids.length, (g.att || 0) + 1);
     if (!refs) { pause(g, now); g.phase = 'noq'; g.cur = null; return; }
     if (!g.run) go(g, now);
     g.att = (g.att || 0) + 1;
     var m = {}; ids.forEach(function (id, i) { m[id] = refs[i]; g.used.push(refs[i]); });
-    g.cur = { n: g.att, t: g.poss, at: now, qs: m, ans: {} }; g.phase = 'q';
+    g.cur = { n: g.att, t: g.poss, at: now, qs: m, ans: {} }; if (g.shot) { g.cur.sv = 1; g.cur.rl = g.rl || 1; } g.phase = 'q'; // sv = save & counter-shot turn
   }
   function penDone(g) { // winner of the shootout ('a' / 'b'), 'tie', or '' (go on)
     var P = g.pen, na = P.a.length, nb = P.b.length, ga = P.a.filter(Boolean).length, gb = P.b.filter(Boolean).length;
@@ -101,11 +110,17 @@
   function resolve(room, now, qs) { // the attack (or penalty kick) is over
     var g = room.g, c = g.cur, ids = Object.keys(c.qs), t = c.t;
     var allOk = ids.every(function (id) { return c.ans[id] && c.ans[id].ok; }), wrong = ids.filter(function (id) { return c.ans[id] && !c.ans[id].ok && !c.ans[id].t; }), slow = ids.filter(function (id) { return c.ans[id] && c.ans[id].t; });
-    var k = allOk ? 'goal' : 'miss';
+    var k = allOk ? 'goal' : 'miss', by = '';
     if (c.pen) { g.pen[t].push(allOk ? 1 : 0); g.pen.t = other(t); }
-    else { if (allOk) g.sc[t]++; g.poss = other(t); }
+    else if (allOk) { // v2.3.0: kickoff all right = SHOT; save turn all right = SAVE + COUNTER-SHOT. Either way a shot is now on the other goal
+      k = g.shot ? 'save' : 'shot'; g.rl = (g.rl || 0) + 1; g.shot = t; g.poss = other(t);
+    } else { // v2.3.0: one wrong / timeout on any turn = this team concedes, the other team scores; the conceding team starts the next kickoff
+      k = 'goal'; by = other(t); g.sc[by]++; g.poss = t; g.shot = ''; g.rl = 0;
+    }
     g.last = { k: k, t: t, at: now, n: c.n, pen: c.pen ? 1 : 0, qs: c.qs, ans: c.ans, c: clock(g, now) };
-    if (!c.pen) { g.log.push({ n: c.n, t: t, k: k, c: clock(g, now), w: wrong.slice(0, 11), o: slow.slice(0, 11) }); if (g.log.length > 60) g.log = g.log.slice(-60); }
+    if (!c.pen && k !== 'goal') g.last.rl = g.rl;
+    if (by) { g.last.by = by; g.last.sv = c.sv ? 1 : 0; }
+    if (!c.pen) { var le = { n: c.n, t: t, k: k, c: clock(g, now), w: wrong.slice(0, 11), o: slow.slice(0, 11) }; if (by) le.by = by; if (k === 'save' || k === 'shot') le.rl = g.rl; g.log.push(le); if (g.log.length > 60) g.log = g.log.slice(-60); }
     g.cur = null; g.phase = 'res'; g.until = now + RES_MS; g.at = now;
   }
   function qOf(qs, ref) { var x = R.qOf(qs, ref); return x && x.q; }
@@ -201,7 +216,7 @@
       if (pool(qs, room.set).length < Math.max(A.length, B.length)) return err('ഈ സെറ്റിൽ ടീമിലെ എല്ലാവർക്കും കൊടുക്കാൻ ചോദ്യം പോരാ');
       var r = rnd(a.seed || 1), coin = r() < 0.5 ? 'a' : 'b';
       if (a.tw === 'a' || a.tw === 'b') coin = a.tw; // tests
-      g = room.g = { set: room.set, seed: (a.seed || 1) >>> 0, ta: A, tb: B, nm: {}, sc: { a: 0, b: 0 }, tw: coin, first: coin, poss: coin, half: 1, phase: 'toss', until: now + TOSS_MS, at: now, run: 0, base: 0, k: 0, att: 0, used: [], log: [], startAt: now };
+      g = room.g = { set: room.set, seed: (a.seed || 1) >>> 0, ta: A, tb: B, nm: {}, sc: { a: 0, b: 0 }, tw: coin, first: coin, poss: coin, half: 1, phase: 'toss', until: now + TOSS_MS, at: now, run: 0, base: 0, k: 0, att: 0, used: [], log: [], startAt: now, shot: '', rl: 0 };
       A.concat(B).forEach(function (id) { g.nm[id] = String(P[id].name || '').slice(0, 20); });
       room.status = 'playing'; room.gn = (+room.gn || 0) + 1; return done();
     }
@@ -214,7 +229,7 @@
     }
     if (t === 'resume') { // admin: start the 2nd half (after an optional set change) / go on with the new set
       if (!isAdmin(room, a.by)) return err('അഡ്മിന് മാത്രം');
-      if (g.phase === 'half') { g.half = 2; g.base = HALF_MS; g.poss = other(g.first); go(g, now); nextStep(room, now, qs); return done(); }
+      if (g.phase === 'half') { g.half = 2; g.base = HALF_MS; g.poss = other(g.first); g.shot = ''; g.rl = 0; go(g, now); nextStep(room, now, qs); return done(); }
       if (g.phase === 'noq') {
         if (g.pen) { nextKick(room, now, qs); return g.phase === 'noq' ? err('ഈ സെറ്റിലും പുതിയ ചോദ്യം ഇല്ല. വേറെ സെറ്റ് തിരഞ്ഞെടുക്കുക') : done(); }
         var ids = team(g, g.poss); if (unused(qs, g).length < ids.length) return err('ഈ സെറ്റിലും മതിയായ പുതിയ ചോദ്യം ഇല്ല. വേറെ സെറ്റ് തിരഞ്ഞെടുക്കുക');
