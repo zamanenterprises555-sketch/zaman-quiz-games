@@ -1,11 +1,23 @@
 // ------------------------------------------------------------ dispatch (Solo: local; room: Firebase transaction)
+function clearShootState() {
+  if (S.shootTimer) { clearTimeout(S.shootTimer); S.shootTimer = null; }
+  S.shooting = false;
+  S.shootTarget = null;
+}
+
 function dispatch(a, silent, _retry) {
-  a.by = a.by || (S.solo ? S.me : S.me);
+  a.by = a.by || S.me;
   a.now = serverNow();
   if (S.solo) {
-    var r = T.reduce(S.room, a, QS);
-    if (r.error) { if (!silent) toast(r.error); return Promise.resolve(false); }
-    S.room = r.room; LS.set('ztw_solo', S.room); handleRoomEvents(S.room); render(); return Promise.resolve(true);
+    try {
+      var r = T.reduce(S.room, a, QS);
+      if (r.error) { if (!silent) toast(r.error); return Promise.resolve(false); }
+      S.room = r.room; LS.set('ztw_solo', S.room); handleRoomEvents(S.room); render(); return Promise.resolve(true);
+    } catch (e) {
+      console.warn('solo dispatch', e);
+      if (!silent) toast('⚠️ എന്തോ പിശക് പറ്റി — വീണ്ടും ശ്രമിക്കൂ!');
+      return Promise.resolve(false);
+    }
   }
   if (!S.ref) {
     if (!silent) toast('റൂം കണക്ഷൻ ഇല്ല. പേജ് റീഫ്രഷ് ചെയ്യൂ.');
@@ -14,22 +26,44 @@ function dispatch(a, silent, _retry) {
   var err = null; S.tx = (S.tx || 0) + 1;
   var ref = S.ref;
   var attempt = _retry || 0;
-  // v1.0.6: Never silently swallow an uncommitted transaction! If Firebase aborts because cur===null on
-  // first read or because of a concurrent child write, retry automatically up to 2 times, and if it still
-  // cannot commit, always show a clear Malayalam toast instead of doing nothing.
-  return ref.transaction(function (cur) {
-    if (cur === null) return;
-    var r = T.reduce(T.normalize(cur), a, QS);
-    if (r.error) { err = r.error; return; }
-    err = null; return r.room;
-  }, undefined, false).then(function (res) {
+  var settled = false;
+  // v1.0.7: Match Football/Cricket/Treasure/Rally transaction semantics (return cur when cur===null,
+  // applyLocally=true) AND wrap in a hard 4.5s timeout so a network hiccup can NEVER freeze Shoot!
+  var txPromise = new Promise(function (resolve, reject) {
+    var timer = setTimeout(function () {
+      if (settled) return;
+      settled = true;
+      reject(new Error('tx_timeout'));
+    }, 4500);
+    try {
+      ref.transaction(function (cur) {
+        if (cur === null) return cur;
+        var r = T.reduce(T.normalize(cur), a, QS);
+        if (r.error) { err = r.error; return; }
+        err = null; return r.room;
+      }, function (txErr, committed, snapshot) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (txErr) reject(txErr);
+        else resolve({ committed: committed, snapshot: snapshot });
+      });
+    } catch (syncErr) {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        reject(syncErr);
+      }
+    }
+  });
+  return txPromise.then(function (res) {
     S.tx = Math.max(0, (S.tx || 1) - 1);
     if (res && !res.committed && !err && ref === S.ref && res.snapshot && !res.snapshot.exists()) { roomGone(ref); return false; }
     if (err) { if (!silent) toast(err); return false; }
     if (res && !res.committed) {
-      if (attempt < 2 && ref === S.ref) {
+      if (attempt < 1 && ref === S.ref) {
         return new Promise(function (resolve) {
-          setTimeout(function () { resolve(dispatch(a, silent, attempt + 1)); }, 120 * (attempt + 1));
+          setTimeout(function () { resolve(dispatch(a, silent, attempt + 1)); }, 150);
         });
       }
       if (!silent) toast('⚠️ നീക്കം പൂർത്തിയായില്ല — ഒരിക്കൽ കൂടി അമർത്തൂ!');
@@ -39,6 +73,10 @@ function dispatch(a, silent, _retry) {
   }).catch(function (e) {
     S.tx = Math.max(0, (S.tx || 1) - 1);
     console.warn('tx', e && e.message);
+    if (e && e.message === 'tx_timeout') {
+      if (!silent) toast('⚠️ നെറ്റ്‌വർക്ക് സ്ലോ ആണ് — ഒരിക്കൽ കൂടി അമർത്തൂ!');
+      return false;
+    }
     if (attempt < 1 && ref === S.ref) {
       return new Promise(function (resolve) {
         setTimeout(function () { resolve(dispatch(a, silent, attempt + 1)); }, 180);
@@ -49,21 +87,16 @@ function dispatch(a, silent, _retry) {
   });
 }
 
-// Lightweight throttled progress writer (never conflicts with selectTarget/shoot transactions)
+// v1.0.7: NEVER write /prog child nodes into rooms/<code> in multiplayer!
+// Writing child /prog nodes mutated rooms/<code> every 350ms and caused Firebase ref.transaction()
+// collisions when shooting. Solo keeps local progress; multiplayer displays local progress without RTDB writes.
 function pushProgress(pct, force) {
   var r = S.room; if (!r || r.status !== 'playing' || !r.g || !r.g.tanks[S.me]) return;
-  if ((S.tx || 0) > 0) return; // v1.0.6: never collide with an in-flight Firebase transaction
   pct = Math.max(0, Math.min(100, Math.floor(pct)));
-  if (pct === S.lastProgSent) return; // v1.0.6: never resend identical progress (fixes 400ms .set(100) flood!)
-  var now = Date.now();
-  if (!force && Math.abs(pct - S.lastProgSent) < 5 && now - S.lastProgAt < 350) return;
-  S.lastProgSent = pct; S.lastProgAt = now;
+  if (pct === S.lastProgSent) return;
+  S.lastProgSent = pct; S.lastProgAt = Date.now();
   if (S.solo) {
     r.g.tanks[S.me].prog = pct;
-    return;
-  }
-  if (db && S.code) {
-    db.ref(ROOMS + S.code + '/g/tanks/' + S.me + '/prog').set(pct).catch(function () {});
   }
 }
 
@@ -166,7 +199,7 @@ function connect(code, pid, name, tok, spec, ph) {
 function disconnect(gone) {
   if (S.ref) { try { S.ref.off(); } catch (e) {} S.ref = null; }
   if (db) { try { db.ref('.info/serverTimeOffset').off(); db.ref('.info/connected').off(); } catch (e) {} }
-  S.room = null; S.code = null; S.solo = false; S.typingKey = ''; S.typedQ = ''; S.typedA = '';
+  clearShootState(); S.room = null; S.code = null; S.solo = false; S.typingKey = ''; S.slotKey = ''; S.typedQA = '';
   if (gone) { var ses = LS.get('ztw_session'); if (ses) { ses.left = true; LS.set('ztw_session', ses); } }
 }
 function leave() {
@@ -262,7 +295,13 @@ function botTick(now) {
 
 // ------------------------------------------------------------ Live Room Events (Sounds, FX, Reset Notices)
 function handleRoomEvents(r) {
-  if (!r || !r.g) return;
+  if (!r || !r.g) { if (S.shooting) clearShootState(); return; }
+  if (S.shooting) {
+    var stMy = r.g.tanks && r.g.tanks[S.me];
+    if (r.status !== 'playing' || !stMy || !stMy.alive || stMy.status !== 'busy' || (S.shootTarget && stMy.target !== S.shootTarget)) {
+      clearShootState();
+    }
+  }
   var g = r.g, now = Date.now();
   // Shot / Explosion FX
   if (g.lastShot && g.lastShot.seq && g.lastShot.seq !== S.lastShotSeq) {

@@ -43,15 +43,44 @@ document.addEventListener('click', function (ev) {
       updateTypingUi();
       return;
     }
+    var payload = { type: 'shoot', target: chk.target, text: S.typedQA, q: chk.match.q, a: chk.match.a };
+    // v1.0.7: In Solo mode, fire immediately & synchronously — NEVER show "ഷൂട്ട് ചെയ്യുന്നു…"!
+    if (S.solo) {
+      try {
+        dispatch(payload);
+      } catch (e) {
+        console.warn('solo shoot', e);
+        toast('⚠️ ഷൂട്ട് ചെയ്യാൻ പറ്റിയില്ല — വീണ്ടും ശ്രമിക്കൂ!');
+      }
+      return;
+    }
+    // Multiplayer: set in-flight flag, update ONLY the button directly (no pushProgress!),
+    // and arm a hard 4s safety timer so the button can NEVER stay stuck on "ഷൂട്ട് ചെയ്യുന്നു…".
     S.shooting = true;
-    updateTypingUi();
-    dispatch({ type: 'shoot', target: chk.target, text: S.typedQA, q: chk.match.q, a: chk.match.a }).then(function () {
-      S.shooting = false;
+    S.shootTarget = chk.target;
+    var sBtn = $('#twShootBtn');
+    if (sBtn) { sBtn.disabled = true; sBtn.textContent = '🚀 ഷൂട്ട് ചെയ്യുന്നു…'; }
+    clearTimeout(S.shootTimer);
+    S.shootTimer = setTimeout(function () {
+      if (!S.shooting) return;
+      clearShootState();
       updateTypingUi();
-    }, function () {
-      S.shooting = false;
+      toast('⚠️ നെറ്റ്‌വർക്ക് സ്ലോ ആണ് — ഒരിക്കൽ കൂടി Shoot അമർത്തൂ!');
+    }, 4000);
+    try {
+      dispatch(payload).then(function () {
+        clearShootState();
+        updateTypingUi();
+      }, function () {
+        clearShootState();
+        updateTypingUi();
+      });
+    } catch (e) {
+      console.warn('mp shoot', e);
+      clearShootState();
       updateTypingUi();
-    });
+      toast('⚠️ ഷൂട്ട് ചെയ്യാൻ പറ്റിയില്ല — വീണ്ടും ശ്രമിക്കൂ!');
+    }
   }
   else if (a === 'endGame') {
     if (confirm('കളി ഇപ്പോൾ അവസാനിപ്പിച്ച് ഏറ്റവും കൂടുതൽ പോയിന്റ് ഉള്ള ആളിനെ വിന്നർ ആക്കണോ?')) {
