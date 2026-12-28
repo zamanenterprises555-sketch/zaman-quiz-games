@@ -1,4 +1,4 @@
-/* Zaman Tank War v1.0.5 - Battle Royale Exact Q&A Typing Quiz
+/* Zaman Tank War v1.0.6 - Battle Royale Exact Q&A Typing Quiz
  * Firebase RTDB: rooms/ (v: 2, gm: 'tw1') - no Firebase rules change needed.
  * SHARED WITH REPAIR RALLY (one question store, both ways): ../rally/questions.js + rallyQ/, rallyImg/,
  * rallySlot/, rallyPend/, rallyAdmin/, rallyProof/, rallyAd/, rallyAdI/, rallySProof/, rallyMk/, rallyMkI/, rallyMProof/.
@@ -16,7 +16,7 @@ var firebaseConfig = {
 };
 var ACADEMY = 'https://zamanenterprises555-sketch.github.io/zaman-smartphone-repair-academy/';
 var ROOMS = 'rooms/', PF = 'w'; // admin proofs: rallyProof/w{CODE}, rallySProof/w{CODE}
-var APP_V = '1.0.5';
+var APP_V = '1.0.6';
 var E = window.Engine, T = window.TW, BASE_QS = (typeof questionSets !== 'undefined') ? questionSets : {}, QS = BASE_QS;
 var db = null;
 try { if (window.firebase) { firebase.initializeApp(firebaseConfig); db = firebase.database(); var emu = null; try { emu = JSON.parse(localStorage.getItem('zrr_emu') || 'null'); } catch (e) {} if (emu && emu.h) db.useEmulator(emu.h, emu.p); } } catch (e) { db = null; }
@@ -33,7 +33,7 @@ var S = {
   view: 'home', room: null, me: null, solo: false, ref: null, code: null, offset: 0,
   homeSet: null, pend: null, slots: null, makers: null, mkInfo: null, won: null,
   rulesOld: false, mkTab: '', rules42: false, admins: null, tryAt: {}, bot: {},
-  typedQ: '', typedA: '', typingKey: '', composing: false,
+  typedQA: '', typingKey: '', slotKey: '', composing: false, shooting: false,
   lastProgSent: -1, lastProgAt: 0,
   lastShotSeq: 0, fxShot: null, fxUntil: 0,
   lastResetSeq: 0, noticeMsg: '', noticeUntil: 0,

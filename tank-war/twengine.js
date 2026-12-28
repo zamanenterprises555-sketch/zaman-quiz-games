@@ -1,4 +1,4 @@
-/* Zaman Tank War - Battle Royale Quiz Engine (v1.0.5)
+/* Zaman Tank War - Battle Royale Quiz Engine (v1.0.6)
  *  - v1.0.5 All Sets Shuffled: set '__all__' = questions of every playable shared set, mixed, no repeat until all are used.
  * Pure state reducer shared by Solo and Multiplayer (Firebase RTDB rooms/ with v: 2, gm: 'tw1').
  * Uses the EXACT same Shared Question Sets as Repair Rally (../rally/questions.js + Firebase rallyQ/).
@@ -65,6 +65,8 @@
   // spelling, inner spaces and visible punctuation stay strict.
   function normTyped(s) {
     s = normExact(s).replace(/[\s\u00A0\u2000-\u200B\u2028\u2029\u3000]+/g, ' ').trim();
+    // v1.0.6: Gboard Malayalam suggestion taps often insert an unwanted space before ? . , : ; ) or after (
+    s = s.replace(/\s+([?!.,:;\)\]])/g, '$1').replace(/([\(\[])\s+/g, '$1');
     return s;
   }
   function sameExact(typed, expected) { return normTyped(typed) === normTyped(expected); }
@@ -73,6 +75,7 @@
     s = displayExact(s);
     if (s.normalize) s = s.normalize('NFKC'); // fancy styled Latin letters -> plain letters
     s = s.replace(/[\u03A9\u2126]/g, 'Ohm'); // Greek Omega / Ohm sign -> typable "Ohm"
+    s = s.replace(/\u00D7/g, 'x'); // multiplication sign -> typable "x"
     // v1.0.4: na + virama + ZWJ + ra is drawn as the nta conjunct (same as na + virama + ra),
     // NOT as chillu-n + ra. Map it to nta BEFORE the legacy-chillu rule below, otherwise it became
     // chillu-n + ra and a player who typed the normal nta saw the same text but could not Shoot.
@@ -81,6 +84,7 @@
       .replace(/\u0D23\u0D4D\u200D/g, '\u0D7A')
       .replace(/\u0D28\u0D4D\u200D/g, '\u0D7B')
       .replace(/\u0D30\u0D4D\u200D/g, '\u0D7C')
+      .replace(/\u0D31\u0D4D\u200D/g, '\u0D7C')
       .replace(/\u0D32\u0D4D\u200D/g, '\u0D7D')
       .replace(/\u0D33\u0D4D\u200D/g, '\u0D7E')
       .replace(/\u0D15\u0D4D\u200D/g, '\u0D7F');
@@ -91,6 +95,153 @@
       .replace(/\u0D46\u0D57/g, '\u0D4C')
       .replace(/\u0D4C/g, '\u0D57');
     return s.replace(/[\u200B\u200C\u200D\uFEFF]/g, '');
+  }
+
+  // v1.0.6: Single-box Q&A parser and matcher.
+  // Accepts:
+  //   "ചോദ്യം: <q>\nഉത്തരം: <a>" (with or without spaces around :, newline or space)
+  //   "<q>\n<a>" or "<q> <a>" (with one label or no labels at all)
+  function isLabelPrefix(txt, label) {
+    var t = normExact(txt).replace(/\s+/g, '');
+    if (!t) return false;
+    var l = normExact(label).replace(/\s+/g, '');
+    return t.length <= l.length && l.indexOf(t) === 0;
+  }
+
+  function parseSingleBox(typed, qa) {
+    var raw = String(typed == null ? '' : typed).replace(/\r\n?/g, '\n');
+    var trimmed = raw.trim();
+    if (!trimmed) return { q: '', a: '', hasAnswerPart: false };
+
+    // 1) Look for explicit "ഉത്തരം:" / "ഉത്തരം :" separator (inline or on a new line)
+    var aSep = /(?:^|\n|\s)ഉത്തരം\s*[:：]\s*/;
+    var mSep = raw.match(aSep);
+    var qRaw = '', aRaw = '', hasA = false;
+    if (mSep) {
+      qRaw = raw.slice(0, mSep.index);
+      aRaw = raw.slice(mSep.index + mSep[0].length);
+      hasA = true;
+    } else {
+      // Also allow "\nഉത്തരം <answer>" (without colon) on a new line
+      var aLineSep = /\n\s*ഉത്തരം\s+/;
+      var mLine = raw.match(aLineSep);
+      if (mLine) {
+        qRaw = raw.slice(0, mLine.index);
+        aRaw = raw.slice(mLine.index + mLine[0].length);
+        hasA = true;
+      } else {
+        qRaw = raw;
+      }
+    }
+
+    // Strip optional leading "ചോദ്യം:" / "ചോദ്യം :" label from qRaw
+    var qStripped = qRaw.replace(/^\s*ചോദ്യം\s*[:：]\s*/, '');
+    if (qStripped === qRaw && !hasA && isLabelPrefix(qRaw.trim(), 'ചോദ്യം:')) {
+      return { q: '', a: '', hasAnswerPart: false };
+    }
+    // Also strip "ചോദ്യം " followed by the question if no colon was typed
+    if (qStripped === qRaw && /^\s*ചോദ്യം\s+/.test(qRaw) && qa && qa.q) {
+      var withoutWord = qRaw.replace(/^\s*ചോദ്യം\s+/, '');
+      if (normTyped(qa.q).indexOf(normTyped(withoutWord).slice(0, Math.min(8, normTyped(withoutWord).length))) === 0) {
+        qStripped = withoutWord;
+      }
+    }
+
+    if (hasA) {
+      return { q: qStripped.trim(), a: aRaw.trim(), hasAnswerPart: true };
+    }
+
+    // 2) No explicit "ഉത്തരം:" label yet -> check newline split
+    var lines = qStripped.split('\n').map(function (l) { return l.trim(); }).filter(function (l) { return l.length > 0; });
+    if (lines.length >= 2) {
+      var first = lines[0];
+      var rest = lines.slice(1).join(' ');
+      if (isLabelPrefix(rest, 'ഉത്തരം:')) {
+        return { q: first, a: '', hasAnswerPart: true };
+      }
+      return { q: first, a: rest, hasAnswerPart: true };
+    }
+
+    // 3) Single line without labels: if it starts with the full question, split off the answer!
+    var single = qStripped.trim();
+    if (qa && qa.q) {
+      var nSingle = normTyped(single);
+      var nQ = normTyped(qa.q);
+      if (nQ && nSingle.length > nQ.length && nSingle.indexOf(nQ) === 0) {
+        var rem = nSingle.slice(nQ.length).trim();
+        if (isLabelPrefix(rem, 'ഉത്തരം:')) return { q: nQ, a: '', hasAnswerPart: true };
+        return { q: nQ, a: rem, hasAnswerPart: true };
+      }
+    }
+    return { q: single, a: '', hasAnswerPart: false };
+  }
+
+  function matchQA(typed, qa) {
+    if (!qa) return { ok: false, qOk: false, aOk: false, q: '', a: '', hasAnswerPart: false };
+    var p;
+    if (typed && typeof typed === 'object') {
+      p = { q: String(typed.q || ''), a: String(typed.a || ''), hasAnswerPart: true };
+    } else {
+      p = parseSingleBox(typed, qa);
+    }
+    var qOk = sameExact(p.q, qa.q);
+    var aOk = sameExact(p.a, qa.a);
+    return { ok: qOk && aOk, qOk: qOk, aOk: aOk, q: p.q, a: p.a, hasAnswerPart: p.hasAnswerPart };
+  }
+
+  // v1.0.6: Single source of truth for whether a player can shoot right now.
+  // Used by BOTH updateTypingUi(), the Shoot click handler, and reduce('shoot').
+  function canShoot(room, pid, typed, qs, now, botBypass) {
+    if (!room || room.status !== 'playing' || !room.g) return { ok: false, reason: 'കളി നടക്കുന്നില്ല' };
+    var ts = room.g.tanks || {}, atk = ts[pid];
+    if (!atk || !atk.alive) return { ok: false, reason: 'നിങ്ങളുടെ ടാങ്ക് നശിച്ചുപോയി' };
+    var tid = atk.target;
+    if (atk.status !== 'busy' || !tid) return { ok: false, reason: 'ആദ്യം ഒരു ടാങ്കിനെ ടാർഗെറ്റ് ചെയ്യുക' };
+    var tgt = ts[tid];
+    if (!tgt || !tgt.alive) return { ok: false, reason: 'ഈ ടാങ്ക് ഇതിനകം പൊട്ടിത്തെറിച്ചു!' };
+    var tNow = +now || Date.now();
+    if ((tgt.shieldUntil || 0) > tNow) {
+      var leftSec = Math.ceil((tgt.shieldUntil - tNow) / 1000);
+      return { ok: false, shieldLeft: leftSec, reason: '🛡️ ടാർഗെറ്റിന് Shield ഉണ്ട്! ' + leftSec + ' സെക്കൻഡ് കാത്തിരിക്കൂ.' };
+    }
+    var qa = questionFor(room, pid, qs);
+    if (!qa) return { ok: false, reason: 'ചോദ്യം ലഭ്യമല്ല' };
+    if (botBypass) return { ok: true, target: tid, qa: qa, match: { ok: true, qOk: true, aOk: true, q: qa.q, a: qa.a, hasAnswerPart: true } };
+    var m = matchQA(typed, qa);
+    if (!m.ok) {
+      var hint = !m.qOk && !m.aOk
+        ? '❌ ചോദ്യവും ഉത്തരവും കൃത്യമായി ടൈപ്പ് ചെയ്യൂ (ചുവപ്പ് ഭാഗം നോക്കൂ).'
+        : !m.qOk
+          ? '❌ ചോദ്യം 100% ശരിയല്ല! അക്ഷരവും Capital/Small letter-ഉം ചിഹ്നവും നോക്കൂ.'
+          : '❌ ഉത്തരം 100% ശരിയല്ല! അക്ഷരവും Capital/Small letter-ഉം ചിഹ്നവും നോക്കൂ.';
+      return { ok: false, reason: hint, target: tid, qa: qa, match: m };
+    }
+    return { ok: true, target: tid, qa: qa, match: m };
+  }
+
+  // v1.0.6: Smart Malayalam voice-typing / paste burst detector.
+  // Allows normal hand typing and 1-2 word Gboard suggestion taps; blocks dictation/paste bursts (3+ words or 25+ net chars).
+  function insertedChunk(prev, now) {
+    prev = String(prev || ''); now = String(now || '');
+    if (now.length <= prev.length) return '';
+    var i = 0;
+    while (i < prev.length && prev.charAt(i) === now.charAt(i)) i++;
+    var j = 0;
+    while (j < prev.length - i && prev.charAt(prev.length - 1 - j) === now.charAt(now.length - 1 - j)) j++;
+    return now.slice(i, now.length - j);
+  }
+
+  function isVoiceBurst(prev, now, inputType) {
+    var t = String(inputType || '');
+    if (t === 'insertFromDictation') return { blocked: true, reason: 'dictation' };
+    if (t === 'insertFromPaste' || t === 'insertFromDrop' || t === 'insertFromYank') return { blocked: true, reason: 'paste' };
+    prev = String(prev || ''); now = String(now || '');
+    var delta = now.length - prev.length;
+    if (delta <= 0) return { blocked: false, reason: '' };
+    var added = insertedChunk(prev, now);
+    var words = added.trim() ? added.trim().split(/\s+/).filter(Boolean) : [];
+    if (words.length >= 3 || delta >= 25) return { blocked: true, reason: 'voice_burst' };
+    return { blocked: false, reason: '' };
   }
 
   function extractQA(item) {
@@ -603,23 +754,18 @@
     }
 
     if (a.type === 'shoot') {
-      if (r.status !== 'playing' || !r.g) return { error: 'കളി നടക്കുന്നില്ല' };
-      var attackerId = a.pid || by, targetId = a.target;
-      var ts = r.g.tanks, atk = ts[attackerId], tgt = ts[targetId];
-      if (!atk || !atk.alive) return { error: 'നിങ്ങളുടെ ടാങ്ക് നശിച്ചുപോയി' };
-      if (atk.status !== 'busy' || atk.target !== targetId) return { error: 'ആദ്യം ഈ ടാങ്കിനെ ടാർഗെറ്റ് ചെയ്യുക' };
-      if (!tgt || !tgt.alive) return { error: 'ഈ ടാങ്ക് ഇതിനകം പൊട്ടിത്തെറിച്ചു!' };
-      if ((tgt.shieldUntil || 0) > now) {
-        var leftSec = Math.ceil((tgt.shieldUntil - now) / 1000);
-        return { error: '🛡️ ടാർഗെറ്റിന് Shield ഉണ്ട്! ' + leftSec + ' സെക്കൻഡ് കാത്തിരിക്കൂ.' };
+      var attackerId = a.pid || by;
+      var ts = (r.g && r.g.tanks) || {};
+      var atk = ts[attackerId];
+      var targetId = a.target || (atk && atk.target);
+      if (atk && atk.status === 'busy' && a.target && atk.target !== a.target) {
+        return { error: 'ആദ്യം ഈ ടാങ്കിനെ ടാർഗെറ്റ് ചെയ്യുക' };
       }
-      var qa = questionFor(r, attackerId, qs);
-      if (!qa) return { error: 'ചോദ്യം ലഭ്യമല്ല' };
-      if (!a.botBypass) {
-        if (!sameExact(a.q || '', qa.q) || !sameExact(a.a || '', qa.a)) {
-          return { error: '❌ ചോദ്യമോ ഉത്തരമോ കൃത്യമല്ല! അക്ഷരവും Capital/Small letter-ഉം ചിഹ്നവും നോക്കൂ.' };
-        }
-      }
+      var typedPayload = (typeof a.text === 'string') ? a.text : { q: a.q || '', a: a.a || '' };
+      var chk = canShoot(r, attackerId, typedPayload, qs, now, !!a.botBypass);
+      if (!chk.ok) return { error: chk.reason };
+      targetId = chk.target;
+      var tgt = ts[targetId];
 
       // 1-Hit Instant Kill!
       tgt.alive = false;
@@ -729,6 +875,11 @@
     targetBlockReason: targetBlockReason,
     settleRounds: settleRounds,
     normTyped: normTyped,
+    parseSingleBox: parseSingleBox,
+    matchQA: matchQA,
+    canShoot: canShoot,
+    insertedChunk: insertedChunk,
+    isVoiceBurst: isVoiceBurst,
     targetingMe: targetingMe,
     sharedWith: sharedWith,
     leaderboard: leaderboard,

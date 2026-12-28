@@ -1,4 +1,4 @@
-/* Zaman Tank War v1.0.5 - Battle Royale Exact Q&A Typing Quiz
+/* Zaman Tank War v1.0.6 - Battle Royale Exact Q&A Typing Quiz
  * Firebase RTDB: rooms/ (v: 2, gm: 'tw1') - no Firebase rules change needed.
  * SHARED WITH REPAIR RALLY (one question store, both ways): ../rally/questions.js + rallyQ/, rallyImg/,
  * rallySlot/, rallyPend/, rallyAdmin/, rallyProof/, rallyAd/, rallyAdI/, rallySProof/, rallyMk/, rallyMkI/, rallyMProof/.
@@ -16,7 +16,7 @@ var firebaseConfig = {
 };
 var ACADEMY = 'https://zamanenterprises555-sketch.github.io/zaman-smartphone-repair-academy/';
 var ROOMS = 'rooms/', PF = 'w'; // admin proofs: rallyProof/w{CODE}, rallySProof/w{CODE}
-var APP_V = '1.0.5';
+var APP_V = '1.0.6';
 var E = window.Engine, T = window.TW, BASE_QS = (typeof questionSets !== 'undefined') ? questionSets : {}, QS = BASE_QS;
 var db = null;
 try { if (window.firebase) { firebase.initializeApp(firebaseConfig); db = firebase.database(); var emu = null; try { emu = JSON.parse(localStorage.getItem('zrr_emu') || 'null'); } catch (e) {} if (emu && emu.h) db.useEmulator(emu.h, emu.p); } } catch (e) { db = null; }
@@ -33,7 +33,7 @@ var S = {
   view: 'home', room: null, me: null, solo: false, ref: null, code: null, offset: 0,
   homeSet: null, pend: null, slots: null, makers: null, mkInfo: null, won: null,
   rulesOld: false, mkTab: '', rules42: false, admins: null, tryAt: {}, bot: {},
-  typedQ: '', typedA: '', typingKey: '', composing: false,
+  typedQA: '', typingKey: '', slotKey: '', composing: false, shooting: false,
   lastProgSent: -1, lastProgAt: 0,
   lastShotSeq: 0, fxShot: null, fxUntil: 0,
   lastResetSeq: 0, noticeMsg: '', noticeUntil: 0,
@@ -772,7 +772,7 @@ document.addEventListener('change', function (ev) {
 // ======================= end of shared part =======================
 
 // ------------------------------------------------------------ dispatch (Solo: local; room: Firebase transaction)
-function dispatch(a, silent) {
+function dispatch(a, silent, _retry) {
   a.by = a.by || (S.solo ? S.me : S.me);
   a.now = serverNow();
   if (S.solo) {
@@ -780,32 +780,56 @@ function dispatch(a, silent) {
     if (r.error) { if (!silent) toast(r.error); return Promise.resolve(false); }
     S.room = r.room; LS.set('ztw_solo', S.room); handleRoomEvents(S.room); render(); return Promise.resolve(true);
   }
-  if (!S.ref) return Promise.resolve(false);
+  if (!S.ref) {
+    if (!silent) toast('റൂം കണക്ഷൻ ഇല്ല. പേജ് റീഫ്രഷ് ചെയ്യൂ.');
+    return Promise.resolve(false);
+  }
   var err = null; S.tx = (S.tx || 0) + 1;
   var ref = S.ref;
-  // v1.0.1: returning null would DELETE the room. When this phone has not cached the room yet Firebase calls us
-  // with null first, so do nothing and let the transaction retry with the server value. A room that is really gone
-  // is reported to the UI at once (it used to loop until "maxretry").
+  var attempt = _retry || 0;
+  // v1.0.6: Never silently swallow an uncommitted transaction! If Firebase aborts because cur===null on
+  // first read or because of a concurrent child write, retry automatically up to 2 times, and if it still
+  // cannot commit, always show a clear Malayalam toast instead of doing nothing.
   return ref.transaction(function (cur) {
     if (cur === null) return;
     var r = T.reduce(T.normalize(cur), a, QS);
     if (r.error) { err = r.error; return; }
     err = null; return r.room;
   }, undefined, false).then(function (res) {
-    S.tx--;
+    S.tx = Math.max(0, (S.tx || 1) - 1);
     if (res && !res.committed && !err && ref === S.ref && res.snapshot && !res.snapshot.exists()) { roomGone(ref); return false; }
-    if (err) { if (!silent) toast(err); return false; } return true;
-  })
-    .catch(function (e) { S.tx--; console.warn('tx', e && e.message); if (!silent) toast('ഇന്റർനെറ്റ് പ്രശ്നം. വീണ്ടും ശ്രമിക്കുക'); return false; });
+    if (err) { if (!silent) toast(err); return false; }
+    if (res && !res.committed) {
+      if (attempt < 2 && ref === S.ref) {
+        return new Promise(function (resolve) {
+          setTimeout(function () { resolve(dispatch(a, silent, attempt + 1)); }, 120 * (attempt + 1));
+        });
+      }
+      if (!silent) toast('⚠️ നീക്കം പൂർത്തിയായില്ല — ഒരിക്കൽ കൂടി അമർത്തൂ!');
+      return false;
+    }
+    return true;
+  }).catch(function (e) {
+    S.tx = Math.max(0, (S.tx || 1) - 1);
+    console.warn('tx', e && e.message);
+    if (attempt < 1 && ref === S.ref) {
+      return new Promise(function (resolve) {
+        setTimeout(function () { resolve(dispatch(a, silent, attempt + 1)); }, 180);
+      });
+    }
+    if (!silent) toast('ഇന്റർനെറ്റ് പ്രശ്നം. വീണ്ടും ശ്രമിക്കുക');
+    return false;
+  });
 }
 
 // Lightweight throttled progress writer (never conflicts with selectTarget/shoot transactions)
 function pushProgress(pct, force) {
   var r = S.room; if (!r || r.status !== 'playing' || !r.g || !r.g.tanks[S.me]) return;
+  if ((S.tx || 0) > 0) return; // v1.0.6: never collide with an in-flight Firebase transaction
   pct = Math.max(0, Math.min(100, Math.floor(pct)));
+  if (pct === S.lastProgSent) return; // v1.0.6: never resend identical progress (fixes 400ms .set(100) flood!)
   var now = Date.now();
   if (!force && Math.abs(pct - S.lastProgSent) < 5 && now - S.lastProgAt < 350) return;
-  if (!force && pct === S.lastProgSent) return;
   S.lastProgSent = pct; S.lastProgAt = now;
   if (S.solo) {
     r.g.tanks[S.me].prog = pct;
@@ -1321,7 +1345,7 @@ function renderGame() {
   } else if (!myT && !admin) {
     topH += '<div class="card center">👀 <b>കാണിയായി ലൈവ് യുദ്ധം കാണുന്നു</b></div>';
   }
-  $('#twTopDyn').innerHTML = topH;
+  var topEl = $('#twTopDyn'); if (topEl && topEl._lastH !== topH) { topEl.innerHTML = topH; topEl._lastH = topH; }
 
   // 2) Typing Station Slot (ONLY rebuild DOM when typingKey changes so Android Malayalam IME NEVER breaks!)
   var wantKey = (myT && myT.alive && myT.status === 'busy' && myT.target) ? (r.code + ':' + r.gn + ':' + myT.target + ':' + myT.qi) : '';
@@ -1331,7 +1355,7 @@ function renderGame() {
   if (wantKey !== S.typingKey || slotKey !== S.slotKey) {
     S.slotKey = slotKey;
     S.typingKey = wantKey;
-    S.typedQ = ''; S.typedA = ''; S.lastProgSent = -1;
+    S.typedQA = ''; S.shooting = false; S.composing = false; S.lastProgSent = -1;
     if (wantKey) {
       var qa = T.questionFor(r, S.me, QS);
       stSlot.innerHTML = buildStationHtml(myT.target, qa);
@@ -1411,106 +1435,122 @@ function renderGame() {
     if (!S.solo) arH += takeoverHtml();
   }
   arH += '<button class="btn sec" data-act="leave">' + (S.solo ? 'സോളോ നിർത്തുക' : 'റൂം വിടുക') + '</button>';
-  $('#twArenaDyn').innerHTML = arH;
+  var arEl = $('#twArenaDyn'); if (arEl && arEl._lastH !== arH) { arEl.innerHTML = arH; arEl._lastH = arH; }
 }
 
 function buildStationHtml(targetId, qa) {
-  if (!qa) return '<div class="card warn">ചോദ്യം ലോഡ് ആകുന്നു…</div>';
-  return '<div class="tw-station">' +
-    '<div class="tw-st-head"><span class="tw-st-target">🎯 ടാർഗെറ്റ്: ' + esc(nm(targetId)) + '</span><span class="tw-st-prog" id="twMyProg">0%</span></div>' +
-    (qa.img ? imgHtml(qa.img) : '') +
-    '<div class="tw-refbox tw-nocopy" id="twQRef"><div class="lbl-tag">ചോദ്യം (കൃത്യമായി ടൈപ്പ് ചെയ്യുക)</div><div id="twQDiff">' + diffHtml('', qa.q) + '</div></div>' +
-    '<textarea id="twQIn" class="tw-input" rows="2" placeholder="മുകളിലെ ചോദ്യം അതേപടി ടൈപ്പ് ചെയ്യുക..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>' +
-    '<div class="tw-hint-exact" id="twQHint"><span>Capital/Small, ചിഹ്നം ഒന്നും മാറരുത്</span><span>0 / ' + qa.q.length + '</span></div>' +
-    '<div class="tw-refbox ans tw-nocopy" id="twARef"><div class="lbl-tag">ശരിയുത്തരം (കൃത്യമായി ടൈപ്പ് ചെയ്യുക)</div><div id="twADiff">' + diffHtml('', qa.a) + '</div></div>' +
-    '<textarea id="twAIn" class="tw-input" rows="1" placeholder="ഉത്തരം അതേപടി ടൈപ്പ് ചെയ്യുക" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>' +
-    '<div class="tw-hint-exact" id="twAHint"><span>Copy-Paste ബ്ലോക്ക് ആണ്</span><span>0 / ' + qa.a.length + '</span></div>' +
-    '<div class="tw-shoot-row"><button class="tw-shoot-btn" id="twShootBtn" data-act="shoot" disabled>🚀 Shoot Target</button>' +
+  if (!qa) return '<div class="card warn">ചോദ്യം ലോഡ് ചെയ്യുന്നു...</div>';
+  var imgH = qa.img ? '<div class="tw-qimg"><img src="' + esc(qa.img) + '" alt=""></div>' : '';
+  var totalLen = nx(qa.q).length + nx(qa.a).length;
+  return '<div class="tw-station" id="twStation">' +
+    '<div class="tw-st-head">' +
+    '<span class="tw-st-tgt">🎯 ടാർഗെറ്റ്: ' + esc(nm(targetId)) + '</span>' +
+    '<span class="tw-st-prog" id="twMyProg">0%</span>' +
+    '</div>' + imgH +
+    '<div class="tw-refbox tw-nocopy" id="twQARef">' +
+      '<div class="lbl-tag">ചോദ്യവും ഉത്തരവും (കൃത്യമായി ടൈപ്പ് ചെയ്യുക)</div>' +
+      '<div class="tw-qa-line"><span class="tw-qa-lbl">ചോദ്യം:</span> <span id="twQDiff">' + diffHtml('', qa.q) + '</span></div>' +
+      '<div class="tw-qa-line"><span class="tw-qa-lbl">ഉത്തരം:</span> <span id="twADiff">' + diffHtml('', qa.a) + '</span></div>' +
+    '</div>' +
+    '<textarea id="twQAIn" class="tw-input tw-qa-input" rows="4" placeholder="ചോദ്യം: ...&#10;ഉത്തരം: ..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>' +
+    '<div class="tw-hint-exact" id="twQAHint"><span>ചോദ്യം: ... ഉത്തരം: ... ഒറ്റ ബോക്സിൽ ടൈപ്പ് ചെയ്യൂ</span><span>0 / ' + totalLen + '</span></div>' +
+    '<div class="tw-shoot-row"><button type="button" class="tw-shoot-btn not-ready" id="twShootBtn" data-act="shoot" aria-disabled="true">🚀 Shoot Target (0%)</button>' +
     '</div>' +
     '</div>';
 }
 
 function bindStationAntiCheat() {
-  var block = function (e) { e.preventDefault(); toast('🚫 Copy-Paste അനുവദിക്കില്ല! സ്വയം ടൈപ്പ് ചെയ്യുക'); return false; };
-  ['twQRef', 'twARef', 'twQIn', 'twAIn'].forEach(function (id) {
+  var blockPaste = function (e) { e.preventDefault(); toast('🚫 Copy-Paste അനുവദിക്കില്ല! സ്വയം ടൈപ്പ് ചെയ്യുക'); return false; };
+  ['twQARef', 'twQAIn'].forEach(function (id) {
     var el = $('#' + id); if (!el) return;
-    ['copy', 'cut', 'paste', 'drop', 'dragstart', 'contextmenu'].forEach(function (ev) { el.addEventListener(ev, block); });
+    ['copy', 'cut', 'paste', 'drop', 'dragstart', 'contextmenu'].forEach(function (ev) { el.addEventListener(ev, blockPaste); });
   });
-  ['twQIn', 'twAIn'].forEach(function (id) {
-    var el = $('#' + id); if (!el) return;
-    el._twOk = el.value || '';
+  var el = $('#twQAIn'); if (!el) return;
+  el._twOk = el.value || '';
+  el._twComp = false;
+  el._twCompBase = el._twOk;
+
+  function revertBurst(reason) {
+    el.value = el._twOk || '';
+    S.typedQA = el.value;
+    if (reason === 'paste') toast('🚫 Copy-Paste അനുവദിക്കില്ല! സ്വയം ടൈപ്പ് ചെയ്യുക');
+    else toast('🎤 വോയിസ് ടൈപ്പിംഗ് അനുവദിക്കില്ല — കൈകൊണ്ട് ടൈപ്പ് ചെയ്യൂ!');
+    updateTypingUi();
+  }
+
+  el.addEventListener('compositionstart', function () {
+    S.composing = true;
+    el._twComp = true;
+    el._twCompBase = el._twOk || el.value || '';
+  });
+  el.addEventListener('compositionend', function () {
+    S.composing = false;
     el._twComp = false;
-    el._twCompGrew = false;
-    el.addEventListener('compositionstart', function () { S.composing = true; el._twComp = true; el._twCompGrew = false; el._twCompBase = el.value; });
-    el.addEventListener('compositionupdate', function () { el._twCompGrew = true; });
-    el.addEventListener('compositionend', function () {
-      S.composing = false; el._twComp = false;
-      // Final Malayalam commit replaces the phonetic buffer. Allow it, then remember the result.
-      el._twOk = el.value;
-      onTypingInput();
-    });
-    el.addEventListener('beforeinput', function (e) {
-      var t = e.inputType || '';
-      if (t === 'insertFromDictation' || t === 'insertFromPaste' || t === 'insertFromDrop') {
-        e.preventDefault();
-        toast('🎤 Voice Typing / Paste അനുവദനീയമല്ല! കീബോർഡിൽ ടൈപ്പ് ചെയ്യൂ.');
-      }
-    });
-    el.addEventListener('input', function (e) {
-      if (el._twComp || e.isComposing || S.composing) { onTypingInput(); return; }
-      var prev = el._twOk || '';
-      var now = el.value || '';
-      // v1.0.4: block ONLY real paste / drop / voice dictation / multi-word inserts.
-      // Before, any insert of 6+ characters was undone, so a Gboard suggestion tap or a whole
-      // Malayalam word committed at once (common without composition events) was erased and the
-      // player could never finish typing -> Shoot never enabled.
-      var t = (e && e.inputType) || '';
-      var added = insertedChunk(prev, now);
-      var blocked = false;
-      if (t === 'insertFromPaste' || t === 'insertFromDrop' || t === 'insertFromDictation' || t === 'insertFromYank') blocked = true;
-      // Multi-word / long inserts are NOT blocked: Gboard suggestion-strip taps, swipe typing and
-      // autocorrect commit several words at once as insertText, and blocking them erased the text so
-      // the player could never finish -> Shoot never enabled. Paste / drop / voice are blocked above
-      // (paste & drop events, Ctrl+V, beforeinput insertFromPaste/Drop/Dictation).
-      else if (!t && added.trim().length >= 60) blocked = true; // unknown source + huge chunk = likely paste
-      if (blocked && now !== prev) {
-        el.value = prev;
-        if (id === 'twQIn') S.typedQ = prev; else S.typedA = prev;
-        toast('🎤 Voice Typing / Paste അനുവദനീയമല്ല! കീബോർഡിൽ ടൈപ്പ് ചെയ്യൂ.');
-        updateTypingUi();
+    var base = el._twCompBase != null ? el._twCompBase : (el._twOk || '');
+    var chk = T.isVoiceBurst(base, el.value || '', '');
+    if (chk.blocked && el.value !== el._twOk) {
+      revertBurst(chk.reason);
+      return;
+    }
+    el._twOk = el.value || '';
+    onTypingInput();
+  });
+  el.addEventListener('blur', function () {
+    // v1.0.6: Prevent stuck composing state on Android keyboards when user taps Shoot directly
+    S.composing = false;
+    el._twComp = false;
+    el._twOk = el.value || '';
+    onTypingInput();
+  });
+  el.addEventListener('beforeinput', function (e) {
+    var t = e.inputType || '';
+    if (t === 'insertFromDictation') {
+      e.preventDefault();
+      toast('🎤 വോയിസ് ടൈപ്പിംഗ് അനുവദിക്കില്ല — കൈകൊണ്ട് ടൈപ്പ് ചെയ്യൂ!');
+    } else if (t === 'insertFromPaste' || t === 'insertFromDrop') {
+      e.preventDefault();
+      toast('🚫 Copy-Paste അനുവദിക്കില്ല! സ്വയം ടൈപ്പ് ചെയ്യുക');
+    }
+  });
+  el.addEventListener('input', function (e) {
+    var isComp = !!(e && e.isComposing);
+    if (!isComp) { S.composing = false; el._twComp = false; }
+    if (isComp) {
+      // Allow normal Malayalam IME composition, but still catch sudden voice dictation bursts
+      var cBase = el._twCompBase != null ? el._twCompBase : (el._twOk || '');
+      var cChk = T.isVoiceBurst(cBase, el.value || '', (e && e.inputType) || '');
+      if (cChk.blocked && el.value !== el._twOk) {
+        S.composing = false; el._twComp = false;
+        revertBurst(cChk.reason);
         return;
       }
-      el._twOk = now;
       onTypingInput();
-    });
-    el.addEventListener('keydown', function (e) {
-      if ((e.ctrlKey || e.metaKey) && /^(c|v|x|a)$/i.test(e.key)) { e.preventDefault(); toast('🚫 Copy-Paste ബ്ലോക്ക് ആണ്!'); }
-      // v1.0.4: Enter in the text box used to add a hidden new line -> answer looked right but Shoot stayed off.
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        if (id === 'twQIn') { var nx2 = $('#twAIn'); if (nx2) nx2.focus(); }
-        else { var sb = $('#twShootBtn'); if (sb && !sb.disabled) sb.focus(); else toast('ചോദ്യവും ഉത്തരവും കൃത്യമായാൽ 🚀 Shoot അമർത്താം'); }
-      }
-    });
+      return;
+    }
+    var prev = el._twOk || '';
+    var now = el.value || '';
+    var t = (e && e.inputType) || '';
+    var chk = T.isVoiceBurst(prev, now, t);
+    if (chk.blocked && now !== prev) {
+      revertBurst(chk.reason);
+      return;
+    }
+    el._twOk = now;
+    onTypingInput();
+  });
+  el.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && /^(c|v|x|a)$/i.test(e.key)) {
+      e.preventDefault();
+      toast('🚫 Copy-Paste ബ്ലോക്ക് ആണ്!');
+    }
+    // Enter is intentionally ALLOWED so the player can write ചോദ്യം: ... on line 1 and ഉത്തരം: ... on line 2!
   });
 }
 
-// Text that was added between prev and now (ignores common prefix/suffix)
-function insertedChunk(prev, now) {
-  prev = String(prev || ''); now = String(now || '');
-  if (now.length <= prev.length) return '';
-  var i = 0;
-  while (i < prev.length && prev.charAt(i) === now.charAt(i)) i++;
-  var j = 0;
-  while (j < prev.length - i && prev.charAt(prev.length - 1 - j) === now.charAt(now.length - 1 - j)) j++;
-  return now.slice(i, now.length - j);
-}
-
-// v1.0.4: always read what is REALLY in the boxes (some Android keyboards change text without an input event)
+// v1.0.6: always read what is REALLY in the single Q&A textarea
 function syncTypedFromDom() {
-  var qi = $('#twQIn'), ai = $('#twAIn');
-  if (qi) S.typedQ = qi.value;
-  if (ai) S.typedA = ai.value;
+  var el = $('#twQAIn');
+  if (el) S.typedQA = el.value;
 }
 
 function onTypingInput() {
@@ -1524,9 +1564,14 @@ function updateTypingUi() {
   var myT = r.g.tanks && r.g.tanks[S.me];
   if (!myT || !myT.alive || myT.status !== 'busy') return;
   var qa = T.questionFor(r, S.me, QS); if (!qa) return;
-  var tq = S.typedQ || '', ta = S.typedA || '';
+
+  var now = serverNow();
+  // v1.0.6: Exact same single helper used by Shoot click & reduce('shoot')
+  var chk = T.canShoot(r, S.me, S.typedQA || '', QS, now);
+  var m = chk.match || T.matchQA(S.typedQA || '', qa);
+  var tq = m.q, ta = m.a;
   var mq = matchedPrefixLen(tq, qa.q), ma = matchedPrefixLen(ta, qa.a);
-  var qExact = T.sameExact(tq, qa.q), aExact = T.sameExact(ta, qa.a);
+  var qExact = m.qOk, aExact = m.aOk;
   var qErr = nx(tq).length > mq, aErr = nx(ta).length > ma;
   var pct = computeTypingProgress(tq, ta, qa);
 
@@ -1534,27 +1579,42 @@ function updateTypingUi() {
   var ad = $('#twADiff'); if (ad) ad.innerHTML = diffHtml(ta, qa.a);
   var mp = $('#twMyProg'); if (mp) mp.textContent = pct + '%';
 
-  var qi = $('#twQIn');
-  if (qi) { qi.classList.toggle('match', qExact); qi.classList.toggle('mismatch', qErr); }
-  var ai = $('#twAIn');
-  if (ai) { ai.classList.toggle('match', aExact); ai.classList.toggle('mismatch', aErr); }
+  var inp = $('#twQAIn');
+  if (inp) {
+    inp.classList.toggle('match', qExact && aExact);
+    inp.classList.toggle('mismatch', qErr || aErr);
+  }
 
-  var qh = $('#twQHint');
-  var qExtra = nx(tq).length > nx(qa.q).length, aExtra = nx(ta).length > nx(qa.a).length;
-  if (qh) qh.innerHTML = (qExact ? '<span class="ok">✅ ചോദ്യം 100% ശരി!</span>' : qExtra ? '<span class="err">❌ അധിക അക്ഷരം/സ്പേസ് ഉണ്ട്</span>' : qErr ? '<span class="err">❌ അക്ഷരം/Capital തെറ്റി (ചുവപ്പിൽ നോക്കൂ)</span>' : '<span>Capital/Small, ചിഹ്നം ശ്രദ്ധിക്കുക</span>') + '<span>' + nx(tq).length + ' / ' + nx(qa.q).length + '</span>';
-  var ah = $('#twAHint');
-  if (ah) ah.innerHTML = (aExact ? '<span class="ok">✅ ഉത്തരം 100% ശരി!</span>' : aExtra ? '<span class="err">❌ അധിക അക്ഷരം/സ്പേസ് ഉണ്ട്</span>' : aErr ? '<span class="err">❌ അക്ഷരം/Capital തെറ്റി (ചുവപ്പിൽ നോക്കൂ)</span>' : '<span>Copy-Paste ബ്ലോക്ക് ആണ്</span>') + '<span>' + nx(ta).length + ' / ' + nx(qa.a).length + '</span>';
+  var qh = $('#twQAHint');
+  var totalTyped = nx(tq).length + nx(ta).length;
+  var totalNeed = nx(qa.q).length + nx(qa.a).length;
+  if (qh) {
+    var hintMsg = (qExact && aExact)
+      ? '<span class="ok">✅ ചോദ്യവും ഉത്തരവും 100% ശരി! 🚀 Shoot അമർത്തൂ</span>'
+      : (qErr || aErr)
+        ? '<span class="err">❌ അക്ഷരം/Capital തെറ്റി (ചുവപ്പിൽ നോക്കൂ)</span>'
+        : qExact
+          ? '<span class="ok">✅ ചോദ്യം ശരി! ഇനി ഉത്തരം ടൈപ്പ് ചെയ്യൂ</span>'
+          : '<span>ചോദ്യം: ... ഉത്തരം: ... ഒറ്റ ബോക്സിൽ ടൈപ്പ് ചെയ്യൂ</span>';
+    qh.innerHTML = hintMsg + '<span>' + totalTyped + ' / ' + totalNeed + '</span>';
+  }
 
-  var tgt = r.g.tanks[myT.target], now = serverNow();
-  var shLeft = tgt && tgt.alive && (tgt.shieldUntil || 0) > now ? Math.ceil((tgt.shieldUntil - now) / 1000) : 0;
   var btn = $('#twShootBtn');
   if (btn) {
-    var ready = qExact && aExact && tgt && tgt.alive && shLeft === 0;
-    btn.disabled = !ready;
+    var shLeft = chk.shieldLeft || 0;
+    var ready = !!chk.ok && !S.shooting;
+    btn.disabled = !!S.shooting; // Only disable while a shot is actively in flight!
+    btn.setAttribute('aria-disabled', ready ? 'false' : 'true');
     btn.classList.toggle('ready', ready);
-    if (qExact && aExact && shLeft > 0) btn.textContent = '🛡️ Shield (' + shLeft + 's)... കാത്തിരിക്കൂ';
-    else if (ready) btn.textContent = '🚀 Shoot ' + nm(myT.target) + '!';
-    else btn.textContent = '🚀 Shoot Target (' + pct + '%)';
+    btn.classList.toggle('not-ready', !ready);
+    var label = S.shooting
+      ? '🚀 ഷൂട്ട് ചെയ്യുന്നു…'
+      : (qExact && aExact && shLeft > 0)
+        ? ('🛡️ Shield (' + shLeft + 's)... കാത്തിരിക്കൂ')
+        : ready
+          ? ('🚀 Shoot ' + nm(myT.target) + '!')
+          : ('🚀 Shoot Target (' + pct + '%)');
+    if (btn.textContent !== label) btn.textContent = label;
   }
   pushProgress(pct, qExact && aExact);
 }
@@ -1676,11 +1736,27 @@ document.addEventListener('click', function (ev) {
     dispatch({ type: 'cancelTarget' });
   }
   else if (a === 'shoot') {
-    var myT = r && r.g && r.g.tanks && r.g.tanks[S.me];
-    if (!myT || !myT.target) return;
-    syncTypedFromDom(); // v1.0.4: send exactly what is in the boxes now
-    var tgtId = myT.target, sq = S.typedQ, sa = S.typedA;
-    dispatch({ type: 'shoot', target: tgtId, q: sq, a: sa });
+    if (S.shooting) return;
+    // Flush any pending IME composition and read the live DOM value
+    S.composing = false;
+    var qaEl = $('#twQAIn');
+    if (qaEl) qaEl._twComp = false;
+    syncTypedFromDom();
+    var chk = T.canShoot(r, S.me, S.typedQA || '', QS, serverNow());
+    if (!chk.ok) {
+      toast(chk.reason || '❌ ഇപ്പോൾ ഷൂട്ട് ചെയ്യാൻ കഴിയില്ല');
+      updateTypingUi();
+      return;
+    }
+    S.shooting = true;
+    updateTypingUi();
+    dispatch({ type: 'shoot', target: chk.target, text: S.typedQA, q: chk.match.q, a: chk.match.a }).then(function () {
+      S.shooting = false;
+      updateTypingUi();
+    }, function () {
+      S.shooting = false;
+      updateTypingUi();
+    });
   }
   else if (a === 'endGame') {
     if (confirm('കളി ഇപ്പോൾ അവസാനിപ്പിച്ച് ഏറ്റവും കൂടുതൽ പോയിന്റ് ഉള്ള ആളിനെ വിന്നർ ആക്കണോ?')) {

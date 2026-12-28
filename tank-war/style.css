@@ -182,3 +182,9 @@
 .tw-again-set { text-align: left; }
 .tw-setsel { width: 100%; max-width: 100%; box-sizing: border-box; font-size: 15px; padding: 10px; border-radius: 10px; }
 .setbtn.allset { font-weight: 800; }
+
+/* v1.0.6 Single-box Q&A display, textarea & always-clickable Shoot button */
+.tw-qa-line { margin-top: 4px; line-height: 1.55; }
+.tw-qa-lbl { font-weight: 800; color: #fde047; margin-right: 4px; }
+.tw-qa-input { min-height: 92px; line-height: 1.5; white-space: pre-wrap; }
+.tw-shoot-btn.not-ready { opacity: .55; background: #334155; box-shadow: none; animation: none; }

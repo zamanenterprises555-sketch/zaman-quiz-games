@@ -1,5 +1,5 @@
 // ------------------------------------------------------------ dispatch (Solo: local; room: Firebase transaction)
-function dispatch(a, silent) {
+function dispatch(a, silent, _retry) {
   a.by = a.by || (S.solo ? S.me : S.me);
   a.now = serverNow();
   if (S.solo) {
@@ -7,32 +7,56 @@ function dispatch(a, silent) {
     if (r.error) { if (!silent) toast(r.error); return Promise.resolve(false); }
     S.room = r.room; LS.set('ztw_solo', S.room); handleRoomEvents(S.room); render(); return Promise.resolve(true);
   }
-  if (!S.ref) return Promise.resolve(false);
+  if (!S.ref) {
+    if (!silent) toast('റൂം കണക്ഷൻ ഇല്ല. പേജ് റീഫ്രഷ് ചെയ്യൂ.');
+    return Promise.resolve(false);
+  }
   var err = null; S.tx = (S.tx || 0) + 1;
   var ref = S.ref;
-  // v1.0.1: returning null would DELETE the room. When this phone has not cached the room yet Firebase calls us
-  // with null first, so do nothing and let the transaction retry with the server value. A room that is really gone
-  // is reported to the UI at once (it used to loop until "maxretry").
+  var attempt = _retry || 0;
+  // v1.0.6: Never silently swallow an uncommitted transaction! If Firebase aborts because cur===null on
+  // first read or because of a concurrent child write, retry automatically up to 2 times, and if it still
+  // cannot commit, always show a clear Malayalam toast instead of doing nothing.
   return ref.transaction(function (cur) {
     if (cur === null) return;
     var r = T.reduce(T.normalize(cur), a, QS);
     if (r.error) { err = r.error; return; }
     err = null; return r.room;
   }, undefined, false).then(function (res) {
-    S.tx--;
+    S.tx = Math.max(0, (S.tx || 1) - 1);
     if (res && !res.committed && !err && ref === S.ref && res.snapshot && !res.snapshot.exists()) { roomGone(ref); return false; }
-    if (err) { if (!silent) toast(err); return false; } return true;
-  })
-    .catch(function (e) { S.tx--; console.warn('tx', e && e.message); if (!silent) toast('ഇന്റർനെറ്റ് പ്രശ്നം. വീണ്ടും ശ്രമിക്കുക'); return false; });
+    if (err) { if (!silent) toast(err); return false; }
+    if (res && !res.committed) {
+      if (attempt < 2 && ref === S.ref) {
+        return new Promise(function (resolve) {
+          setTimeout(function () { resolve(dispatch(a, silent, attempt + 1)); }, 120 * (attempt + 1));
+        });
+      }
+      if (!silent) toast('⚠️ നീക്കം പൂർത്തിയായില്ല — ഒരിക്കൽ കൂടി അമർത്തൂ!');
+      return false;
+    }
+    return true;
+  }).catch(function (e) {
+    S.tx = Math.max(0, (S.tx || 1) - 1);
+    console.warn('tx', e && e.message);
+    if (attempt < 1 && ref === S.ref) {
+      return new Promise(function (resolve) {
+        setTimeout(function () { resolve(dispatch(a, silent, attempt + 1)); }, 180);
+      });
+    }
+    if (!silent) toast('ഇന്റർനെറ്റ് പ്രശ്നം. വീണ്ടും ശ്രമിക്കുക');
+    return false;
+  });
 }
 
 // Lightweight throttled progress writer (never conflicts with selectTarget/shoot transactions)
 function pushProgress(pct, force) {
   var r = S.room; if (!r || r.status !== 'playing' || !r.g || !r.g.tanks[S.me]) return;
+  if ((S.tx || 0) > 0) return; // v1.0.6: never collide with an in-flight Firebase transaction
   pct = Math.max(0, Math.min(100, Math.floor(pct)));
+  if (pct === S.lastProgSent) return; // v1.0.6: never resend identical progress (fixes 400ms .set(100) flood!)
   var now = Date.now();
   if (!force && Math.abs(pct - S.lastProgSent) < 5 && now - S.lastProgAt < 350) return;
-  if (!force && pct === S.lastProgSent) return;
   S.lastProgSent = pct; S.lastProgAt = now;
   if (S.solo) {
     r.g.tanks[S.me].prog = pct;

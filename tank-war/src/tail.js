@@ -31,11 +31,27 @@ document.addEventListener('click', function (ev) {
     dispatch({ type: 'cancelTarget' });
   }
   else if (a === 'shoot') {
-    var myT = r && r.g && r.g.tanks && r.g.tanks[S.me];
-    if (!myT || !myT.target) return;
-    syncTypedFromDom(); // v1.0.4: send exactly what is in the boxes now
-    var tgtId = myT.target, sq = S.typedQ, sa = S.typedA;
-    dispatch({ type: 'shoot', target: tgtId, q: sq, a: sa });
+    if (S.shooting) return;
+    // Flush any pending IME composition and read the live DOM value
+    S.composing = false;
+    var qaEl = $('#twQAIn');
+    if (qaEl) qaEl._twComp = false;
+    syncTypedFromDom();
+    var chk = T.canShoot(r, S.me, S.typedQA || '', QS, serverNow());
+    if (!chk.ok) {
+      toast(chk.reason || '❌ ഇപ്പോൾ ഷൂട്ട് ചെയ്യാൻ കഴിയില്ല');
+      updateTypingUi();
+      return;
+    }
+    S.shooting = true;
+    updateTypingUi();
+    dispatch({ type: 'shoot', target: chk.target, text: S.typedQA, q: chk.match.q, a: chk.match.a }).then(function () {
+      S.shooting = false;
+      updateTypingUi();
+    }, function () {
+      S.shooting = false;
+      updateTypingUi();
+    });
   }
   else if (a === 'endGame') {
     if (confirm('കളി ഇപ്പോൾ അവസാനിപ്പിച്ച് ഏറ്റവും കൂടുതൽ പോയിന്റ് ഉള്ള ആളിനെ വിന്നർ ആക്കണോ?')) {
