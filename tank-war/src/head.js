@@ -1,4 +1,4 @@
-/* Zaman Tank War v1.0.7 - Battle Royale Exact Q&A Typing Quiz
+/* Zaman Tank War v1.1.0 - Battle Royale Exact Q&A Typing Quiz
  * Firebase RTDB: rooms/ (v: 2, gm: 'tw1') - no Firebase rules change needed.
  * SHARED WITH REPAIR RALLY (one question store, both ways): ../rally/questions.js + rallyQ/, rallyImg/,
  * rallySlot/, rallyPend/, rallyAdmin/, rallyProof/, rallyAd/, rallyAdI/, rallySProof/, rallyMk/, rallyMkI/, rallyMProof/.
@@ -16,7 +16,17 @@ var firebaseConfig = {
 };
 var ACADEMY = 'https://zamanenterprises555-sketch.github.io/zaman-smartphone-repair-academy/';
 var ROOMS = 'rooms/', PF = 'w'; // admin proofs: rallyProof/w{CODE}, rallySProof/w{CODE}
-var APP_V = '1.0.7';
+var APP_V = '1.1.0';
+var JUDGE_URL = 'https://zaman-tank-judge.angadi-valanchery.workers.dev/api/judge';
+var READ_SECONDS = 30;
+function getReadSeconds() {
+  try {
+    if (typeof window.ZTW_READ_SECONDS === 'number' && isFinite(window.ZTW_READ_SECONDS) && window.ZTW_READ_SECONDS >= 0) return Math.floor(window.ZTW_READ_SECONDS);
+    var p = new URLSearchParams(location.search).get('readSec');
+    if (p !== null && p !== '' && isFinite(+p) && +p >= 0) return Math.floor(+p);
+  } catch (e) {}
+  return READ_SECONDS;
+}
 var E = window.Engine, T = window.TW, BASE_QS = (typeof questionSets !== 'undefined') ? questionSets : {}, QS = BASE_QS;
 var db = null;
 try { if (window.firebase) { firebase.initializeApp(firebaseConfig); db = firebase.database(); var emu = null; try { emu = JSON.parse(localStorage.getItem('zrr_emu') || 'null'); } catch (e) {} if (emu && emu.h) db.useEmulator(emu.h, emu.p); } } catch (e) { db = null; }
@@ -34,6 +44,7 @@ var S = {
   homeSet: null, pend: null, slots: null, makers: null, mkInfo: null, won: null,
   rulesOld: false, mkTab: '', rules42: false, admins: null, tryAt: {}, bot: {},
   typedQA: '', typingKey: '', slotKey: '', composing: false, shooting: false, shootTimer: null, shootTarget: null,
+  readLeft: 0, readTimer: null, readJustDone: false, qaHidden: false, peekLeft: 0, peekTimer: null, judging: false, judgeAbort: null,
   lastProgSent: -1, lastProgAt: 0,
   lastShotSeq: 0, fxShot: null, fxUntil: 0,
   lastResetSeq: 0, noticeMsg: '', noticeUntil: 0,

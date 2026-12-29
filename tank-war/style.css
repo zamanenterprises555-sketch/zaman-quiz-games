@@ -188,3 +188,21 @@
 .tw-qa-lbl { font-weight: 800; color: #fde047; margin-right: 4px; }
 .tw-qa-input { min-height: 92px; line-height: 1.5; white-space: pre-wrap; }
 .tw-shoot-btn.not-ready { opacity: .55; background: #334155; box-shadow: none; animation: none; }
+
+/* v1.1.0 Memory & Concept Mode: 30s Reading Lock, Read & Hide blur, 3s Peek */
+.tw-st-actions { display: inline-flex; align-items: center; gap: 6px; }
+.tw-peek-btn { background: linear-gradient(135deg, #0284c7, #2563eb); color: #fff; border: 1px solid rgba(147,197,253,.5); border-radius: 999px; padding: 4px 11px; font-size: 12px; font-weight: 800; cursor: pointer; font-family: inherit; }
+.tw-peek-btn:active { transform: scale(.95); }
+.tw-peek-btn:disabled { opacity: .65; cursor: not-allowed; }
+.tw-mem-banner { border-radius: 10px; padding: 7px 11px; margin-bottom: 8px; font-size: 13px; font-weight: 700; text-align: center; }
+.tw-mem-banner.reading { background: rgba(251, 191, 36, .16); border: 1px solid rgba(251, 191, 36, .55); color: #fde68a; }
+.tw-mem-banner.go { background: rgba(34, 197, 94, .18); border: 1px solid rgba(74, 222, 128, .55); color: #bbf7d0; }
+.tw-mem-banner.hidden-qa { background: rgba(139, 92, 246, .18); border: 1px solid rgba(167, 139, 250, .5); color: #ddd6fe; }
+.tw-mem-banner.peeking { background: rgba(56, 189, 248, .2); border: 1px solid #38bdf8; color: #bae6fd; }
+.tw-refbox { position: relative; overflow: hidden; }
+.tw-ref-inner { transition: filter .2s ease, opacity .2s ease; }
+.tw-refbox.blurred .tw-ref-inner { filter: blur(12px); opacity: .1; pointer-events: none; user-select: none; -webkit-user-select: none; }
+.tw-qa-overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; background: rgba(8, 15, 30, .78); color: #e2e8f0; font-size: 15px; font-weight: 800; text-align: center; padding: 10px; }
+.tw-qa-overlay[hidden] { display: none; }
+.tw-qa-overlay small { font-size: 12px; font-weight: 600; color: #93c5fd; }
+.tw-input:disabled { opacity: .6; cursor: not-allowed; background: #0b1526; }

@@ -4,6 +4,12 @@ function clearShootState() {
   S.shooting = false;
   S.shootTarget = null;
 }
+function clearMemoryTimers() {
+  if (S.readTimer) { clearInterval(S.readTimer); S.readTimer = null; }
+  if (S.peekTimer) { clearInterval(S.peekTimer); S.peekTimer = null; }
+  if (S.judgeAbort) { try { S.judgeAbort.abort(); } catch (e) {} S.judgeAbort = null; }
+  S.readLeft = 0; S.readJustDone = false; S.qaHidden = false; S.peekLeft = 0; S.judging = false;
+}
 
 function dispatch(a, silent, _retry) {
   a.by = a.by || S.me;
@@ -199,7 +205,7 @@ function connect(code, pid, name, tok, spec, ph) {
 function disconnect(gone) {
   if (S.ref) { try { S.ref.off(); } catch (e) {} S.ref = null; }
   if (db) { try { db.ref('.info/serverTimeOffset').off(); db.ref('.info/connected').off(); } catch (e) {} }
-  clearShootState(); S.room = null; S.code = null; S.solo = false; S.typingKey = ''; S.slotKey = ''; S.typedQA = '';
+  clearShootState(); clearMemoryTimers(); S.room = null; S.code = null; S.solo = false; S.typingKey = ''; S.slotKey = ''; S.typedQA = '';
   if (gone) { var ses = LS.get('ztw_session'); if (ses) { ses.left = true; LS.set('ztw_session', ses); } }
 }
 function leave() {
@@ -272,6 +278,7 @@ function botTick(now) {
         changed = true;
       }
     } else if (t.status === 'busy') {
+      if (t.target === S.me && S.readLeft > 0) { b.startedAt = now; return; }
       if (!b.startedAt || !b.dur) { b.startedAt = now; b.dur = 16000; }
       var pct = Math.min(100, Math.floor(((now - b.startedAt) / b.dur) * 100));
       if (pct !== t.prog) { t.prog = pct; changed = true; }
@@ -295,7 +302,8 @@ function botTick(now) {
 
 // ------------------------------------------------------------ Live Room Events (Sounds, FX, Reset Notices)
 function handleRoomEvents(r) {
-  if (!r || !r.g) { if (S.shooting) clearShootState(); return; }
+  if (!r || !r.g) { if (S.shooting) clearShootState(); clearMemoryTimers(); return; }
+  if (r.status !== 'playing') { clearMemoryTimers(); }
   if (S.shooting) {
     var stMy = r.g.tanks && r.g.tanks[S.me];
     if (r.status !== 'playing' || !stMy || !stMy.alive || stMy.status !== 'busy' || (S.shootTarget && stMy.target !== S.shootTarget)) {

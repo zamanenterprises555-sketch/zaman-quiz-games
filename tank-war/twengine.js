@@ -1,4 +1,4 @@
-/* Zaman Tank War - Battle Royale Quiz Engine (v1.0.6)
+/* Zaman Tank War - Battle Royale Quiz Engine (v1.1.0)
  *  - v1.0.5 All Sets Shuffled: set '__all__' = questions of every playable shared set, mixed, no repeat until all are used.
  * Pure state reducer shared by Solo and Multiplayer (Firebase RTDB rooms/ with v: 2, gm: 'tw1').
  * Uses the EXACT same Shared Question Sets as Repair Rally (../rally/questions.js + Firebase rallyQ/).
@@ -242,6 +242,27 @@
     var words = added.trim() ? added.trim().split(/\s+/).filter(Boolean) : [];
     if (words.length >= 3 || delta >= 25) return { blocked: true, reason: 'voice_burst' };
     return { blocked: false, reason: '' };
+  }
+
+  // v1.1.0: Local fallback concept check ONLY when AI judge network fails or times out.
+  function localConceptFallback(typed, qa) {
+    var raw = String(typed || '').trim();
+    if (raw.replace(/\s+/g, '').length < 10) {
+      return { ok: false, hint: 'ചോദ്യത്തിന്റെയും ഉത്തരത്തിന്റെയും ആശയം കുറച്ചുകൂടി വ്യക്തമായി എഴുതൂ!' };
+    }
+    if (qa && matchQA(raw, qa).ok) return { ok: true, hint: '' };
+    var ref = (qa ? (String(qa.q || '') + ' ' + String(qa.a || '')) : '').toLowerCase();
+    var refWords = ref.replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(function (w) { return w.length >= 2; });
+    var typedLow = raw.toLowerCase();
+    var hits = 0, seen = {};
+    refWords.forEach(function (w) {
+      if (seen[w]) return;
+      seen[w] = true;
+      if (typedLow.indexOf(w) !== -1) hits++;
+    });
+    var uniq = Object.keys(seen).length;
+    if (hits >= 2 || (uniq > 0 && hits / uniq >= 0.25)) return { ok: true, hint: '' };
+    return { ok: false, hint: 'നെറ്റ്‌വർക്ക് സ്ലോ ആണ് — പ്രധാന വാക്കുകൾ ഉൾപ്പെടുത്തി വീണ്ടും ശ്രമിക്കൂ' };
   }
 
   function extractQA(item) {
@@ -762,7 +783,7 @@
         return { error: 'ആദ്യം ഈ ടാങ്കിനെ ടാർഗെറ്റ് ചെയ്യുക' };
       }
       var typedPayload = (typeof a.text === 'string') ? a.text : { q: a.q || '', a: a.a || '' };
-      var chk = canShoot(r, attackerId, typedPayload, qs, now, !!a.botBypass);
+      var chk = canShoot(r, attackerId, typedPayload, qs, now, !!(a.botBypass || a.conceptOk));
       if (!chk.ok) return { error: chk.reason };
       targetId = chk.target;
       var tgt = ts[targetId];
@@ -878,6 +899,7 @@
     parseSingleBox: parseSingleBox,
     matchQA: matchQA,
     canShoot: canShoot,
+    localConceptFallback: localConceptFallback,
     insertedChunk: insertedChunk,
     isVoiceBurst: isVoiceBurst,
     targetingMe: targetingMe,

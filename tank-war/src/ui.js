@@ -150,7 +150,7 @@ function rulesHtml() {
     '<li>⚔️ <b>Battle Royale:</b> Team vs Team അല്ല, എല്ലാവരും പരസ്പരം പോരാടും! ഓരോ ടാങ്കിനെ പൊട്ടിക്കുമ്പോഴും <b>+10 പോയിന്റ്</b>.</li>' +
     '<li>🎯 <b>ടാർഗെറ്റ് ലോക്ക് (റൗണ്ട് രീതി):</b> ഒരാൾ <b>🟢 Free</b> ആയ ഒരാളെ ടാർഗെറ്റ് ചെയ്താൽ, തിരഞ്ഞെടുക്കപ്പെട്ട ആളും <b>തിരിച്ച് അയാളുമായി തന്നെ ലോക്ക്</b> ആകും (1 vs 1 ഡ്യുവൽ). രണ്ടുപേർക്കും മറ്റൊരാളെ തിരഞ്ഞെടുക്കാൻ പറ്റില്ല; മറ്റാരും അവരെ ടാർഗെറ്റ് ചെയ്യാനും പറ്റില്ല. ഓരോ റൗണ്ടിലും ഓരോ ഡ്യുവൽ മാത്രം.</li>' +
     '<li>🎟️ <b>Bye:</b> ഈ റൗണ്ടിൽ ആരെങ്കിലും ടാർഗെറ്റ് ചെയ്യപ്പെടാതെ (എതിരാളി ഇല്ലാതെ) ബാക്കിയായാൽ, അയാൾ <b>പോരാടാതെ തന്നെ അടുത്ത റൗണ്ടിലേക്ക്</b> കടക്കും. ഈ റൗണ്ടിലെ എല്ലാ ഡ്യുവലും കഴിയുമ്പോൾ അടുത്ത റൗണ്ട് തുടങ്ങും.</li>' +
-    '<li>⌨️ <b>കൃത്യമായ ടൈപ്പിംഗ്:</b> ടാർഗെറ്റ് സെലക്ട് ചെയ്താൽ ചോദ്യവും ശരിയുത്തരവും സ്ക്രീനിൽ വരും. <b>ഒരു അക്ഷരമോ ചിഹ്നമോ English Capital/Small letter-ഓ തെറ്റാതെ</b> രണ്ടും ടൈപ്പ് ചെയ്ത് <b>🚀 Shoot Target</b> അടിക്കുക. Copy-Paste ബ്ലോക്ക് ആയിരിക്കും!</li>' +
+    '<li>📖 <b>30 സെക്കൻഡ് വായന &amp; ഓർമ്മ (Memory Mode):</b> ടാർഗെറ്റ് സെലക്ട് ചെയ്താൽ ആദ്യ 30 സെക്കൻഡ് ചോദ്യവും ഉത്തരവും വായിക്കാൻ ലോക്ക് ആയിരിക്കും. 30s കഴിഞ്ഞാൽ ടൈപ്പ് ചെയ്യാം — എഴുതിത്തുടങ്ങുന്ന നിമിഷം ചോദ്യവും ഉത്തരവും മറയും! മറന്നുപോയാൽ <b>👁️ Peek (3s)</b> നോക്കാം. <b>മലയാളത്തിലോ English-ലോ Manglish-ലോ ആശയം ശരിയായി എഴുതിയാൽ മതി</b>, 🚀 ഷൂട്ട് ആകും!</li>' +
     '<li>💥 <b>1-Hit Kill &amp; 5s Shield:</b> ഷൂട്ട് കൊണ്ടാൽ ടാർഗെറ്റ് ഒറ്റ ഷോട്ടിൽ പൊട്ടിത്തെറിക്കും! പൊട്ടിച്ച ആൾക്കും, ടാർഗെറ്റ് പൊട്ടിപ്പോയി Reset ആയ ആൾക്കും <b>5 സെക്കൻഡ് 🛡️ Shield</b> കിട്ടും.</li>' +
     '<li>🏆 <b>വിജയി:</b> 1 ടാങ്ക് മാത്രം ബാക്കിയാകുമ്പോൾ (അല്ലെങ്കിൽ അഡ്മിൻ <b>🏁 ഗെയിം അവസാനിപ്പിക്കുക</b> അമർത്തുമ്പോൾ) കളി അവസാനിക്കും. <b>ഏറ്റവും കൂടുതൽ പോയിന്റ് നേടിയ ആൾ വിന്നർ!</b></li>' +
     '<li>📝 റിപ്പയർ റാലിയിലെ അതേ <b>Shared Question Sets</b>, അഡ്മിൻ <b>🎮 ഞാനും കളിക്കുന്നു</b>, <b>Late Join</b> സൗകര്യങ്ങൾ എല്ലാം ഇവിടെയുമുണ്ട്.</li></ul></details>';
@@ -286,6 +286,7 @@ function renderGame() {
   // v1.0.4: idle cards (Free / won-round / Bye) also depend on my status, so track a slot key
   var slotKey = wantKey || ('idle:' + (myT ? (myT.alive ? myT.status : 'dead') : 'none') + ':' + r.gn);
   if (wantKey !== S.typingKey || slotKey !== S.slotKey) {
+    clearMemoryTimers();
     S.slotKey = slotKey;
     S.typingKey = wantKey;
     S.typedQA = ''; S.shooting = false; S.composing = false; S.lastProgSent = -1;
@@ -293,6 +294,7 @@ function renderGame() {
       var qa = T.questionFor(r, S.me, QS);
       stSlot.innerHTML = buildStationHtml(myT.target, qa);
       bindStationAntiCheat();
+      startReadingPhase();
       updateTypingUi();
     } else if (myT && myT.alive && myT.status === 'done') {
       stSlot.innerHTML = '<div class="card center" style="border-color:rgba(74,222,128,.5)">✅ <b>ഈ റൗണ്ടിലെ ഡ്യുവൽ നിങ്ങൾ ജയിച്ചു!</b><div class="small">മറ്റ് ഡ്യുവലുകൾ കഴിയുമ്പോൾ <b>അടുത്ത റൗണ്ട്</b> തുടങ്ങും. കാത്തിരിക്കൂ…</div></div>';
@@ -374,22 +376,109 @@ function renderGame() {
 function buildStationHtml(targetId, qa) {
   if (!qa) return '<div class="card warn">ചോദ്യം ലോഡ് ചെയ്യുന്നു...</div>';
   var imgH = qa.img ? '<div class="tw-qimg"><img src="' + esc(qa.img) + '" alt=""></div>' : '';
-  var totalLen = nx(qa.q).length + nx(qa.a).length;
+  var rs = getReadSeconds();
   return '<div class="tw-station" id="twStation">' +
     '<div class="tw-st-head">' +
     '<span class="tw-st-tgt">🎯 ടാർഗെറ്റ്: ' + esc(nm(targetId)) + '</span>' +
-    '<span class="tw-st-prog" id="twMyProg">0%</span>' +
-    '</div>' + imgH +
-    '<div class="tw-refbox tw-nocopy" id="twQARef">' +
-      '<div class="lbl-tag">ചോദ്യവും ഉത്തരവും (കൃത്യമായി ടൈപ്പ് ചെയ്യുക)</div>' +
-      '<div class="tw-qa-line"><span class="tw-qa-lbl">ചോദ്യം:</span> <span id="twQDiff">' + diffHtml('', qa.q) + '</span></div>' +
-      '<div class="tw-qa-line"><span class="tw-qa-lbl">ഉത്തരം:</span> <span id="twADiff">' + diffHtml('', qa.a) + '</span></div>' +
+    '<div class="tw-st-actions">' +
+      '<button type="button" class="tw-peek-btn" id="twPeekBtn" data-act="peek" hidden>👁️ Peek (3s)</button>' +
+      '<span class="tw-st-prog" id="twMyProg">' + (rs > 0 ? ('📖 ' + rs + 's') : '⚔️ Ready') + '</span>' +
     '</div>' +
-    '<textarea id="twQAIn" class="tw-input tw-qa-input" rows="4" placeholder="ചോദ്യം: ...&#10;ഉത്തരം: ..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>' +
-    '<div class="tw-hint-exact" id="twQAHint"><span>ചോദ്യം: ... ഉത്തരം: ... ഒറ്റ ബോക്സിൽ ടൈപ്പ് ചെയ്യൂ</span><span>0 / ' + totalLen + '</span></div>' +
-    '<div class="tw-shoot-row"><button type="button" class="tw-shoot-btn not-ready" id="twShootBtn" data-act="shoot" aria-disabled="true">🚀 Shoot Target (0%)</button>' +
+    '</div>' +
+    '<div class="tw-mem-banner reading" id="twReadBanner">' + (rs > 0 ? ('📖 ആദ്യം വായിച്ചു മനസ്സിലാക്കൂ… <b>' + rs + 's</b>') : '⚔️ ഗെയിം സ്റ്റാർട്ട്! വായിച്ചു കഴിഞ്ഞെങ്കിൽ ഓർമ്മയിൽ നിന്ന് എഴുതൂ (മലയാളം / English)') + '</div>' +
+    imgH +
+    '<div class="tw-refbox tw-nocopy" id="twQARef">' +
+      '<div class="tw-ref-inner" id="twQARefInner">' +
+        '<div class="lbl-tag">📖 ചോദ്യവും ഉത്തരവും — ശ്രദ്ധിച്ചു വായിക്കൂ</div>' +
+        '<div class="tw-qa-line"><span class="tw-qa-lbl">ചോദ്യം:</span> <span id="twQDiff">' + esc(qa.q) + '</span></div>' +
+        '<div class="tw-qa-line"><span class="tw-qa-lbl">ഉത്തരം:</span> <span id="twADiff">' + esc(qa.a) + '</span></div>' +
+      '</div>' +
+      '<div class="tw-qa-overlay" id="twQAOverlay" hidden><span>🙈 ഓർമ്മയിൽ നിന്ന് എഴുതൂ</span><small>മറന്നുപോയാൽ മുകളിലെ 👁️ Peek അമർത്താം</small></div>' +
+    '</div>' +
+    '<textarea id="twQAIn" class="tw-input tw-qa-input" rows="4"' + (rs > 0 ? ' disabled' : '') + ' placeholder="' + (rs > 0 ? ('📖 ആദ്യം വായിച്ചു മനസ്സിലാക്കൂ… ' + rs + 's') : 'ഓർമ്മയിൽ നിന്ന് ചോദ്യത്തിന്റെയും ഉത്തരത്തിന്റെയും ആശയം എഴുതൂ (മലയാളം / English / Manglish)...') + '" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>' +
+    '<div class="tw-hint-exact" id="twQAHint"><span>🧠 മലയാളത്തിലോ English-ലോ Manglish-ലോ ആശയം എഴുതിയാൽ മതി</span><span>0 അക്ഷരം</span></div>' +
+    '<div class="tw-shoot-row"><button type="button" class="tw-shoot-btn not-ready" id="twShootBtn" data-act="shoot" disabled aria-disabled="true">' + (rs > 0 ? ('📖 വായിക്കൂ… (' + rs + 's)') : '🚀 ഷൂട്ട്') + '</button>' +
     '</div>' +
     '</div>';
+}
+
+function applyMemoryUi() {
+  var ref = $('#twQARef'), ov = $('#twQAOverlay'), inp = $('#twQAIn'), peekBtn = $('#twPeekBtn'), ban = $('#twReadBanner');
+  var lockedRead = S.readLeft > 0;
+  var peeking = S.peekLeft > 0;
+  var blurred = S.qaHidden && !peeking && !lockedRead;
+
+  if (ref) ref.classList.toggle('blurred', blurred);
+  if (ov) ov.hidden = !blurred;
+  if (inp) {
+    inp.disabled = lockedRead || peeking;
+    if (lockedRead) {
+      inp.placeholder = '📖 ആദ്യം വായിച്ചു മനസ്സിലാക്കൂ… ' + S.readLeft + 's';
+    } else if (peeking) {
+      inp.placeholder = '👁️ വായിക്കുന്നു… ' + S.peekLeft + 's';
+    } else {
+      inp.placeholder = 'ഓർമ്മയിൽ നിന്ന് ചോദ്യത്തിന്റെയും ഉത്തരത്തിന്റെയും ആശയം എഴുതൂ (മലയാളം / English / Manglish)...';
+    }
+  }
+  if (peekBtn) {
+    peekBtn.hidden = lockedRead || !S.qaHidden;
+    peekBtn.disabled = peeking || S.judging || S.shooting;
+    peekBtn.textContent = peeking ? ('👁️ വായിക്കുന്നു… ' + S.peekLeft + 's') : '👁️ Peek (3s)';
+  }
+  if (ban) {
+    ban.className = 'tw-mem-banner ' + (lockedRead ? 'reading' : peeking ? 'peeking' : blurred ? 'hidden-qa' : 'go');
+    if (lockedRead) {
+      ban.innerHTML = '📖 ആദ്യം വായിച്ചു മനസ്സിലാക്കൂ… <b>' + S.readLeft + 's</b>';
+    } else if (peeking) {
+      ban.innerHTML = '👁️ വായിക്കുന്നു… <b>' + S.peekLeft + 's</b> (ടൈപ്പിംഗ് താൽക്കാലികമായി ലോക്ക് ആണ്)';
+    } else if (blurred) {
+      ban.innerHTML = '🙈 <b>ഓർമ്മയിൽ നിന്ന് എഴുതൂ!</b> മലയാളത്തിലോ English-ലോ Manglish-ലോ ആശയം മതി';
+    } else {
+      ban.innerHTML = '⚔️ <b>ഗെയിം സ്റ്റാർട്ട്!</b> വായിച്ചു കഴിഞ്ഞെങ്കിൽ ഓർമ്മയിൽ നിന്ന് എഴുതൂ (മലയാളം / English)';
+    }
+  }
+}
+
+function startReadingPhase() {
+  if (S.readTimer) { clearInterval(S.readTimer); S.readTimer = null; }
+  var rs = getReadSeconds();
+  S.readLeft = rs;
+  S.readJustDone = (rs === 0);
+  S.qaHidden = false;
+  S.peekLeft = 0;
+  applyMemoryUi();
+  if (rs <= 0) return;
+  S.readTimer = setInterval(function () {
+    if (!S.typingKey) { clearMemoryTimers(); return; }
+    S.readLeft = Math.max(0, S.readLeft - 1);
+    if (S.readLeft <= 0) {
+      clearInterval(S.readTimer); S.readTimer = null;
+      S.readJustDone = true;
+    }
+    applyMemoryUi();
+    updateTypingUi();
+  }, 1000);
+}
+
+function startPeek() {
+  if (S.readLeft > 0 || !S.qaHidden || S.peekLeft > 0 || S.judging || S.shooting) return;
+  if (S.peekTimer) { clearInterval(S.peekTimer); S.peekTimer = null; }
+  S.peekLeft = 3;
+  applyMemoryUi();
+  updateTypingUi();
+  S.peekTimer = setInterval(function () {
+    if (!S.typingKey) { clearMemoryTimers(); return; }
+    S.peekLeft = Math.max(0, S.peekLeft - 1);
+    if (S.peekLeft <= 0) {
+      clearInterval(S.peekTimer); S.peekTimer = null;
+      applyMemoryUi();
+      updateTypingUi();
+      var inp = $('#twQAIn'); if (inp && !inp.disabled) { try { inp.focus(); } catch (e) {} }
+      return;
+    }
+    applyMemoryUi();
+    updateTypingUi();
+  }, 1000);
 }
 
 function bindStationAntiCheat() {
@@ -488,6 +577,13 @@ function syncTypedFromDom() {
 
 function onTypingInput() {
   syncTypedFromDom();
+  // v1.1.0 Read & Hide: hide/blur Q&A the moment player types their first non-whitespace character!
+  if (S.readLeft <= 0 && S.peekLeft <= 0 && !S.qaHidden) {
+    if ((S.typedQA || '').replace(/\s+/g, '').length > 0) {
+      S.qaHidden = true;
+      applyMemoryUi();
+    }
+  }
   updateTypingUi();
 }
 
@@ -499,57 +595,73 @@ function updateTypingUi() {
   var qa = T.questionFor(r, S.me, QS); if (!qa) return;
 
   var now = serverNow();
-  // v1.0.6: Exact same single helper used by Shoot click & reduce('shoot')
   var chk = T.canShoot(r, S.me, S.typedQA || '', QS, now);
-  var m = chk.match || T.matchQA(S.typedQA || '', qa);
-  var tq = m.q, ta = m.a;
-  var mq = matchedPrefixLen(tq, qa.q), ma = matchedPrefixLen(ta, qa.a);
-  var qExact = m.qOk, aExact = m.aOk;
-  var qErr = nx(tq).length > mq, aErr = nx(ta).length > ma;
-  var pct = computeTypingProgress(tq, ta, qa);
+  var exactOk = !!chk.ok;
+  var shLeft = chk.shieldLeft || 0;
+  var nonWs = (S.typedQA || '').replace(/\s+/g, '').length;
+  var minChars = 10;
+  var lockedRead = S.readLeft > 0;
+  var peeking = S.peekLeft > 0;
+  var canAttempt = !lockedRead && !peeking && !S.shooting && !S.judging && shLeft <= 0 && (exactOk || nonWs >= minChars);
 
-  var qd = $('#twQDiff'); if (qd) qd.innerHTML = diffHtml(tq, qa.q);
-  var ad = $('#twADiff'); if (ad) ad.innerHTML = diffHtml(ta, qa.a);
-  var mp = $('#twMyProg'); if (mp) mp.textContent = pct + '%';
+  var mp = $('#twMyProg');
+  if (mp) {
+    mp.textContent = lockedRead
+      ? ('📖 ' + S.readLeft + 's')
+      : peeking
+        ? ('👁️ ' + S.peekLeft + 's')
+        : exactOk
+          ? '✅ 100%'
+          : nonWs >= minChars
+            ? '🧠 Ready'
+            : (Math.min(99, Math.round((nonWs / minChars) * 100)) + '%');
+  }
 
   var inp = $('#twQAIn');
   if (inp) {
-    inp.classList.toggle('match', qExact && aExact);
-    inp.classList.toggle('mismatch', qErr || aErr);
+    inp.classList.toggle('match', exactOk || (canAttempt && nonWs >= minChars));
+    inp.classList.remove('mismatch');
   }
 
   var qh = $('#twQAHint');
-  var totalTyped = nx(tq).length + nx(ta).length;
-  var totalNeed = nx(qa.q).length + nx(qa.a).length;
   if (qh) {
-    var hintMsg = (qExact && aExact)
-      ? '<span class="ok">✅ ചോദ്യവും ഉത്തരവും 100% ശരി! 🚀 Shoot അമർത്തൂ</span>'
-      : (qErr || aErr)
-        ? '<span class="err">❌ അക്ഷരം/Capital തെറ്റി (ചുവപ്പിൽ നോക്കൂ)</span>'
-        : qExact
-          ? '<span class="ok">✅ ചോദ്യം ശരി! ഇനി ഉത്തരം ടൈപ്പ് ചെയ്യൂ</span>'
-          : '<span>ചോദ്യം: ... ഉത്തരം: ... ഒറ്റ ബോക്സിൽ ടൈപ്പ് ചെയ്യൂ</span>';
-    qh.innerHTML = hintMsg + '<span>' + totalTyped + ' / ' + totalNeed + '</span>';
+    var hintMsg = lockedRead
+      ? ('<span>📖 ' + S.readLeft + ' സെക്കൻഡ് ശ്രദ്ധിച്ചു വായിക്കൂ — കഴിഞ്ഞാൽ ടൈപ്പ് ചെയ്യാം</span>')
+      : peeking
+        ? ('<span>👁️ ' + S.peekLeft + 's Peek — ഉടൻ തിരികെ ടൈപ്പ് ചെയ്യാം</span>')
+        : S.judging
+          ? '<span class="ok">🧠 AI ആശയം പരിശോധിക്കുന്നു…</span>'
+          : exactOk
+            ? '<span class="ok">✅ കൃത്യമായ ഉത്തരം! 🚀 ഷൂട്ട് അമർത്തൂ</span>'
+            : nonWs >= minChars
+              ? '<span class="ok">🧠 ആശയം പൂർത്തിയായെങ്കിൽ 🚀 ഷൂട്ട് അമർത്തൂ (മലയാളം / English / Manglish)</span>'
+              : '<span>🧠 മലയാളത്തിലോ English-ലോ Manglish-ലോ ചോദ്യത്തിന്റെയും ഉത്തരത്തിന്റെയും ആശയം എഴുതൂ</span>';
+    qh.innerHTML = hintMsg + '<span>' + nonWs + ' അക്ഷരം</span>';
   }
 
   var btn = $('#twShootBtn');
   if (btn) {
-    var shLeft = chk.shieldLeft || 0;
-    var ready = !!chk.ok && !S.shooting;
-    btn.disabled = !!S.shooting; // Only disable while a shot is actively in flight!
-    btn.setAttribute('aria-disabled', ready ? 'false' : 'true');
-    btn.classList.toggle('ready', ready);
-    btn.classList.toggle('not-ready', !ready);
-    var label = S.shooting
-      ? '🚀 ഷൂട്ട് ചെയ്യുന്നു…'
-      : (qExact && aExact && shLeft > 0)
-        ? ('🛡️ Shield (' + shLeft + 's)... കാത്തിരിക്കൂ')
-        : ready
-          ? ('🚀 Shoot ' + nm(myT.target) + '!')
-          : ('🚀 Shoot Target (' + pct + '%)');
+    btn.disabled = lockedRead || peeking || S.shooting || S.judging || (!canAttempt && shLeft <= 0);
+    btn.setAttribute('aria-disabled', canAttempt ? 'false' : 'true');
+    btn.classList.toggle('ready', canAttempt);
+    btn.classList.toggle('not-ready', !canAttempt);
+    var label = lockedRead
+      ? ('📖 വായിക്കൂ… (' + S.readLeft + 's)')
+      : peeking
+        ? ('👁️ Peek… (' + S.peekLeft + 's)')
+        : S.judging
+          ? '🧠 ആശയം പരിശോധിക്കുന്നു…'
+          : S.shooting
+            ? '🚀 ഷൂട്ട് ചെയ്യുന്നു…'
+            : shLeft > 0
+              ? ('🛡️ Shield (' + shLeft + 's)... കാത്തിരിക്കൂ')
+              : canAttempt
+                ? ('🚀 ഷൂട്ട് (' + nm(myT.target) + ')!')
+                : ('🚀 ഷൂട്ട് (' + nonWs + '/' + minChars + ')');
     if (btn.textContent !== label) btn.textContent = label;
   }
-  pushProgress(pct, qExact && aExact);
+  var pct = exactOk ? 100 : Math.min(95, Math.round((nonWs / Math.max(20, minChars)) * 100));
+  pushProgress(pct, exactOk);
 }
 
 // ------------------------------------------------------------ Result / Victory Screen

@@ -30,57 +30,127 @@ document.addEventListener('click', function (ev) {
   else if (a === 'cancelTarget') {
     dispatch({ type: 'cancelTarget' });
   }
+  else if (a === 'peek') {
+    startPeek();
+  }
   else if (a === 'shoot') {
-    if (S.shooting) return;
+    if (S.shooting || S.judging || S.readLeft > 0 || S.peekLeft > 0) return;
     // Flush any pending IME composition and read the live DOM value
     S.composing = false;
     var qaEl = $('#twQAIn');
     if (qaEl) qaEl._twComp = false;
     syncTypedFromDom();
-    var chk = T.canShoot(r, S.me, S.typedQA || '', QS, serverNow());
-    if (!chk.ok) {
-      toast(chk.reason || '❌ ഇപ്പോൾ ഷൂട്ട് ചെയ്യാൻ കഴിയില്ല');
-      updateTypingUi();
-      return;
-    }
-    var payload = { type: 'shoot', target: chk.target, text: S.typedQA, q: chk.match.q, a: chk.match.a };
-    // v1.0.7: In Solo mode, fire immediately & synchronously — NEVER show "ഷൂട്ട് ചെയ്യുന്നു…"!
-    if (S.solo) {
+
+    function fireVerifiedShot(targetId, text, qTxt, aTxt, conceptOk) {
+      var payload = { type: 'shoot', target: targetId, text: text, q: qTxt, a: aTxt, conceptOk: !!conceptOk };
+      if (S.solo) {
+        try {
+          dispatch(payload);
+        } catch (e) {
+          console.warn('solo shoot', e);
+          toast('⚠️ ഷൂട്ട് ചെയ്യാൻ പറ്റിയില്ല — വീണ്ടും ശ്രമിക്കൂ!');
+        }
+        return;
+      }
+      S.shooting = true;
+      S.shootTarget = targetId;
+      var sBtn = $('#twShootBtn');
+      if (sBtn) { sBtn.disabled = true; sBtn.textContent = '🚀 ഷൂട്ട് ചെയ്യുന്നു…'; }
+      clearTimeout(S.shootTimer);
+      S.shootTimer = setTimeout(function () {
+        if (!S.shooting) return;
+        clearShootState();
+        updateTypingUi();
+        toast('⚠️ നെറ്റ്‌വർക്ക് സ്ലോ ആണ് — ഒരിക്കൽ കൂടി Shoot അമർത്തൂ!');
+      }, 4000);
       try {
-        dispatch(payload);
+        dispatch(payload).then(function () {
+          clearShootState();
+          updateTypingUi();
+        }, function () {
+          clearShootState();
+          updateTypingUi();
+        });
       } catch (e) {
-        console.warn('solo shoot', e);
+        console.warn('mp shoot', e);
+        clearShootState();
+        updateTypingUi();
         toast('⚠️ ഷൂട്ട് ചെയ്യാൻ പറ്റിയില്ല — വീണ്ടും ശ്രമിക്കൂ!');
       }
+    }
+
+    // 1) Check target/alive/shield validity first
+    var baseChk = T.canShoot(r, S.me, S.typedQA || '', QS, serverNow(), true);
+    if (!baseChk.ok) {
+      toast(baseChk.reason || '❌ ഇപ്പോൾ ഷൂട്ട് ചെയ്യാൻ കഴിയില്ല');
+      updateTypingUi();
       return;
     }
-    // Multiplayer: set in-flight flag, update ONLY the button directly (no pushProgress!),
-    // and arm a hard 4s safety timer so the button can NEVER stay stuck on "ഷൂട്ട് ചെയ്യുന്നു…".
-    S.shooting = true;
-    S.shootTarget = chk.target;
-    var sBtn = $('#twShootBtn');
-    if (sBtn) { sBtn.disabled = true; sBtn.textContent = '🚀 ഷൂട്ട് ചെയ്യുന്നു…'; }
-    clearTimeout(S.shootTimer);
-    S.shootTimer = setTimeout(function () {
-      if (!S.shooting) return;
-      clearShootState();
-      updateTypingUi();
-      toast('⚠️ നെറ്റ്‌വർക്ക് സ്ലോ ആണ് — ഒരിക്കൽ കൂടി Shoot അമർത്തൂ!');
-    }, 4000);
-    try {
-      dispatch(payload).then(function () {
-        clearShootState();
-        updateTypingUi();
-      }, function () {
-        clearShootState();
-        updateTypingUi();
-      });
-    } catch (e) {
-      console.warn('mp shoot', e);
-      clearShootState();
-      updateTypingUi();
-      toast('⚠️ ഷൂട്ട് ചെയ്യാൻ പറ്റിയില്ല — വീണ്ടും ശ്രമിക്കൂ!');
+
+    // 2) Fast path: exact match fires in 0ms without network call
+    var exactChk = T.canShoot(r, S.me, S.typedQA || '', QS, serverNow(), false);
+    if (exactChk.ok) {
+      fireVerifiedShot(exactChk.target, S.typedQA, exactChk.match.q, exactChk.match.a, false);
+      return;
     }
+
+    // 3) AI Concept Check path (Malayalam / English / Manglish)
+    var typedNow = S.typedQA || '';
+    if (typedNow.replace(/\s+/g, '').length < 10) {
+      toast('ചോദ്യത്തിന്റെയും ഉത്തരത്തിന്റെയും ആശയം കുറച്ചുകൂടി വ്യക്തമായി എഴുതൂ!');
+      updateTypingUi();
+      return;
+    }
+    var reqKey = S.typingKey;
+    var reqTarget = baseChk.target;
+    var reqQa = baseChk.qa;
+    S.judging = true;
+    applyMemoryUi();
+    updateTypingUi();
+
+    var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    S.judgeAbort = ctrl;
+    var abortedByTimeout = false;
+    var tId = setTimeout(function () {
+      abortedByTimeout = true;
+      if (ctrl) { try { ctrl.abort(); } catch (e) {} }
+    }, 6000);
+
+    fetch(JUDGE_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: reqQa.q, answer: reqQa.a, typed: typedNow }),
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function (resp) {
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      return resp.json();
+    }).then(function (res) {
+      clearTimeout(tId);
+      S.judging = false;
+      S.judgeAbort = null;
+      if (S.typingKey !== reqKey) return;
+      if (res && res.ok) {
+        fireVerifiedShot(reqTarget, typedNow, reqQa.q, reqQa.a, true);
+      } else {
+        applyMemoryUi();
+        updateTypingUi();
+        toast((res && res.hint) || '❌ ആശയം ശരിയായില്ല — ഒന്ന് Peek ചെയ്ത് നോക്കൂ!');
+      }
+    }).catch(function (err) {
+      clearTimeout(tId);
+      S.judging = false;
+      S.judgeAbort = null;
+      if (S.typingKey !== reqKey) return;
+      console.warn('judge fallback', abortedByTimeout ? 'timeout' : err);
+      var fb = T.localConceptFallback(typedNow, reqQa);
+      if (fb.ok) {
+        fireVerifiedShot(reqTarget, typedNow, reqQa.q, reqQa.a, true);
+      } else {
+        applyMemoryUi();
+        updateTypingUi();
+        toast(fb.hint || '⚠️ നെറ്റ്‌വർക്ക് സ്ലോ ആണ് — വീണ്ടും ശ്രമിക്കൂ!');
+      }
+    });
   }
   else if (a === 'endGame') {
     if (confirm('കളി ഇപ്പോൾ അവസാനിപ്പിച്ച് ഏറ്റവും കൂടുതൽ പോയിന്റ് ഉള്ള ആളിനെ വിന്നർ ആക്കണോ?')) {
