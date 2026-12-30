@@ -7,6 +7,10 @@ document.addEventListener('click', function (ev) {
   else if (a === 'joinSpec') joinRoom(null, true);
   else if (a === 'solo') startSolo();
   else if (a === 'soloAgain') { S.room.status = 'lobby'; S.room.g = null; dispatch({ type: 'start', seed: (Math.random() * 4294967295) >>> 0 }); }
+  else if (a === 'saveShot' || a === 'timeoutShoot') {
+    b.disabled = true;
+    dispatch({ type: a === 'saveShot' ? 'save' : 'shoot', pid: S.me, n: +b.dataset.n, st: a === 'saveShot' ? 'shot' : 'shoot' }).then(function (ok) { if (!ok) render(); });
+  }
   else if (a === 'resume') dispatch({ type: 'resume' });
   else if (a === 'chatToggle') chatToggle();
   else if (a === 'chatSend') chatSend();

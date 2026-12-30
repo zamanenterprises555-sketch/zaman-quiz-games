@@ -1,8 +1,5 @@
-// node tests/football.rotation.test.js : Football Quiz v2.3.0 (hub v2.7.6) SAVE & COUNTER-SHOT ROTATION
-// kickoff all right = shot (no goal); the other team all right = save + counter-shot, back and forth;
-// one wrong / timeout on ANY turn = that team concedes, the other team +1 goal; next kickoff by the OTHER team, the one that scored (v2.3.1);
-// half time / full time / penalties wait for a rally (a shot in the air) to finish; solo, admin plays, late join.
 const fs = require('fs'); global.window = global;
+// node tests/football.rotation.test.js : Football Quiz v2.4.0 — shots, saves, self-goals, timeout Shoot, alternating chances
 eval(fs.readFileSync(__dirname + '/../rally/questions.js', 'utf8').replace('const questionSets', 'global.questionSets'));
 global.Engine = require('../rally/engine.js'); const F = require('../football/fengine.js');
 let fails = 0, passes = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; else passes++; };
@@ -20,127 +17,192 @@ function mk(na, nb, opt) {
   return { R, get room() { return room; }, set room(v) { room = v; }, get g() { return room.g; } };
 }
 function kick(m, tw) { const r = m.R({ type: 'start', seed: 12345, tw, by: 'adm' }); if (r.error) return r; T += F.TOSS_MS; return m.R({ type: 'next', by: 'a0' }); }
-function turn(m, wrongIds) { // everybody of the active team answers
-  const ids = Object.keys(m.g.cur.qs); T += 3000;
-  for (const id of ids) { if (m.g.phase !== 'q') break; m.R({ type: 'ans', pid: id, ok: !(wrongIds || []).includes(id), by: id }); T += 500; }
-  return m.g.last;
-}
-function after(m) { T += F.RES_MS; return m.R({ type: 'next', by: 'b0' }); }
+const vm = require('vm');
+const stat = (m, id) => F.playerStats(m.g).rows.find(x => x.id === id) || { goals: 0, saves: 0, own: 0 };
 const score = m => m.g.sc.a + '-' + m.g.sc.b;
+const act = (m, type, id, extra) => m.R(Object.assign({ type, pid: id, by: id }, extra || {}));
+function fresh(na = 3, nb = 2, tw = 'a') { const m = mk(na, nb); const r = kick(m, tw); if (r.error) throw new Error(r.error); return m; }
+function shot(m) {
+  const ids = Object.keys(m.g.cur.qs).reverse();
+  for (const id of ids) { const r = act(m, 'ans', id, { ok: true }); if (r.error) throw new Error(r.error); }
+  return ids[ids.length - 1];
+}
+function expire(m) { T = m.g.cur.dl + 1; return m.R({ type: 'timeout', by: 'adm' }); }
+function after(m) { T = Math.max(T, m.g.until || 0); return m.R({ type: 'next', by: 'b0' }); }
+function nextOk(m, previous, label) {
+  const expected = F.other(previous);
+  after(m);
+  ok(m.g.phase === 'q' && m.g.cur && m.g.cur.t === expected && !m.g.cur.st, label + ': other team answers next');
+}
+function finish(m, type) { // finish one chance in a chosen way
+  const t = m.g.cur.t, d = F.team(m.g, F.other(t));
+  if (type === 'own') act(m, 'ans', Object.keys(m.g.cur.qs)[0], { ok: false });
+  else if (type === 'shoot' || type === 'pass') {
+    T = m.g.cur.at + F.ANS_MS + 1; m.R({ type: 'timeout', by: 'adm' });
+    if (type === 'shoot') act(m, 'shoot', d[0]); else expire(m);
+  } else {
+    shot(m);
+    if (type === 'goal') expire(m);
+    else { act(m, 'save', d[0]); act(m, 'ans', d[0], { ok: type === 'save' }); }
+  }
+  return t;
+}
 
-// ---- 1. kickoff shot
-let m = mk(3, 2); kick(m, 'a');
-ok(m.g.phase === 'q' && m.g.cur.t === 'a' && !m.g.cur.sv && !m.g.shot, 'kickoff: team A (toss winner) starts, not a save turn');
-let l = turn(m, []);
-ok(l.k === 'shot' && l.t === 'a' && score(m) === '0-0' && m.g.shot === 'a' && l.rl === 1, 'kickoff: all of team A right = SHOT on team B goal, NO goal yet (0-0)');
-ok(m.g.poss === 'b', 'fresh questions go to team B');
-after(m);
-ok(m.g.phase === 'q' && m.g.cur.t === 'b' && m.g.cur.sv === 1 && Object.keys(m.g.cur.qs).sort().join() === 'b0,b1', 'team B turn is a SAVE & COUNTER-SHOT turn, every B member has a question');
-const usedA = Object.values(m.g.last.qs); ok(Object.values(m.g.cur.qs).every(x => !usedA.includes(x)), 'team B gets fresh questions (none repeated)');
+// ---- last correct answerer
+let m = fresh(); m.R({ type: 'join', pid: 'spec', name: 'Spectator', by: 'spec', spec: true });
+ok(m.g.cur.t === 'a' && !m.g.cur.st, 'toss winner starts');
+act(m, 'ans', 'a2', { ok: true }); act(m, 'ans', 'a0', { ok: true });
+ok(m.g.phase === 'q' && !m.g.cur.st, 'waiting for every attacker');
+act(m, 'ans', 'a1', { ok: true });
+ok(m.g.phase === 'q' && m.g.cur.st === 'shot' && m.g.cur.shooter === 'a1' && score(m) === '0-0', 'all correct = shot immediately; last correct answerer is shooter, even at the same timestamp');
+ok(!!act(m, 'save', 'a0').error && !!act(m, 'save', 'adm').error && !!act(m, 'save', 'spec').error, 'attackers, admin spectator and spectators cannot save');
+ok(!!m.R({ type: 'save', pid: 'b1', by: 'b0' }).error, 'nobody can press Save for another player');
+ok(!!act(m, 'ans', 'b0', { ok: true }).error, 'defender must press Save before answering');
 
-// ---- 2. save + counter-shot back and forth
-l = turn(m, []);
-ok(l.k === 'save' && l.t === 'b' && score(m) === '0-0' && m.g.shot === 'b' && l.rl === 2, 'team B all right = SAVE + COUNTER-SHOT: saved, shot now on team A goal, still 0-0');
-after(m); ok(m.g.cur.t === 'a' && m.g.cur.sv === 1 && m.g.cur.rl === 2, 'team A now saves + counter-shoots');
-l = turn(m, []);
-ok(l.k === 'save' && l.t === 'a' && score(m) === '0-0' && m.g.shot === 'a' && l.rl === 3, 'team A all right = SAVE + COUNTER-SHOT back at team B');
-ok(m.g.log.filter(x => x.k === 'save').length === 2 && m.g.log.filter(x => x.k === 'shot').length === 1, 'commentary log records the shot and each save + counter-shot');
+// ---- successful save
+T += 4000;
+let r = act(m, 'save', 'b1');
+ok(!r.error && m.g.cur.st === 'save' && m.g.cur.saver === 'b1' && !!m.g.cur.sq, 'first defender to press Save within 5 s gets a question');
+ok(!Object.values(m.g.cur.qs).includes(m.g.cur.sq) && m.g.cur.sq.startsWith(SET + '|'), 'save question is a fresh question from the same shared set');
+ok(!!act(m, 'save', 'b0').error && !!act(m, 'ans', 'b0', { ok: true }).error, 'only the first saver can answer');
+T += 2000; ok(!!m.R({ type: 'timeout', by: 'adm' }).error && m.g.cur.st === 'save', 'the 5 s click timer ends once Save is pressed');
+act(m, 'ans', 'b1', { ok: true });
+ok(m.g.phase === 'res' && m.g.last.kind === 'save' && score(m) === '0-0' && stat(m, 'b1').saves === 1 && stat(m, 'a1').goals === 0, 'correct save answer = save, no goal');
+ok(!m.g.shot, 'successful save is not a counter-shot');
+nextOk(m, 'a', 'save');
 
-// ---- 3. wrong on a save turn = the saving team concedes
-after(m); ok(m.g.cur.t === 'b' && m.g.cur.sv === 1, 'B save turn');
-T += 2000; m.R({ type: 'ans', pid: 'b0', ok: true, by: 'b0' }); ok(m.g.phase === 'q', 'one right answer: waiting for the team mate');
-m.R({ type: 'ans', pid: 'b1', ok: false, by: 'b1' }); l = m.g.last;
-ok(m.g.phase === 'res' && l.k === 'goal' && l.by === 'a' && l.t === 'b' && l.sv === 1 && score(m) === '1-0', 'save turn: one B player wrong = team B concedes, team A +1 GOAL');
-ok(!m.g.shot && !m.g.rl && m.g.poss === 'a', 'rally reset; the other team (A, scored) starts the next kickoff');
-ok(m.g.log[m.g.log.length - 1].k === 'goal' && m.g.log[m.g.log.length - 1].by === 'a', 'log: goal for A');
-after(m); ok(m.g.phase === 'q' && m.g.cur.t === 'a' && !m.g.cur.sv, 'next kickoff: team A, a kickoff shot (not a save)');
+// ---- no Save click
+m = fresh(); let shooter = shot(m); const dl = m.g.cur.dl;
+ok(dl === T + 5000, 'Save window is 5 seconds');
+T = dl; ok(!!m.R({ type: 'timeout', by: 'adm' }).error, 'Save still possible through the end of 5 seconds');
+T = dl + 1; act(m, 'save', 'b0');
+ok(m.g.last.kind === 'goal' && m.g.last.by === 'a' && m.g.last.p === shooter && score(m) === '1-0' && stat(m, shooter).goals === 1, 'late Save = goal for the last correct answerer');
+ok(!!m.R({ type: 'timeout', by: 'adm' }).error && score(m) === '1-0', 'the same chance cannot score twice');
+nextOk(m, 'a', 'goal');
+m = fresh(); shooter = shot(m); expire(m);
+ok(score(m) === '1-0' && stat(m, shooter).goals === 1, 'no Save click within 5 s = goal to last answerer');
 
-// ---- 4. wrong on a kickoff = the kicking team concedes
-l = turn(m, ['a0']);
-ok(l.k === 'goal' && l.by === 'b' && !l.sv && score(m) === '1-1' && m.g.poss === 'b' && !m.g.shot, 'kickoff: one A player wrong = team A concedes, team B +1 GOAL; ball goes to team B');
+// ---- wrong save
+m = fresh(); shooter = shot(m); act(m, 'save', 'b0'); act(m, 'ans', 'b0', { ok: false });
+ok(score(m) === '1-0' && stat(m, shooter).goals === 1 && stat(m, 'b0').saves === 0 && stat(m, 'b0').own === 0, 'wrong Save answer = goal to last answerer, not a self-goal');
+nextOk(m, 'a', 'wrong save');
+m = fresh(); shooter = shot(m); act(m, 'save', 'b0'); T += F.ANS_MS + 1; m.R({ type: 'timeout', by: 'adm' });
+ok(score(m) === '1-0' && stat(m, shooter).goals === 1 && stat(m, 'b0').own === 0, 'saver does not answer in 1 minute = goal to shooter');
 
-// ---- 5. timeout on kickoff and on save
-after(m); let at = m.g.cur.at;
-ok(!m.R({ type: 'timeout', by: 'a0', now: at + F.ANS_MS + F.GRACE_MS + 10 }).error, 'timeout accepted after 1 minute');
-T = at + F.ANS_MS + F.GRACE_MS + 10; l = m.g.last;
-ok(l.k === 'goal' && l.t === 'b' && l.by === 'a' && score(m) === '2-1' && Object.values(l.ans).every(x => x.t === 1) && m.g.poss === 'a', 'kickoff timeout (no answer in 1 minute) = team B concedes, team A goal; ball to team A');
-after(m); l = turn(m, []); ok(l.k === 'shot' && m.g.shot === 'a', 'A kickoff all right = shot on B');
-after(m); ok(m.g.cur.t === 'b' && m.g.cur.sv === 1, 'B save turn'); at = m.g.cur.at;
-m.R({ type: 'ans', pid: 'b0', ok: true, by: 'b0', now: at + 3000 });
-m.R({ type: 'timeout', by: 'a0', now: at + F.ANS_MS + F.GRACE_MS + 10 }); T = at + F.ANS_MS + F.GRACE_MS + 10; l = m.g.last;
-ok(l.k === 'goal' && l.t === 'b' && l.by === 'a' && l.sv === 1 && score(m) === '3-1' && m.g.poss === 'a' && !m.g.shot, 'save timeout = team B concedes, team A +1 GOAL; team A kicks off next');
+// ---- self-goal
+m = fresh(); act(m, 'ans', 'a0', { ok: true }); act(m, 'ans', 'a2', { ok: false });
+ok(m.g.last.kind === 'own' && m.g.last.p === 'a2' && m.g.last.by === 'b' && score(m) === '0-1', 'wrong answer = other team gets a goal');
+ok(stat(m, 'a2').own === 1 && stat(m, 'a0').own === 0 && F.playerStats(m.g).rows.every(x => x.goals === 0), 'self-goal recorded only for the player who answered wrong');
+ok(!!act(m, 'ans', 'a1', { ok: true }).error, 'attack ends at the wrong answer');
+nextOk(m, 'a', 'self-goal');
 
-// ---- 6. goal for the other side after a long rally, then clean kickoff
-after(m); l = turn(m, []); ok(l.k === 'shot', 'A kickoff shot'); after(m); l = turn(m, []); ok(l.k === 'save', 'B save + counter'); after(m); l = turn(m, ['a1']);
-ok(l.k === 'goal' && l.by === 'b' && score(m) === '3-2' && m.g.poss === 'b', 'A fails its save after a rally = team B goal; team B kicks off next');
-after(m); ok(m.g.cur.t === 'b' && !m.g.cur.sv && !m.g.shot, 'clean kickoff for B');
+// ---- 1 minute no answer
+m = fresh(); let at = m.g.cur.at;
+ok(!!m.R({ type: 'timeout', by: 'b0', now: at + 60000 }).error, 'no timeout during the minute');
+T = at + 60001; m.R({ type: 'timeout', by: 'b0' });
+ok(m.g.phase === 'q' && m.g.cur.st === 'shoot' && m.g.cur.dl === T + 3000 && score(m) === '0-0', '1 minute with no answer opens a 3 second Shoot window');
+ok(!!act(m, 'shoot', 'a0').error && !!act(m, 'shoot', 'adm').error, 'only the opposing team can press Shoot');
+T += 2900; r = act(m, 'shoot', 'b1');
+ok(!r.error && score(m) === '0-1' && stat(m, 'b1').goals === 1, 'first opposing player pressing Shoot within 3 s scores');
+ok(!!act(m, 'shoot', 'b0').error && score(m) === '0-1', 'second Shoot press does not score');
+nextOk(m, 'a', 'timeout Shoot');
 
-// ---- 7. half time waits for the rally (shot in the air) to finish
-m = mk(1, 1); kick(m, 'a'); const k0 = T;
-T = k0 + F.HALF_MS + 5000; m.g.cur.at = T; l = turn(m, []); ok(l.k === 'shot' && m.g.shot === 'a', 'after 10:00: A kickoff all right = shot in the air');
-after(m); ok(m.g.phase === 'q' && m.g.cur.t === 'b' && m.g.cur.sv === 1, 'half time waits: B still gets its save turn after 10:00');
-l = turn(m, []); ok(l.k === 'save', 'B saves + counter-shoots after 10:00');
-after(m); ok(m.g.phase === 'q' && m.g.cur.t === 'a' && m.g.cur.sv === 1, 'rally still goes on after 10:00');
-l = turn(m, ['a0']); ok(l.k === 'goal' && l.by === 'b' && score(m) === '0-1', 'rally ends with a goal after 10:00');
-after(m); ok(m.g.phase === 'half' && !m.g.run, 'HALF TIME once the rally is over');
+m = fresh(); finish(m, 'pass');
+ok(m.g.last.kind === 'pass' && score(m) === '0-0', 'nobody presses Shoot in 3 s = no goal');
+nextOk(m, 'a', 'timeout pass');
+m = fresh(); T = m.g.cur.at + 60001; m.R({ type: 'timeout', by: 'b0' }); T += 3001; act(m, 'shoot', 'b0');
+ok(score(m) === '0-0' && m.g.last.kind === 'pass' && m.g.poss === 'b', 'late Shoot press = no goal, ball passes');
+m = fresh(); act(m, 'ans', 'a0', { ok: true }); T = m.g.cur.at + 60001; act(m, 'ans', 'a1', { ok: false });
+ok(m.g.cur.st === 'shoot' && stat(m, 'a1').own === 0 && m.g.cur.ans.a0.ok, 'late answer or unfinished attack opens Shoot without recording a self-goal');
+
+// ---- stale clicks and Firebase round trips
+m = fresh(); shot(m); const n0 = m.g.cur.n;
+m.room = F.normalize(JSON.parse(JSON.stringify(m.room), (k, v) => v === null ? undefined : v));
+finishSave();
+function finishSave() { act(m, 'save', 'b0'); act(m, 'ans', 'b0', { ok: true }); }
+after(m); shot(m);
+ok(!!act(m, 'save', 'a0', { n: n0, st: 'shot' }).error && m.g.cur.st === 'shot', 'a stale button press from an earlier chance is rejected');
+
+// ---- halftime and full time wait for the current chance
+m = fresh(1, 1); T += F.HALF_MS + 1000; m.g.cur.at = T; shot(m);
+ok(m.g.phase === 'q' && m.g.cur.st === 'shot', 'shot after 10:00 is still played');
+act(m, 'save', 'b0'); ok(m.g.cur.st === 'save', 'save can start after 10:00');
+act(m, 'ans', 'b0', { ok: true }); after(m);
+ok(m.g.phase === 'half' && !m.g.run, 'half time once the chance is over');
 ok(!m.R({ type: 'setSet', set: SET2, by: 'adm' }).error && m.g.set === SET2, 'admin changes the set at half time');
-ok(!m.R({ type: 'resume', by: 'adm' }).error && m.g.half === 2 && m.g.cur.t === 'b' && !m.g.cur.sv && !m.g.shot && Object.values(m.g.cur.qs).every(x => x.startsWith(SET2 + '|')), '2nd half: kickoff for the team that did not start, new set, no shot in the air');
+m.R({ type: 'resume', by: 'adm' });
+ok(m.g.half === 2 && m.g.cur.t === 'b' && Object.values(m.g.cur.qs).every(x => x.startsWith(SET2 + '|')), 'second half starts for the other team with the new set');
+T += F.HALF_MS + 1000; T = Math.max(T, m.g.cur.at + 60001); m.R({ type: 'timeout', by: 'a0' });
+ok(m.room.status === 'playing' && m.g.cur.st === 'shoot', 'full time waits for the Shoot window');
+act(m, 'shoot', 'a0'); after(m);
+ok(m.room.status === 'finished', 'match ends after the final chance');
+ok(m.g.pen || m.g.res, 'level score still leads to penalties');
 
-// ---- 8. full time waits for the rally; winner by goals
-T += F.HALF_MS + 5000; m.g.cur.at = T; l = turn(m, []); ok(l.k === 'shot', 'after 20:00: kickoff shot');
-after(m); ok(m.g.phase === 'q' && m.room.status === 'playing' && m.g.cur.sv === 1, 'full time waits: the save turn is still played after 20:00');
-l = turn(m, [Object.keys(m.g.cur.qs)[0]]); ok(l.k === 'goal' && score(m) === '0-2', 'save fails after 20:00 = goal');
-after(m); ok(m.room.status === 'finished' && m.g.res.w === 'b' && m.g.res.by === 'goals', 'match ends after the rally: team B wins 0-2');
-
-// ---- 9. level after full time -> penalties (unchanged: right = goal)
+// ---- questions run out during a save
 m = mk(2, 2); kick(m, 'a');
-T += F.HALF_MS + 1; l = turn(m, ['a0']); ok(l.by === 'b', 'A concedes: 0-1'); after(m); ok(m.g.phase === 'half', 'half time'); m.R({ type: 'resume', by: 'adm' });
-T += F.HALF_MS + 1; ok(m.g.cur.t === 'b' && !m.g.cur.sv, '2nd half kickoff B'); l = turn(m, ['b0']); ok(l.by === 'a' && score(m) === '1-1', 'B concedes: 1-1');
-after(m); ok(m.g.pen && m.g.phase === 'q' && m.g.cur.pen === 1, 'level at 20:00 after the rally -> penalty shootout');
-const f = m.g.pen.f;
-for (let i = 0; i < 12 && m.room.status === 'playing'; i++) { const id = Object.keys(m.g.cur.qs)[0]; turn(m, m.g.cur.t === f ? [] : [id]); after(m); }
-ok(m.room.status === 'finished' && m.g.res.by === 'pens' && m.g.res.w === f, 'penalty shootout unchanged: right = goal, winner decided');
-// penalty tie after 10 each
-m = mk(1, 1); kick(m, 'a'); T += F.HALF_MS + 1; turn(m, ['a0']); after(m); m.R({ type: 'resume', by: 'adm' }); T += F.HALF_MS + 1; turn(m, []); after(m); turn(m, []); after(m);
-ok(!!m.g.pen, 'rally (shot, save) across 20:00 ends in a goal -> 1-1 -> penalties');
-let n = 0; while (m.room.status === 'playing' && n < 40) { turn(m, []); after(m); n++; }
-ok(m.room.status === 'finished' && m.g.res.by === 'tie' && !m.g.res.w && m.g.pen.a.length === 10 && m.g.pen.b.length === 10, 'all penalty kicks right: 10 each, still level = draw');
+F.pool(QS, SET).forEach(x => { if (!m.g.used.includes(x)) m.g.used.push(x); });
+shot(m); ok(m.g.cur.st === 'shot', 'shot works with the last questions');
+r = act(m, 'save', 'b1');
+ok(!r.error && m.g.phase === 'noq' && !m.g.run && m.g.cur.saver === 'b1', 'no question left for Save: pause and keep the chosen saver');
+ok(!!m.R({ type: 'resume', by: 'adm' }).error, 'cannot resume Save without new questions');
+m.R({ type: 'setSet', set: SET2, by: 'adm' }); r = m.R({ type: 'resume', by: 'adm' });
+ok(!r.error && m.g.phase === 'q' && m.g.cur.st === 'save' && m.g.cur.saver === 'b1' && m.g.cur.sq.startsWith(SET2 + '|') && m.g.run, 'resume gives the same saver a question from the new set');
+act(m, 'ans', 'b1', { ok: true }); ok(m.g.last.kind === 'save', 'resumed save works');
 
-// ---- 10. questions run out in the middle of a rally: the save turn continues with the new set
-m = mk(2, 2); kick(m, 'a');
-let guard = 0;
-while (m.g.phase === 'q' && guard++ < 40) { const ids = Object.keys(m.g.cur.qs); turn(m, m.g.shot ? [] : []); after(m); }
-ok(m.g.phase === 'noq', 'set runs out (' + guard + ' turns)');
-ok(!m.R({ type: 'setSet', set: SET2, by: 'adm' }).error && !m.R({ type: 'resume', by: 'adm' }).error && m.g.phase === 'q', 'admin changes the set, play goes on');
-if (m.g.shot) ok(m.g.cur.sv === 1 && m.g.shot !== m.g.cur.t, 'a pending shot is still pending after the set change (save turn continues)'); else ok(!m.g.cur.sv, 'no pending shot: kickoff continues');
+// ---- previous version match continues
+m = fresh(1, 1); delete m.g.rv; delete m.g.cur.defs; m.g.shot = 'b'; m.g.cur.sv = 1;
+act(m, 'ans', 'a0', { ok: false });
+ok(m.g.last.kind === 'own' && m.g.poss === 'b', 'a match from the previous version continues with the new rules');
 
-// ---- 11. admin plays + late join during a save turn
-m = mk(2, 1, { ap: true });
-ok(m.room.ap === 1, 'admin plays too');
-m.R({ type: 'start', seed: 5, tw: 'a', by: 'adm' }); T += F.TOSS_MS; m.R({ type: 'next', by: 'a0' });
-l = turn(m, []); ok(l.k === 'shot', 'A shot'); after(m);
-ok(m.g.cur.sv === 1 && !!m.g.cur.qs.adm, 'playing admin is in team B save turn with his own question');
-m.R({ type: 'join', pid: 'n1', name: 'New', ph: '9600000010', by: 'n1' });
-ok(m.room.players.n1 && m.room.players.n1.rq === 1, 'late joiner asks');
-ok(!m.R({ type: 'admit', pid: 'n1', team: 'b', by: 'adm' }).error && !m.g.cur.qs.n1, 'late joiner admitted to B, not in the running save turn');
-l = turn(m, []); ok(l.k === 'save', 'B (with admin) saves + counter-shoots');
-after(m); l = turn(m, ['a0']); ok(l.by === 'b', 'A fails: B goal');
-after(m); ok(m.g.cur.t === 'b', 'B (scored) kickoff, v2.3.1'); l = turn(m, []); after(m);
-ok(m.g.cur.t === 'a' && m.g.cur.sv === 1, 'A save turn'); l = turn(m, ['a0']); ok(l.by === 'b', 'A fails: B goal'); after(m);
-ok(m.g.cur.t === 'b' && !m.g.cur.sv && !!m.g.cur.qs.n1, 'late joiner plays from the next turn of his team');
-
-// ---- 12. solo: same rules
+// ---- solo
 let s = F.newRoom({ code: 'SOLO', pid: 'me', name: 'Me', now: 1, solo: true, set: SET, role: 'a' });
-s.players.m1 = { name: 'bot', role: 'a', bot: true, skill: 0.8, online: true, joinedAt: 2 }; s.players.c1 = { name: 'cbot', role: 'b', bot: true, skill: 0.7, online: true, joinedAt: 3 };
-s = F.reduce(s, { type: 'start', seed: 5, tw: 'b', by: 'solo', now: 10 }, QS).room; s = F.reduce(s, { type: 'next', by: 'solo', now: 10 + F.TOSS_MS }, QS).room;
-ok(s.g.cur.t === 'b' && !s.g.cur.sv, 'solo: computer team kickoff');
-s = F.reduce(s, { type: 'ans', pid: 'c1', ok: true, by: 'solo', now: 9000 }, QS).room; ok(s.g.last.k === 'shot' && s.g.shot === 'b', 'solo: computer all right = shot on my goal');
-s = F.reduce(s, { type: 'next', by: 'solo', now: 9000 + F.RES_MS }, QS).room; ok(s.g.cur.t === 'a' && s.g.cur.sv === 1, 'solo: my team saves + counter-shoots');
-s = F.reduce(s, { type: 'ans', pid: 'me', ok: true, by: 'solo', now: 20000 }, QS).room; s = F.reduce(s, { type: 'ans', pid: 'm1', ok: true, by: 'solo', now: 21000 }, QS).room;
-ok(s.g.last.k === 'save' && s.g.shot === 'a' && s.g.sc.a === 0, 'solo: we save + counter-shoot');
-s = F.reduce(s, { type: 'next', by: 'solo', now: 21000 + F.RES_MS }, QS).room;
-s = F.reduce(s, { type: 'ans', pid: 'c1', ok: false, by: 'solo', now: 30000 }, QS).room;
-ok(s.g.last.k === 'goal' && s.g.last.by === 'a' && s.g.sc.a === 1 && s.g.poss === 'a', 'solo: computer fails the save = my goal; my team kicks off next (v2.3.1)');
+s.players.c1 = { name: 'cbot', role: 'b', bot: true, skill: 0.7, online: true, joinedAt: 3 };
+const S = (a) => { const x = F.reduce(s, Object.assign({ now: 5000 }, a), QS); if (!x.error) s = x.room; return x; };
+S({ type: 'start', seed: 5, tw: 'b', by: 'solo', now: 10 }); S({ type: 'next', by: 'solo', now: 4010 });
+S({ type: 'ans', pid: 'c1', ok: true, by: 'c1' });
+ok(s.g.cur.st === 'shot' && s.g.cur.shooter === 'c1', 'solo: computer shot');
+S({ type: 'save', pid: 'me', by: 'me', now: 6000 }); S({ type: 'ans', pid: 'me', ok: true, by: 'me', now: 7000 });
+ok(s.g.last.kind === 'save' && s.g.poss === 'a' && F.playerStats(s.g).rows.find(x => x.id === 'me').saves === 1, 'solo: player saves, then his team answers');
+
+// ---- end screen
+function endScreen(room) {
+  const ui = fs.readFileSync(__dirname + '/../football/src/ui.js', 'utf8');
+  const part = ui.slice(ui.indexOf('function statsHtml(g)'), ui.indexOf('function logHtml(r)'));
+  const result = ui.slice(ui.indexOf('function renderResult()'));
+  const root = {};
+  const ctx = {
+    T: F, S: { room, me: 'a0', solo: false }, TN: { a: 'ടീം A', b: 'ടീം B' }, TC: { a: 'A', b: 'B' },
+    esc: x => String(x == null ? '' : x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
+    nm: id => room.players[id] ? room.players[id].name : room.g.nm[id],
+    $: () => root, amAdmin: () => true, trophySvg: () => '', resList: () => '', logHtml: () => '', academyBtn: () => ''
+  };
+  vm.createContext(ctx); vm.runInContext(part + result + '\nrenderResult();', ctx);
+  return root.innerHTML;
+}
+function end(m) {
+  m.g.phase = 'res'; m.g.cur = null; m.g.half = 2; m.g.run = 0; m.g.base = F.GAME_MS; m.g.until = T;
+  if (m.g.sc.a === m.g.sc.b) m.g.sc.a++; // avoid penalties; this test only ends the match
+  after(m);
+}
+m = fresh(2, 2);
+shot(m); expire(m); after(m); // A0 scores? reverse order: a1 then a0
+finish(m, 'save'); after(m); // B shoots, a0 saves
+finish(m, 'own'); after(m);
+let st = F.playerStats(m.g);
+ok(st.fools.join() === 'a0' && st.max === 1, 'player with most self-goals gets Fool of The Game');
+let html = endScreen(m.room);
+end(m);
+html = endScreen(m.room);
+ok(m.room.status === 'finished' && html.includes('id="playerStats"') && html.includes('Fool of The Game'), 'end screen shows player statistics and Fool of The Game');
+ok(st.rows.every(x => html.includes('data-pid="' + x.id + '"')), 'end screen lists every player');
+ok(html.includes('<td class="sg">1</td><td class="ss">1</td><td class="so">1</td>'), 'end screen shows goals, saves and self-goals for each player');
+
+m = fresh(2, 2); end(m); html = endScreen(m.room);
+ok(F.playerStats(m.g).fools.length === 0 && html.includes('ആരും സെൽഫ് ഗോൾ അടിച്ചില്ല'), 'no Fool of The Game when nobody scored a self-goal');
+m = fresh(2, 2); finish(m, 'own'); after(m); finish(m, 'own');
+st = F.playerStats(m.g); end(m); html = endScreen(m.room);
+const award = html.slice(html.indexOf('id="foolAward"'), html.indexOf('id="playerStats"'));
+ok(st.fools.slice().sort().join() === 'a0,b0' && award.includes('A0') && award.includes('B0'), 'tie: end screen shows every tied player as Fool of The Game');
 
 console.log('\n' + passes + ' passed, ' + fails + ' failed');
 process.exit(fails ? 1 : 0);

@@ -64,3 +64,14 @@ body{background:radial-gradient(120% 60% at 50% -10%,#14502c 0%,var(--bg) 60%)}
 .savebox{background:linear-gradient(135deg,#e65100,#f9a825);color:#1b1300;border:0;animation:pop .4s ease}.savebox h2,.savebox p{color:#1b1300}.savebox .small{color:#3e2723;opacity:.92}
 .comm .cline.shot{color:#90caf9}.comm .cline.save{color:#ffd54f}
 @media (prefers-reduced-motion:reduce){.shotbox,.savebox{animation:none}}
+
+/* v2.4.0: Save / Shoot buttons and final player statistics */
+.btnclock{font-size:16px;margin:8px 0}.btnclock b{font-size:42px;font-variant-numeric:tabular-nums}
+.defensebtn{width:100%;min-height:64px;font-size:24px;font-weight:800}
+.fstats{width:100%;border-collapse:collapse;font-size:14px;table-layout:fixed}
+.fstats th,.fstats td{padding:8px 3px;border-bottom:1px solid var(--line,#456);text-align:center;overflow-wrap:anywhere}
+.fstats th:first-child,.fstats td:first-child{text-align:left;width:34%}
+.fstats th{font-size:12px;line-height:1.4}.fstats td{font-variant-numeric:tabular-nums}
+.foolbox{border:2px solid #f5b301}.foolnames{font-size:18px;overflow-wrap:anywhere}
+
+#defenseCard{animation:none}

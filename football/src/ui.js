@@ -63,12 +63,14 @@ function rulesHtml(open) {
   return '<details class="card rules"' + (open ? ' open' : '') + '><summary><b>⚽ കളിക്കുന്ന വിധം</b></summary><ul>' +
     '<li>👥 <b>ടീം A</b>, <b>ടീം B</b>. ഓരോ ടീമിലും 1 മുതൽ 11 പേർ വരെ. അഡ്മിൻ കളിക്കില്ല, കളി നിയന്ത്രിക്കും. റൂമിലുള്ള എല്ലാവർക്കും കളി തത്സമയം കാണാം.</li>' +
     '<li>🪙 <b>ടോസ്</b>: കമ്പ്യൂട്ടർ ടോസ് ഇട്ട് ബോൾ ഒരു ടീമിന് കൊടുക്കും.</li>' +
-    '<li>⌨️ ബോൾ കിട്ടിയ ടീമിലെ <b>ഓരോരുത്തർക്കും വേറെ വേറെ ചോദ്യം</b>. ഓപ്ഷൻ ഇല്ല. എല്ലാവരും ഒരേ സമയം സ്വന്തം ഫോണിൽ <b>ഒരു മിനിറ്റിനുള്ളിൽ</b> ഉത്തരം ടൈപ്പ് ചെയ്യണം. ഒറ്റ അവസരം. ഒരു മിനിറ്റിനുള്ളിൽ ഉത്തരം കൊടുത്തില്ലെങ്കിൽ തെറ്റ്.</li>' +
-    '<li>⚽ <b>കിക്കോഫ് ഷോട്ട്</b>: ബോൾ കിട്ടിയ ടീമിലെ <b>എല്ലാവരും ശരിയാക്കിയാൽ</b> അത് എതിർ ടീമിന്റെ ഗോളിലേക്കുള്ള <b>ഷോട്ട്</b>. ഉടൻ ഗോൾ അല്ല! പുതിയ ചോദ്യങ്ങൾ എതിർ ടീമിന് പോകും.</li>' +
-    '<li>🧤 <b>സേവ് + തിരിച്ചടി</b>: എതിർ ടീമിലെ <b>എല്ലാവരും ശരിയാക്കിയാൽ</b> അവർ ഷോട്ട് <b>സേവ്</b> ചെയ്യുന്നു, അതേ സമയം അത് തിരിച്ച് ആദ്യ ടീമിന്റെ ഗോളിലേക്കുള്ള ഷോട്ടും ആകും. എല്ലാവരും ശരിയാക്കുന്നിടത്തോളം ഇങ്ങനെ <b>അങ്ങോട്ടുമിങ്ങോട്ടും</b> തുടരും.</li>' +
-    '<li>🥅 <b>ഏത് ഊഴത്തിലും</b> (കിക്കോഫ് ഷോട്ട് ആയാലും സേവ് + തിരിച്ചടി ആയാലും) ടീമിലെ <b>ഒരാൾ തെറ്റിച്ചാൽ</b>, അല്ലെങ്കിൽ ഒരു മിനിറ്റിനുള്ളിൽ ഉത്തരം കൊടുത്തില്ലെങ്കിൽ, <b>ആ ടീം ഗോൾ വഴങ്ങി</b>: എതിർ ടീമിന് <b>1 ഗോൾ</b>.</li>' +
-    '<li>🔁 ഗോളിന് ശേഷം ബോൾ <b>മറു ടീമിന്</b> (ഗോൾ നേടിയ ടീമിന്) പോകും; അവർ അടുത്ത കിക്കോഫ് തുടങ്ങും.</li>' +
-    '<li>⏱️ കളി <b>20 മിനിറ്റ്</b> (ഉത്തരം ടൈപ്പ് ചെയ്യുന്ന സമയവും ഇതിൽ പെടും). <b>10 മിനിറ്റ് ആകുമ്പോൾ ഹാഫ് ടൈം</b> (ഷോട്ട് വായുവിൽ ഉണ്ടെങ്കിൽ ആ റാലി തീരുന്നത് വരെ കാത്തിരിക്കും). ഹാഫ് ടൈമിൽ അഡ്മിന് ചോദ്യ സെറ്റ് മാറ്റാം. രണ്ടാം പകുതിയിൽ ആദ്യം ബോൾ, ആദ്യ പകുതിയിൽ ആദ്യം ബോൾ കിട്ടാത്ത ടീമിന്. 20 മിനിറ്റ് ആകുമ്പോൾ നടക്കുന്ന ആക്രമണം കഴിഞ്ഞാൽ കളി തീരും.</li>' +
+    '<li>⌨️ ബോൾ കിട്ടിയ ടീമിലെ <b>ഓരോരുത്തർക്കും വേറെ വേറെ ചോദ്യം</b>. എല്ലാവരും ഒരേ സമയം സ്വന്തം ഫോണിൽ <b>ഒരു മിനിറ്റിനുള്ളിൽ</b> ഉത്തരം ടൈപ്പ് ചെയ്യണം. ഒറ്റ അവസരം.</li>' +
+    '<li>⚽ <b>ഷോട്ട്</b>: ടീമിലെ <b>എല്ലാവരും ശരിയാക്കിയാൽ</b> എതിർ ടീമിന്റെ ഗോളിലേക്ക് ഷോട്ട്. <b>അവസാനം ശരിയായ ഉത്തരം പറഞ്ഞ ആൾ</b> ആണ് ഷോട്ട് അടിക്കുന്നത്.</li>' +
+    '<li>🧤 <b>സേവ്</b>: എതിർ ടീമിന് 5 സെക്കൻഡിനുള്ളിൽ <b>സേവ്</b> അമർത്താം. ആദ്യം അമർത്തുന്ന ആൾക്ക് ഒരു ചോദ്യം കിട്ടും. ശരിയായ ഉത്തരം പറഞ്ഞാൽ സേവ്.</li>' +
+    '<li>🥅 5 സെക്കൻഡിനുള്ളിൽ ആരും സേവ് അമർത്തിയില്ലെങ്കിലും, സേവ് ചെയ്യാൻ ശ്രമിച്ച ആൾ തെറ്റിച്ചാലും (അല്ലെങ്കിൽ ഒരു മിനിറ്റിനുള്ളിൽ ഉത്തരം പറഞ്ഞില്ലെങ്കിലും) <b>ഗോൾ</b>. ആ ഗോൾ ഷോട്ട് അടിച്ച ആൾക്കാണ്.</li>' +
+    '<li>↩️ സ്വന്തം ടീമിന്റെ ഊഴത്തിൽ <b>ഒരാൾ തെറ്റിച്ചാൽ</b> മറു ടീമിന് <b>1 ഗോൾ</b>. അത് തെറ്റിച്ച ആളുടെ <b>സെൽഫ് ഗോൾ</b> ആണ്. ഏറ്റവും കൂടുതൽ സെൽഫ് ഗോൾ അടിച്ച ആൾക്ക് അവസാനം <b>Fool of The Game</b> അവാർഡ്.</li>' +
+    '<li>⏳ ഒരു മിനിറ്റിനുള്ളിൽ ഒരു ടീം എല്ലാ ഉത്തരങ്ങളും പൂർത്തിയാക്കിയില്ലെങ്കിൽ എതിർ ടീമിന് <b>Shoot</b> ബട്ടൺ കാണാം. 3 സെക്കൻഡിനുള്ളിൽ ആദ്യം അമർത്തുന്ന ആൾക്ക് ഗോൾ. ആരും അമർത്തിയില്ലെങ്കിൽ ഗോൾ ഇല്ല.</li>' +
+    '<li>🔁 ഗോൾ ആയാലും സേവ് ആയാലും, ഒരു ടീമിന്റെ അവസരം കഴിഞ്ഞാൽ അടുത്തത് <b>മറു ടീം</b> ആണ് ഉത്തരം പറയുന്നത്.</li>' +
+    '<li>⏱️ കളി <b>20 മിനിറ്റ്</b> (ഉത്തരം ടൈപ്പ് ചെയ്യുന്ന സമയവും ഇതിൽ പെടും). <b>10 മിനിറ്റ് ആകുമ്പോൾ ഹാഫ് ടൈം</b> (നടക്കുന്ന അവസരം തീരുന്നത് വരെ കാത്തിരിക്കും). ഹാഫ് ടൈമിൽ അഡ്മിന് ചോദ്യ സെറ്റ് മാറ്റാം. രണ്ടാം പകുതിയിൽ ആദ്യം ബോൾ, ആദ്യ പകുതിയിൽ ആദ്യം ബോൾ കിട്ടാത്ത ടീമിന്. 20 മിനിറ്റ് ആകുമ്പോൾ നടക്കുന്ന ആക്രമണം കഴിഞ്ഞാൽ കളി തീരും.</li>' +
     '<li>📝 സെറ്റിലെ ചോദ്യങ്ങൾ മാറിമാറി വരും. <b>ഒരിക്കൽ വന്ന ചോദ്യം ഈ കളിയിൽ വീണ്ടും വരില്ല</b>. പുതിയ ചോദ്യം തീർന്നാൽ ക്ലോക്ക് നിൽക്കും, അഡ്മിൻ സെറ്റ് മാറ്റണം.</li>' +
     '<li>✍️ <b>ഉത്തരത്തിന്റെ ആശയം ശരിയായാൽ മതി; നമ്പറുകൾ കൃത്യമാകണം</b>. എല്ലാ വാക്കും അതേപടി വേണ്ട, ചെറിയ അക്ഷരത്തെറ്റുകളും മലയാളം ചിഹ്നങ്ങളിലെ (ി ീ ു ൂ ് ം) ചെറിയ തെറ്റുകളും പ്രശ്നമല്ല. തെറ്റായ ഓപ്ഷന്റെ ആശയം പറഞ്ഞാൽ തെറ്റാണ്.</li>' +
     '<li>📋 ഓരോ ആക്രമണത്തിനും ശേഷം ടീമിലെ <b>ആരൊക്കെ ശരിയാക്കി (✅), ആരൊക്കെ തെറ്റിച്ചു (❌)</b> എന്ന് എല്ലാവർക്കും കാണാം: ടൈപ്പ് ചെയ്ത ഉത്തരവും ശരിയുത്തരവും സഹിതം. ഒരാൾ തെറ്റിച്ചാൽ ആക്രമണം അപ്പോൾ തന്നെ തീരും; അതുവരെ ഉത്തരം കൊടുക്കാത്തവർക്ക് «ഉത്തരം കൊടുക്കും മുൻപേ ആക്രമണം തീർന്നു» എന്ന് കാണിക്കും. ഈ ഫലം കാണിക്കുന്ന 5 സെക്കൻഡും കളി സമയത്തിൽ പെടും.</li>' +
@@ -134,27 +136,35 @@ function renderLobby() {
 }
 // ------------------------------------------------------------ scoreboard + field (everyone)
 function penDots(g, t) { var P = g.pen, a = P[t], n = Math.max(T.PENS, a.length); var h = ''; for (var i = 0; i < n; i++) h += '<i class="pd ' + (i < a.length ? (a[i] ? 'g' : 'x') : '') + '">' + (i < a.length ? (a[i] ? '⚽' : '✕') : '') + '</i>'; return h; }
-// v2.3.0 save & counter-shot: what is happening now (Malayalam), for the scoreboard strip
+// v2.4.0: shots, saves and self-goals
 function modeTxt(g) {
   if (!g || g.pen) return '';
-  var rl = function (n) { return n > 1 ? ' · റാലി ' + n : ''; };
-  if (g.phase === 'q' && g.cur) { var t = g.cur.t; return g.cur.sv ? '🧤 ' + TN[t] + ': സേവ് + തിരിച്ചടി' + rl(g.cur.rl) + ' → ' + TN[T.other(t)] + '-യുടെ ഗോളിലേക്ക്' : '⚽ കിക്കോഫ്: ' + TN[t] + ' ഷോട്ടിന് ശ്രമിക്കുന്നു'; }
-  if (g.phase === 'res' && g.last && !g.last.pen) { var l = g.last; if (l.k === 'shot') return '⚽ ' + TN[l.t] + ' ഷോട്ട് അടിച്ചു! ഇനി ' + TN[T.other(l.t)] + ' സേവ് ചെയ്യണം'; if (l.k === 'save') return '🧤 ' + TN[l.t] + ' സേവ് + തിരിച്ചടി!' + rl(l.rl); if (l.k === 'goal' && l.by) return '⚽ ഗോൾ! ' + TN[l.by]; }
-  if ((g.phase === 'q' || g.phase === 'res' || g.phase === 'noq') && !g.shot && g.poss) return '⚽ അടുത്ത കിക്കോഫ്: ' + TN[g.poss];
+  var c = g.cur;
+  if (g.phase === 'q' && c) {
+    if (c.st === 'shot') return '⚽ ' + esc(nm(c.shooter)) + ' ഷോട്ട് അടിച്ചു! ' + TN[T.other(c.t)] + ' സേവ് ചെയ്യണം';
+    if (c.st === 'save') return '🧤 ' + TN[T.other(c.t)] + ': ' + esc(nm(c.saver)) + ' സേവ് ചെയ്യാൻ ശ്രമിക്കുന്നു';
+    if (c.st === 'shoot') return '⏳ സമയം കഴിഞ്ഞു! ' + TN[T.other(c.t)] + '-ന് Shoot അവസരം';
+    return '⚽ ' + TN[c.t] + ' ഉത്തരം പറയുന്നു';
+  }
+  if (g.phase === 'res' && g.last && !g.last.pen && g.last.kind) return logTxt(g.last);
+  if ((g.phase === 'q' || g.phase === 'res' || g.phase === 'noq') && g.poss) return '⚽ അടുത്ത ഊഴം: ' + TN[g.poss];
   return '';
 }
 function scoreHtml(r) {
   var g = r.g, now = serverNow(), half = g.pen ? 'പെനാൽറ്റി ഷൂട്ടൗട്ട്' : g.phase === 'half' ? 'ഹാഫ് ടൈം' : g.half === 2 ? 'രണ്ടാം പകുതി' : 'ഒന്നാം പകുതി';
-  var poss = g.phase === 'q' && g.cur ? g.cur.t : g.poss; // v2.3.0: the ball is with the team that answers next
+  var poss = g.phase === 'q' && g.cur ? g.cur.t : g.poss;
   var h = '<div class="card score fscore" id="scoreboard"><div class="sbtop"><span class="sbteam ta">' + TC.a + ' ' + TN.a + (poss === 'a' && !g.pen ? ' ' + ballSvg(14) : '') + '</span><span class="sbruns" id="sbScore">' + g.sc.a + ' – ' + g.sc.b + '</span><span class="sbteam tb">' + (poss === 'b' && !g.pen ? ballSvg(14) + ' ' : '') + TN.b + ' ' + TC.b + '</span></div>' +
     '<div class="sbmeta"><span>' + half + '</span><span class="clockbig">⏱️ <b id="clk">' + clockTxt(g, now) + '</b> / 20:00</span><span class="small">' + esc(setShort(g.set)) + '</span></div>';
   if (g.pen) h += '<div class="pens"><div>' + TN.a + ' ' + penDots(g, 'a') + '</div><div>' + TN.b + ' ' + penDots(g, 'b') + '</div></div>';
-  // field: the ball is near the goal it is shot at. Kickoff: towards the other goal. Save turn: towards THIS team's goal (the shot to save).
   var fp = poss, fg = false;
-  if (g.phase === 'q' && g.cur && g.cur.sv) fp = T.other(g.cur.t);
-  if (g.phase === 'res' && g.last && !g.last.pen) { if (g.last.k === 'goal' && g.last.by) { fp = g.last.by; fg = true; } else if (g.last.k === 'shot' || g.last.k === 'save') fp = g.last.t; }
+  if (g.phase === 'q' && g.cur && g.cur.st === 'shoot') fp = T.other(g.cur.t);
+  if (g.phase === 'res' && g.last && !g.last.pen) {
+    var l = g.last;
+    if (l.k === 'goal' && l.by) { fp = l.by; fg = true; }
+    else if (l.k === 'shot' || l.k === 'save') fp = l.t;
+  }
   h += fieldSvg(fp, fg);
-  var mt = modeTxt(g); if (mt) h += '<div class="fmode' + (g.phase === 'q' && g.cur && g.cur.sv ? ' sv' : '') + '" id="modeBar">' + mt + '</div>';
+  var mt = modeTxt(g); if (mt) h += '<div class="fmode' + (g.phase === 'q' && g.cur && g.cur.st ? ' sv' : '') + '" id="modeBar">' + mt + '</div>';
   h += '</div>';
   return h;
 }
@@ -173,7 +183,7 @@ function resList(l) {
       (a && !a.t ? '<div class="rl-a">ടൈപ്പ് ചെയ്തത്: <b>' + (a.x ? esc(a.x) : '—') + '</b></div>' : a && a.x ? '<div class="rl-a">ടൈപ്പ് ചെയ്തത്: <b>' + esc(a.x) + '</b></div>' : '') +
       (right ? '<div class="rl-r">ശരിയുത്തരം: <b>' + esc(right) + '</b></div>' : '') + '</div>';
   }).join('');
-  return '<div class="card reslist" id="resList"><h3>📋 ' + (l.pen ? 'പെനാൽറ്റി കിക്ക്' : TN[l.t] + ': ആരൊക്കെ ശരിയാക്കി?') + '</h3><div class="rl-sum">✅ ' + okN + ' ശരി · ❌ ' + badN + ' തെറ്റ് / സമയം' + (offN ? ' · ➖ ' + offN + ' ഉത്തരം കൊടുത്തില്ല' : '') + '</div>' + rows + '</div>';
+  return '<div class="card reslist" id="resList"><h3>📋 ' + (l.pen ? 'പെനാൽറ്റി കിക്ക്' : l.saving ? '🧤 ' + TN[l.t] + ': സേവ്' : TN[l.t] + ': ആരൊക്കെ ശരിയാക്കി?') + '</h3><div class="rl-sum">✅ ' + okN + ' ശരി · ❌ ' + badN + ' തെറ്റ് / സമയം' + (offN ? ' · ➖ ' + offN + ' ഉത്തരം കൊടുത്തില്ല' : '') + '</div>' + rows + '</div>';
 }
 function stepHtml(r) { // what happens now
   var g = r.g, admin = amAdmin(), h = '', now = serverNow();
@@ -193,40 +203,100 @@ function stepHtml(r) { // what happens now
     return h;
   }
   if (g.phase === 'res' && g.last) {
-    var l = g.last, ids = Object.keys(l.qs || {}), wrong = ids.filter(function (id) { return l.ans[id] && !l.ans[id].ok; }), late = ids.filter(function (id) { return l.ans[id] && l.ans[id].t; });
+    var l = g.last, ids = Object.keys(l.qs || {}), wrong = ids.filter(function (id) { return l.ans[id] && !l.ans[id].ok; });
+    var nextTxt = '<p class="small">അടുത്തത് ' + TN[g.poss] + ' ഉത്തരം പറയും</p>';
     if (l.pen) {
       if (l.k === 'goal') h += '<div class="card goalbox center" id="resCard">' + goalSvg(70) + '<h2>⚽ പെനാൽറ്റി ഗോൾ! ' + TN[l.t] + '</h2><p>' + esc(nm(ids[0])) + ' ശരിയാക്കി</p></div>';
       else h += '<div class="card missbox center" id="resCard"><h2>🧤 പെനാൽറ്റി പാഴായി</h2><p>' + wrong.map(function (id) { return esc(nm(id)) + (l.ans[id].t ? ' (സമയം കഴിഞ്ഞു)' : ' തെറ്റിച്ചു'); }).join(', ') + '</p></div>';
-    } else if (l.k === 'shot') h += '<div class="card shotbox center" id="resCard"><h2>⚽ ഷോട്ട്! ' + TN[l.t] + ' → ' + TN[T.other(l.t)] + '-യുടെ ഗോളിലേക്ക്</h2><p>' + TN[l.t] + '-ലെ എല്ലാവരും ശരിയാക്കി! ഇതുവരെ ഗോൾ അല്ല.</p><p class="small">ഇനി ' + TN[T.other(l.t)] + ': <b>🧤 സേവ് + തിരിച്ചടി</b>! എല്ലാവരും ശരിയാക്കിയാൽ സേവ്, തിരിച്ച് ' + TN[l.t] + '-യുടെ ഗോളിലേക്ക് ഷോട്ട്. ഒരാൾ തെറ്റിച്ചാൽ ' + TN[l.t] + '-യ്ക്ക് ഗോൾ.</p></div>';
-    else if (l.k === 'save') h += '<div class="card savebox center" id="resCard"><h2>🧤 സേവ് + തിരിച്ചടി! ' + TN[l.t] + '</h2><p>' + TN[l.t] + '-ലെ എല്ലാവരും ശരിയാക്കി: ഷോട്ട് സേവ് ആയി, തിരിച്ച് ' + TN[T.other(l.t)] + '-യുടെ ഗോളിലേക്ക് ഷോട്ട്! ⚽</p><p class="small">ഇനി ' + TN[T.other(l.t)] + ' സേവ് + തിരിച്ചടി നടത്തണം.' + (l.rl > 1 ? ' · റാലി ' + l.rl : '') + '</p></div>';
-    else { var by = l.by || T.other(l.t); h += '<div class="card goalbox center" id="resCard">' + goalSvg(70) + '<h2>⚽ ഗോൾ! ' + TN[by] + '</h2><p>' + TN[l.t] + ' ഗോൾ വഴങ്ങി' + (l.sv ? ' (സേവ് ചെയ്യാനായില്ല)' : '') + '</p><p>' + wrong.map(function (id) { return esc(nm(id)) + (l.ans[id].t ? ' (സമയം കഴിഞ്ഞു)' : ' തെറ്റിച്ചു'); }).join(', ') + '</p><p class="small">അടുത്ത കിക്കോഫ്: ' + TN[by] + '</p></div>'; }
+    } else if (l.kind === 'save') {
+      h += '<div class="card savebox center" id="resCard"><h2>🧤 സേവ്! ' + TN[T.other(l.t)] + '</h2><p>സേവ് ചെയ്തത്: <b>' + esc(nm(l.p)) + '</b></p><p>ഷോട്ട് അടിച്ചത്: ' + esc(nm(l.shooter)) + '</p>' + nextTxt + '</div>';
+    } else if (l.kind === 'pass') {
+      h += '<div class="card missbox center" id="resCard"><h2>🔁 ബോൾ ' + TN[g.poss] + '-ന്</h2><p>ആരും Shoot അമർത്തിയില്ല. ഗോൾ ഇല്ല.</p>' + nextTxt + '</div>';
+    } else if (l.kind) {
+      var detail = '';
+      if (l.kind === 'own') detail = '<p>↩️ <b>സെൽഫ് ഗോൾ: ' + esc(nm(l.p)) + '</b></p><p>ഉത്തരം തെറ്റിയതിനാൽ ' + TN[l.by] + '-ന് ഗോൾ.</p>';
+      else if (l.kind === 'timeoutGoal') detail = '<p><b>' + esc(nm(l.p)) + '</b> സമയം കഴിഞ്ഞപ്പോൾ ആദ്യം Shoot അമർത്തി.</p>';
+      else detail = '<p><b>' + esc(nm(l.p)) + '</b> ഷോട്ട് അടിച്ച് ഗോൾ നേടി.</p><p>' + (l.why === 'noSave' ? 'ആരും സേവ് അമർത്തിയില്ല.' : l.why === 'saveTimeout' ? esc(nm(l.saver)) + ' സമയത്ത് ഉത്തരം പറഞ്ഞില്ല.' : esc(nm(l.saver)) + ' സേവ് ചോദ്യത്തിന് തെറ്റായ ഉത്തരം നൽകി.') + '</p>';
+      h += '<div class="card goalbox center" id="resCard">' + goalSvg(70) + '<h2>⚽ ഗോൾ! ' + TN[l.by] + '</h2>' + detail + nextTxt + '</div>';
+    } else if (l.k === 'save' || l.k === 'shot') {
+      h += '<div class="card shotbox center" id="resCard"><h2>' + (l.k === 'save' ? '🧤 സേവ്!' : '⚽ ഷോട്ട്!') + '</h2>' + nextTxt + '</div>';
+    } else {
+      var by = l.by || T.other(l.t);
+      h += '<div class="card goalbox center" id="resCard">' + goalSvg(70) + '<h2>⚽ ഗോൾ! ' + TN[by] + '</h2>' + nextTxt + '</div>';
+    }
     h += resList(l);
+    if (l.sq && l.saver) {
+      var saveQs = {}, saveAns = {}; saveQs[l.saver] = l.sq; if (l.sa) saveAns[l.saver] = l.sa;
+      h += '<div id="saveResList">' + resList({ t: T.other(l.t), qs: saveQs, ans: saveAns, saving: 1 }) + '</div>';
+    }
     return h;
   }
   if (g.phase !== 'q' || !g.cur) return '';
-  var c = g.cur, ela = Math.max(0, now - c.at), lf = Math.max(0, T.ANS_MS - ela), ids2 = Object.keys(c.qs);
+  var c = g.cur;
+  if (c.st === 'shot' || c.st === 'shoot') {
+    var isSave = c.st === 'shot', def = T.other(c.t), left = Math.max(0, Math.ceil((c.dl - now) / 1000));
+    h += '<div class="card center ' + (isSave ? 'shotbox' : 'savebox') + '" id="defenseCard"><h2>' + (isSave ? '⚽ ഷോട്ട്!' : '⏳ സമയം കഴിഞ്ഞു!') + '</h2>' +
+      '<p>' + (isSave ? '<b>' + esc(nm(c.shooter)) + '</b> (' + TN[c.t] + ') ഷോട്ട് അടിച്ചു.' : TN[c.t] + ' ഒരു മിനിറ്റിനുള്ളിൽ എല്ലാ ഉത്തരങ്ങളും പൂർത്തിയാക്കിയില്ല.') + '</p>' +
+      '<div class="btnclock"><b id="btnLeft">' + left + '</b> സെക്കൻഡ്</div>';
+    if (canDefend()) {
+      h += '<button class="btn ' + (isSave ? 'gold' : '') + ' big defensebtn" id="defenseBtn" data-act="' + (isSave ? 'saveShot' : 'timeoutShoot') + '" data-n="' + c.n + '"' + (now > c.dl ? ' disabled' : '') + '>' + (isSave ? '🧤 സേവ്' : '⚽ Shoot') + '</button>' +
+        '<p class="small">' + (isSave ? 'ആദ്യം അമർത്തുന്ന ആൾക്ക് സേവ് ചെയ്യാൻ ഒരു ചോദ്യം കിട്ടും.' : 'ആദ്യം അമർത്തുന്ന ആൾക്ക് ഗോൾ!') + '</p>';
+    } else {
+      h += '<p>' + TN[def] + (isSave ? ' സേവ് അമർത്താൻ കാത്തിരിക്കുന്നു…' : ' Shoot അമർത്താൻ കാത്തിരിക്കുന്നു…') + '</p>';
+    }
+    return h + '</div>';
+  }
+  var saving = c.st === 'save';
+  var ela = Math.max(0, now - answerStart(c)), lf = Math.max(0, T.ANS_MS - ela), ids2 = Object.keys(c.qs);
   var clk = '<span class="clock' + (lf <= 15000 ? ' low' : '') + '">⏱️ <span id="ansLeft">' + mmss(lf) + '</span></span>', bar = '<div class="tbar ftbar"><i id="ansBar" style="width:' + (100 * Math.min(1, ela / T.ANS_MS)) + '%"></i></div>';
-  var head = c.pen ? '🎯 പെനാൽറ്റി: ' + TN[c.t] + ' · ' + esc(nm(ids2[0])) : c.sv ? '🧤 ' + TC[c.t] + ' ' + TN[c.t] + ': സേവ് + തിരിച്ചടി (' + ids2.length + ' പേർ)' : '⚽ ' + TC[c.t] + ' ' + TN[c.t] + ': കിക്കോഫ് ഷോട്ട് (' + ids2.length + ' പേർ)';
+  var head = c.pen ? '🎯 പെനാൽറ്റി: ' + TN[c.t] + ' · ' + esc(nm(ids2[0])) : saving ? '🧤 ' + TN[T.other(c.t)] + ': ' + esc(nm(c.saver)) + '-ന്റെ സേവ്' : '⚽ ' + TC[c.t] + ' ' + TN[c.t] + ': ഉത്തരം പറയാനുള്ള ഊഴം (' + ids2.length + ' പേർ)';
   var oT = TN[T.other(c.t)];
-  var rule = c.pen ? 'ശരി = ഗോൾ.' : c.sv ? 'എല്ലാവരും ശരിയാക്കിയാൽ 🧤 സേവ് + തിരിച്ച് ' + oT + '-യുടെ ഗോളിലേക്ക് ഷോട്ട്. ഒരാൾ തെറ്റിച്ചാൽ ' + oT + '-യ്ക്ക് ഗോൾ.' : 'എല്ലാവരും ശരിയാക്കിയാൽ ' + oT + '-യുടെ ഗോളിലേക്ക് ⚽ ഷോട്ട് (ഉടൻ ഗോൾ അല്ല). ഒരാൾ തെറ്റിച്ചാൽ ' + oT + '-യ്ക്ക് ഗോൾ.';
+  var rule = c.pen ? 'ശരി = ഗോൾ.' : saving ? 'ശരിയുത്തരം = 🧤 സേവ്. തെറ്റിയാൽ അവസാനം ശരിയുത്തരം പറഞ്ഞ ' + esc(nm(c.shooter)) + '-ന് ഗോൾ.' : 'എല്ലാവരും ശരിയാക്കിയാൽ ' + oT + '-യുടെ ഗോളിലേക്ക് ⚽ ഷോട്ട്. അവസാനം ശരിയാക്കുന്ന ആളാണ് ഷോട്ട് അടിക്കുന്നത്. ഒരാൾ തെറ്റിച്ചാൽ സെൽഫ് ഗോൾ: ' + oT + '-യ്ക്ക് ഗോൾ.';
   if (myTurn()) {
     var q2 = curQ(); localTurn();
-    h += '<div class="card turnme" id="ansCard"><div class="tmh">⚽ <b>' + (c.pen ? 'നിങ്ങളുടെ പെനാൽറ്റി കിക്ക്!' : c.sv ? 'സേവ് + തിരിച്ചടി! നിങ്ങളുടെ ചോദ്യം!' : 'കിക്കോഫ് ഷോട്ട്! നിങ്ങളുടെ ചോദ്യം!') + '</b>' + clk + '</div>' + bar + '<div class="small">ഉത്തരം ടൈപ്പ് ചെയ്യൂ. <b>ഒരു മിനിറ്റ്</b>, ഒറ്റ അവസരം. ' + rule + '</div>' +
+    h += '<div class="card turnme" id="ansCard"><div class="tmh">⚽ <b>' + (c.pen ? 'നിങ്ങളുടെ പെനാൽറ്റി കിക്ക്!' : saving ? '🧤 സേവ് ചെയ്യൂ! നിങ്ങളുടെ ചോദ്യം!' : 'നിങ്ങളുടെ ചോദ്യം!') + '</b>' + clk + '</div>' + bar + '<div class="small">ഉത്തരം ടൈപ്പ് ചെയ്യൂ. <b>ഒരു മിനിറ്റ്</b>, ഒറ്റ അവസരം. ' + rule + '</div>' +
       (q2 && q2.img ? imgHtml(q2.img) : '') + '<div class="qread">' + esc(q2 ? q2.q : '') + '</div><form class="ansform" id="ansForm" autocomplete="off"><input id="ansIn" type="text" enterkeyhint="send" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="120" placeholder="ഉത്തരം ടൈപ്പ് ചെയ്യൂ…" aria-label="ഉത്തരം"><button class="btn gold big" type="submit" id="ansBtn">ഉറപ്പിക്കുക ✓</button></form></div>';
-  } else if (c.qs[S.me]) {
+  } else if (!saving && c.qs[S.me]) {
     h += '<div class="card waitturn" id="doneCard"><div class="tmh">✅ ഉത്തരം കൊടുത്തു' + clk + '</div>' + bar + '<p>' + (S.myRes && S.myRes.key === stepKey(r) ? (S.myRes.ok ? 'ശരി! ' : 'തെറ്റായി. ') : '') + 'ടീമംഗങ്ങളുടെ ഉത്തരത്തിനായി കാത്തിരിക്കുന്നു…</p></div>';
   } else {
     h += '<div class="card waitturn" id="watchCard"><div class="tmh">' + head + clk + '</div>' + bar + '<p class="small">' + rule + '</p></div>';
   }
+  if (saving) {
+    var sq = admin && !S.solo && !r.ap ? T.qOf(QS, c.sq) : null;
+    h += '<div class="card att"><h3>' + head + '</h3><div class="prow"><span class="pn">' + esc(nm(c.saver)) + (c.saver === S.me ? ' (ഞാൻ)' : '') + (sq ? '<small class="adq">' + esc(sq.q) + ' → <b>' + esc(sq.o[sq.a]) + '</b></small>' : '') + '</span><span class="st wait">⏳</span></div></div>';
+    return h;
+  }
   h += '<div class="card att"><h3>' + head + '</h3>' + ids2.map(function (id) { var q = admin && !S.solo && !r.ap ? T.qOf(QS, c.qs[id]) : null; /* v2.5.0: a playing admin sees what a player sees */ return '<div class="prow"><span class="pn">' + esc(nm(id)) + (id === S.me ? ' (ഞാൻ)' : '') + (q ? '<small class="adq">' + esc(q.q) + ' → <b>' + esc(q.o[q.a]) + '</b></small>' : '') + '</span>' + ansState(g, id) + '</div>'; }).join('') + '</div>';
   return h;
 }
-function logTxt(l) { // v2.3.0
+function logTxt(l) {
+  if (l.kind === 'goal') return '⚽ ഗോൾ ' + TN[l.by] + '! ' + esc(nm(l.p));
+  if (l.kind === 'timeoutGoal') return '⚽ ഗോൾ ' + TN[l.by] + '! സമയം കഴിഞ്ഞപ്പോൾ ' + esc(nm(l.p)) + ' Shoot അമർത്തി';
+  if (l.kind === 'own') return '↩️ സെൽഫ് ഗോൾ: ' + esc(nm(l.p)) + ' → ' + TN[l.by] + '-ന് ഗോൾ';
+  if (l.kind === 'save') return '🧤 ' + TN[T.other(l.t)] + ': ' + esc(nm(l.p)) + ' സേവ് ചെയ്തു';
+  if (l.kind === 'pass') return '🔁 ഗോൾ ഇല്ല, ബോൾ ' + TN[T.other(l.t)] + '-ന്';
   var why = [l.w && l.w.length ? l.w.map(nm).map(esc).join(', ') + ' തെറ്റിച്ചു' : '', l.o && l.o.length ? l.o.map(nm).map(esc).join(', ') + ': സമയം കഴിഞ്ഞു' : ''].filter(Boolean).join(' · ');
-  if (l.k === 'shot') return '⚽ ' + TN[l.t] + ' ഷോട്ട് അടിച്ചു → ' + TN[T.other(l.t)] + ' സേവ് ചെയ്യണം';
-  if (l.k === 'save') return '🧤 ' + TN[l.t] + ' സേവ് + തിരിച്ചടി! → ' + TN[T.other(l.t)] + '-യുടെ ഗോളിലേക്ക് ഷോട്ട്';
+  if (l.k === 'shot') return '⚽ ' + TN[l.t] + ' ഷോട്ട് അടിച്ചു';
+  if (l.k === 'save') return '🧤 ' + TN[l.t] + ' സേവ് ചെയ്തു';
   if (l.k === 'goal' && l.by) return '⚽ ഗോൾ ' + TN[l.by] + '! ' + TN[l.t] + ' ഗോൾ വഴങ്ങി' + (why ? ' (' + why + ')' : '');
   return l.k === 'goal' ? '⚽ ഗോൾ!' : '❌ ' + why + ', ബോൾ നഷ്ടം';
+}
+function statsHtml(g) {
+  if (!g || !g.ta || !g.tb) return '';
+  var st = T.playerStats(g);
+  var h = '<div class="card center foolbox" id="foolAward"><h3>🏅 Fool of The Game</h3>';
+  if (st.fools.length) h += '<p class="foolnames">' + st.fools.map(function (id) { return '<b>' + esc(nm(id)) + '</b> (' + TN[T.teamOf(g, id)] + ')'; }).join(', ') + '</p><p class="small">സെൽഫ് ഗോൾ: ' + st.max + (st.fools.length > 1 ? ' (ഒരേ എണ്ണം)' : '') + '</p>';
+  else h += '<p class="small">ആരും സെൽഫ് ഗോൾ അടിച്ചില്ല. അവാർഡ് ആർക്കും ഇല്ല.</p>';
+  h += '</div><div class="card" id="playerStats"><h3>📊 ഓരോരുത്തരുടെയും കണക്ക്</h3><table class="fstats"><thead><tr><th>കളിക്കാരൻ</th><th>⚽<br>ഗോൾ</th><th>🧤<br>സേവ്</th><th>↩️<br>സെൽഫ് ഗോൾ</th></tr></thead><tbody>';
+  st.rows.forEach(function (x) {
+    h += '<tr data-pid="' + esc(x.id) + '"><td><span class="pn">' + esc(nm(x.id)) + (x.id === S.me ? ' (ഞാൻ)' : '') + '</span><br><small>' + TC[x.t] + ' ' + TN[x.t] + '</small></td><td class="sg">' + x.goals + '</td><td class="ss">' + x.saves + '</td><td class="so">' + x.own + '</td></tr>';
+  });
+  h += '</tbody></table>';
+  if (g.pen && g.ps) {
+    var pk = Object.keys(g.ps).filter(function (id) { return g.ps[id] && g.ps[id].pen; });
+    if (pk.length) h += '<p class="small">🎯 പെനാൽറ്റി ഗോളുകൾ: ' + pk.map(function (id) { return esc(nm(id)) + ' ' + g.ps[id].pen; }).join(', ') + '</p>';
+  }
+  return h + '</div>';
 }
 function logHtml(r) {
   var g = r.g; if (!g.log.length) return '';
@@ -255,7 +325,7 @@ function renderResult() {
   if (res.by === 'tie') h += '<h2>🤝 മാച്ച് സമനില!</h2>';
   else if (res.w) h += '<h2>🏆 ' + TN[res.w] + ' ജയിച്ചു!</h2><p>' + (res.by === 'pens' ? 'പെനാൽറ്റി ഷൂട്ടൗട്ടിൽ' : '20 മിനിറ്റ് കളിയിൽ') + (myT === res.w ? ' · അഭിനന്ദനങ്ങൾ! 🎉' : '') + '</p>';
   else h += '<h2>മാച്ച് കഴിഞ്ഞു</h2>';
-  h += '</div>' + (g.last && g.last.qs ? resList(g.last) : '') + (g.log ? logHtml(r) : '');
+  h += '</div>' + statsHtml(g) + (g.last && g.last.qs ? resList(g.last) : '') + (g.log ? logHtml(r) : '');
   if (S.solo) h += '<button class="btn gold" data-act="soloAgain">▶ വീണ്ടും കളിക്കുക</button>';
   else if (admin) h += '<button class="btn gold" data-act="reset">▶ അടുത്ത മാച്ച് (ലോബിയിലേക്ക്)</button>';
   else h += '<div class="card wait">⏳ അഡ്മിൻ അടുത്ത മാച്ച് തുടങ്ങുമ്പോൾ ഇവിടെ കാണാം.</div>';

@@ -172,23 +172,49 @@ function startSolo() {
   dispatch({ type: 'start', seed: (Math.random() * 4294967295) >>> 0 });
 }
 function resumeSolo() { var r = LS.get('zfq2_solo'); if (!r) return; disconnect(); S.solo = true; S.me = deviceId(); S.code = 'SOLO'; S.room = T.normalize(r); S.t = null; S.bot = {}; render(); }
-function stepKey(r) { var g = r.g; return [r.code, r.gn || 0, g.phase, (g.cur && g.cur.n) || 0, (g.cur && g.cur.pen) || 0, g.half || 1].join('|'); }
-function botTick(now) { // computer players type their answers
+function stepKey(r) { var g = r.g; return [r.code, r.gn || 0, g.phase, (g.cur && g.cur.n) || 0, (g.cur && g.cur.pen) || 0, g.half || 1, (g.cur && g.cur.st) || ''].join('|'); }
+function stamp() { var g = S.room && S.room.g, c = g && g.cur; return c ? { n: c.n, st: c.st || 'attack' } : {}; }
+function actNow(type, extra) { return Object.assign({ type: type }, stamp(), extra || {}); }
+function canDefend() {
+  var r = S.room, g = r && r.g, c = g && g.cur;
+  if (!c || g.phase !== 'q' || (c.st !== 'shot' && c.st !== 'shoot')) return false;
+  return T.teamOf(g, S.me) === T.other(c.t) && (!c.defs || c.defs.indexOf(S.me) >= 0);
+}
+function botTick(now) { // computer players follow the same rules in Solo
   var r = S.room, g = r.g; if (!g || g.phase !== 'q' || !g.cur) return;
+  var c = g.cur;
+  if (c.st === 'shot' || c.st === 'shoot') {
+    var bk = stepKey(r) + '|button', bb = S.bot[bk];
+    if (!bb) {
+      var teamBots = (c.defs || T.team(g, T.other(c.t))).filter(function (id) { return T.teamOf(g, id) === T.other(c.t) && r.players[id] && r.players[id].bot; });
+      var win = c.st === 'shot' ? T.SAVE_MS : T.SHOOT_MS;
+      var human = T.teamOf(g, S.me) === T.other(c.t);
+      // leave the human player time to press the button when his computer team mate could also press it
+      var delay = c.st === 'shot' ? (human ? 3000 + Math.random() * 1500 : 1200 + Math.random() * 2800) : (human ? 2000 + Math.random() * 700 : 1000 + Math.random() * 1500);
+      bb = S.bot[bk] = { at: c.dl - win + delay, id: teamBots.length && Math.random() < 0.8 ? teamBots[Math.floor(Math.random() * teamBots.length)] : '' };
+    }
+    if (!bb.done && bb.id && now >= bb.at && now <= c.dl) {
+      bb.done = 1;
+      dispatch(actNow(c.st === 'shot' ? 'save' : 'shoot', { pid: bb.id, by: bb.id }), true);
+    }
+    return;
+  }
   T.attackers(r).forEach(function (id) {
-    var p = r.players[id]; if (!p || !p.bot || g.cur.ans[id]) return;
+    var p = r.players[id]; if (!p || !p.bot) return;
+    if (c.st === 'save' ? !!c.sa : !!c.ans[id]) return;
+    var start = c.st === 'save' ? c.saveAt : c.at;
     var k = stepKey(r) + '|' + id, b = S.bot[k];
-    if (!b) { var x = T.botAns(p.skill); b = S.bot[k] = { at: g.cur.at + x.ms, ok: x.ok }; }
+    if (!b) { var x = T.botAns(p.skill); b = S.bot[k] = { at: start + x.ms, ok: x.ok }; }
     if (b.done || now < b.at) return; b.done = 1;
-    var bq = T.qOf(QS, g.cur.qs[id]), wrong = bq ? bq.o.filter(function (x, i) { return i !== bq.a; }) : [], tx = bq ? (b.ok ? String(bq.o[bq.a]) : String(wrong[Math.floor(Math.random() * Math.max(1, wrong.length))] || '—')) : '';
-    dispatch({ type: 'ans', pid: id, ok: b.ok, typed: tx, by: id }, true);
+    var bq = T.qOf(QS, T.activeRef(c, id)), wrong = bq ? bq.o.filter(function (x, i) { return i !== bq.a; }) : [], tx = bq ? (b.ok ? String(bq.o[bq.a]) : String(wrong[Math.floor(Math.random() * Math.max(1, wrong.length))] || '—')) : '';
+    dispatch(actNow('ans', { pid: id, ok: b.ok, typed: tx, by: id }), true);
   });
 }
 
 // ------------------------------------------------------------ my steps
 function amAdmin() { return !!S.room && T.isAdmin(S.room, S.solo ? 'solo' : S.me); }
-function myQRef() { var g = S.room && S.room.g; return g && g.phase === 'q' && g.cur ? g.cur.qs[S.me] || '' : ''; }
-function myTurn() { var g = S.room && S.room.g; return !!myQRef() && !g.cur.ans[S.me]; }
+function myQRef() { var g = S.room && S.room.g; return g && g.phase === 'q' && g.cur ? T.activeRef(g.cur, S.me) : ''; }
+function myTurn() { var g = S.room && S.room.g; return !!myQRef() && !(g.cur.st === 'save' ? g.cur.sa : g.cur.ans[S.me]); }
 function curQ() { var ref = myQRef(); return ref ? T.qOf(QS, ref) : null; }
 function localTurn() {
   var k = stepKey(S.room);
@@ -197,32 +223,39 @@ function localTurn() {
 }
 function mmss(ms) { var s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
 var ZF_FALLBACK = { judge: function (a, q) { try { return !!(window.ZAnswer && window.ZAnswer.judge(a, q)); } catch (e) { return false; } } }; // only if football/fanswer.js did not load
+function answerStart(c) { return c.st === 'save' ? c.saveAt : c.at; }
 function submitAnswer() {
   var g = S.room && S.room.g; if (!myTurn()) return;
   var q = curQ(), t = localTurn(), ae = $('#ansIn'), av = (ae ? ae.value : t.typed || '').trim(); if (!q) return;
   if (!av) { toast('ഉത്തരം ടൈപ്പ് ചെയ്യുക'); if (ae) ae.focus(); return; }
   var sk = stepKey(S.room); if (S.ansSent === sk) return; S.ansSent = sk;
-  if (serverNow() - g.cur.at > T.ANS_MS) { toast('⏱️ ഒരു മിനിറ്റ് കഴിഞ്ഞു'); return; } // the tick sends the timeout
+  if (serverNow() - answerStart(g.cur) > T.ANS_MS) { toast('⏱️ ഒരു മിനിറ്റ് കഴിഞ്ഞു'); return; } // the tick sends the timeout
   var ZF = window.ZFootballAnswer || ZF_FALLBACK, ok = false; try { ok = !!ZF.judge(av, q); } catch (e) { ok = false; }
   S.myRes = { key: sk, ok: ok, typed: av, right: q.o[q.a] };
   t.typed = '';
   toast(ok ? '✅ ശരി!' : '❌ തെറ്റായി. ശരിയുത്തരം: ' + q.o[q.a], ok);
-  dispatch({ type: 'ans', pid: S.me, ok: ok, typed: av });
+  dispatch(actNow('ans', { pid: S.me, ok: ok, typed: av }));
 }
-// ------------------------------------------------------------ ticking: the 1 minute answer timer, the match clock, the toss / goal pictures, computer players
+// ------------------------------------------------------------ ticking: answer, Save and Shoot timers, the match clock, results, computer players
 function tick() {
   var r = S.room; if (!r || r.status !== 'playing' || !r.g) return;
   var g = r.g, now = serverNow();
   var ck = $('#clk'); if (ck) ck.textContent = clockTxt(g, now);
   if (g.phase === 'q' && g.cur) {
-    var ea = Math.max(0, now - g.cur.at), lf = Math.max(0, T.ANS_MS - ea);
+    var ea = Math.max(0, now - answerStart(g.cur)), lf = Math.max(0, T.ANS_MS - ea);
     var al = $('#ansLeft'); if (al) { al.textContent = mmss(lf); al.parentNode.classList.toggle('low', lf <= 15000); }
     var ab = $('#ansBar'); if (ab) ab.style.width = (100 * Math.min(1, ea / T.ANS_MS)) + '%';
-    if (myTurn() && ea > T.ANS_MS && S.ansSent !== stepKey(r)) { S.ansSent = stepKey(r); toast('⏱️ ഒരു മിനിറ്റ് കഴിഞ്ഞു: ഉത്തരം തെറ്റായി കണക്കാക്കും'); }
+    var bl = $('#btnLeft');
+    if (bl && (g.cur.st === 'shot' || g.cur.st === 'shoot')) {
+      bl.textContent = String(Math.max(0, Math.ceil((g.cur.dl - now) / 1000)));
+      var dbn = $('#defenseBtn'); if (dbn && now > g.cur.dl) dbn.disabled = true;
+    }
+    if (myTurn() && ea > T.ANS_MS && S.ansSent !== stepKey(r)) { S.ansSent = stepKey(r); toast('⏱️ ഒരു മിനിറ്റ് കഴിഞ്ഞു'); }
     if (T.ansLate(r, now)) {
-      var key = 'to:' + stepKey(r), wait = S.solo || g.cur.qs[S.me] ? 0 : (r.adm === S.me ? 500 : 2500);
+      var quick = g.cur.st === 'shot' || g.cur.st === 'shoot';
+      var key = 'to:' + stepKey(r), wait = quick || S.solo || g.cur.qs[S.me] ? 0 : (r.adm === S.me ? 500 : 2500);
       if (!S.tryAt[key]) S.tryAt[key] = Date.now() + wait;
-      if (Date.now() >= S.tryAt[key]) { S.tryAt[key] = Date.now() + 4000; dispatch({ type: 'timeout' }, true); }
+      if (Date.now() >= S.tryAt[key]) { S.tryAt[key] = Date.now() + (quick ? 1500 : 4000); dispatch(actNow('timeout'), true); }
     }
   }
   if (T.stepDue(r, now)) {

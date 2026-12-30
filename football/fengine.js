@@ -17,6 +17,13 @@
  *     save + counter-shoot, and so on, back and forth, as long as every team gets every question right.
  *  4b. on ANY turn (kickoff shot or save & counter-shot): one wrong answer (or no answer in 1 minute) = that team CONCEDES: the other team
  *     gets +1 goal. After a goal the rally is over and the OTHER team (the team that scored) starts the next kickoff (v2.3.1).
+ * v2.4.0 (replaces the Save & Counter-Shot rotation):
+ *  - every attacker right = a SHOT by the LAST correct answerer. The defending team has 5 s to press Save.
+ *    The first defender gets one question: right = save; wrong or no answer in 1 minute = goal for the shooter.
+ *    Nobody presses Save = goal for the shooter.
+ *  - an attacker answers wrong = SELF-GOAL: the other team +1 goal.
+ *  - 1 minute without finishing the attack = the opposing team has 3 s to press Shoot; first press = goal, no press = pass.
+ *  - after every chance the other team answers next. Penalties stay as before.
  *  5. 20 minutes on a real clock (answer typing time counts). Half time at 10:00 (the attack in progress finishes first); at half time the
  *     admin may change the set. 2nd half: the team that did not start the 1st half gets the ball. At 20:00 the attack in progress
  *     finishes, then the match ends.
@@ -28,7 +35,7 @@
   'use strict';
   var R = root.Engine || (typeof module !== 'undefined' && module.exports ? require('../rally/engine.js') : null);
   var MAX_TEAM = 11, ROOM_V = 1, GM = 'fq2', ANS_MS = 60000, GRACE_MS = 1500, GAME_MS = 20 * 60000, HALF_MS = 10 * 60000,
-    TOSS_MS = 4000, RES_MS = 5000, HT_AUTO_MS = 5 * 60000, PENS = 5, PEN_MAX = 10, MAX_PLAYERS = 40;
+    TOSS_MS = 4000, RES_MS = 5000, SAVE_MS = 5000, SHOOT_MS = 3000, HT_AUTO_MS = 5 * 60000, PENS = 5, PEN_MAX = 10, MAX_PLAYERS = 40;
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function rnd(seed) { var s = (seed >>> 0) || 1; return function () { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
   function shuffle(a, r) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(r() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
@@ -73,7 +80,7 @@
     var g = room.g; g.at = now;
     if (g.pen) return nextKick(room, now, qs);
     var c = clock(g, now);
-    if (!g.shot) { // v2.3.0: a shot in the air (the other team still has to save) = the rally goes on, even after 10:00 / 20:00
+    {
     if (g.half === 1 && c >= HALF_MS) { pause(g, now); g.base = HALF_MS; g.phase = 'half'; g.cur = null; return; }
     if (g.half === 2 && c >= GAME_MS) {
       pause(g, now); g.cur = null;
@@ -87,7 +94,8 @@
     if (!g.run) go(g, now);
     g.att = (g.att || 0) + 1;
     var m = {}; ids.forEach(function (id, i) { m[id] = refs[i]; g.used.push(refs[i]); });
-    g.cur = { n: g.att, t: g.poss, at: now, qs: m, ans: {} }; if (g.shot) { g.cur.sv = 1; g.cur.rl = g.rl || 1; } g.phase = 'q'; // sv = save & counter-shot turn
+    g.shot = ''; g.rl = 0;
+    g.cur = { n: g.att, t: g.poss, at: now, qs: m, ans: {}, defs: team(g, other(g.poss)).slice() }; g.phase = 'q';
   }
   function penDone(g) { // winner of the shootout ('a' / 'b'), 'tie', or '' (go on)
     var P = g.pen, na = P.a.length, nb = P.b.length, ga = P.a.filter(Boolean).length, gb = P.b.filter(Boolean).length;
@@ -107,27 +115,86 @@
     g.used.push(refs[0]); var m = {}; m[kicker] = refs[0];
     g.cur = { n: P.a.length + P.b.length + 1, t: P.t, at: now, qs: m, ans: {}, pen: 1 }; g.phase = 'q';
   }
-  function resolve(room, now, qs) { // the attack (or penalty kick) is over
-    var g = room.g, c = g.cur, ids = Object.keys(c.qs), t = c.t;
-    var allOk = ids.every(function (id) { return c.ans[id] && c.ans[id].ok; }), wrong = ids.filter(function (id) { return c.ans[id] && !c.ans[id].ok && !c.ans[id].t; }), slow = ids.filter(function (id) { return c.ans[id] && c.ans[id].t; });
-    var k = allOk ? 'goal' : 'miss', by = '';
-    if (c.pen) { g.pen[t].push(allOk ? 1 : 0); g.pen.t = other(t); }
-    else if (allOk) { // v2.3.0: kickoff all right = SHOT; save turn all right = SAVE + COUNTER-SHOT. Either way a shot is now on the other goal
-      k = g.shot ? 'save' : 'shot'; g.rl = (g.rl || 0) + 1; g.shot = t; g.poss = other(t);
-    } else { // v2.3.0: one wrong / timeout on any turn = this team concedes, the other team scores
-      // v2.3.1: after a goal the ball goes to the OTHER team (the team that scored), never back to the team that just conceded
-      k = 'goal'; by = other(t); g.sc[by]++; g.poss = by; g.shot = ''; g.rl = 0;
+  function playerStats(g) {
+    var ps = (g && g.ps) || {}, rows = [], max = 0;
+    if (!g) return { rows: rows, fools: [], max: 0 };
+    (g.ta || []).map(function (id) { return [id, 'a']; }).concat((g.tb || []).map(function (id) { return [id, 'b']; })).forEach(function (x) {
+      var v = ps[x[0]] || {}, row = { id: x[0], t: x[1], goals: +v.goals || 0, saves: +v.saves || 0, own: +v.own || 0 };
+      rows.push(row); if (row.own > max) max = row.own;
+    });
+    return { rows: rows, fools: max ? rows.filter(function (x) { return x.own === max; }).map(function (x) { return x.id; }) : [], max: max };
+  }
+  function addStat(g, id, key) {
+    g.ps = g.ps || {};
+    var v = g.ps[id] || (g.ps[id] = { goals: 0, saves: 0, own: 0 });
+    v[key] = (+v[key] || 0) + 1;
+  }
+  // end of a chance: the other team always answers next
+  function endChance(room, now, kind, who, why) {
+    var g = room.g, c = g.cur, t = c.t, by = '', k = kind;
+    if (kind === 'goal' || kind === 'timeoutGoal') { by = kind === 'goal' ? t : other(t); addStat(g, who, 'goals'); k = 'goal'; }
+    else if (kind === 'own') { by = other(t); addStat(g, who, 'own'); k = 'goal'; }
+    else if (kind === 'save') addStat(g, who, 'saves');
+    if (by) g.sc[by]++;
+    g.poss = other(t); g.shot = ''; g.rl = 0;
+    var l = { k: k, t: t, at: now, n: c.n, pen: 0, qs: c.qs, ans: c.ans, c: clock(g, now), kind: kind };
+    if (by) l.by = by;
+    if (who) l.p = who;
+    if (c.shooter) l.shooter = c.shooter;
+    if (c.saver) {
+      l.saver = c.saver;
+      if (c.sq) { l.sq = c.sq; if (c.sa) l.sa = c.sa; }
     }
-    g.last = { k: k, t: t, at: now, n: c.n, pen: c.pen ? 1 : 0, qs: c.qs, ans: c.ans, c: clock(g, now) };
-    if (!c.pen && k !== 'goal') g.last.rl = g.rl;
-    if (by) { g.last.by = by; g.last.sv = c.sv ? 1 : 0; }
-    if (!c.pen) { var le = { n: c.n, t: t, k: k, c: clock(g, now), w: wrong.slice(0, 11), o: slow.slice(0, 11) }; if (by) le.by = by; if (k === 'save' || k === 'shot') le.rl = g.rl; g.log.push(le); if (g.log.length > 60) g.log = g.log.slice(-60); }
+    if (why) l.why = why;
+    g.last = l;
+    var wrong = [], slow = [];
+    Object.keys(c.ans || {}).forEach(function (id) { var x = c.ans[id]; if (x.t) slow.push(id); else if (!x.ok) wrong.push(id); });
+    var le = { n: c.n, t: t, k: k, c: clock(g, now), w: wrong.slice(0, 11), o: slow.slice(0, 11), kind: kind };
+    if (by) le.by = by; if (who) le.p = who;
+    g.log.push(le); if (g.log.length > 60) g.log = g.log.slice(-60);
+    g.cur = null; g.phase = 'res'; g.until = now + RES_MS; g.at = now;
+  }
+  function beginSaves(room, now) {
+    var g = room.g, c = g.cur;
+    c.shooter = c.lastOk || Object.keys(c.qs)[0];
+    c.st = 'shot'; c.dl = now + SAVE_MS; g.at = now;
+  }
+  function beginTimeoutShoot(room, now) {
+    var g = room.g, c = g.cur;
+    Object.keys(c.qs).forEach(function (id) { if (!c.ans[id]) c.ans[id] = { ok: false, t: 1, ms: ANS_MS, x: '' }; });
+    c.st = 'shoot'; c.dl = now + SHOOT_MS; g.at = now;
+  }
+  function giveSaveQuestion(room, now, qs) {
+    var g = room.g, c = g.cur, refs = pick(qs, g, 1, 5000 + (g.att || 0));
+    if (!refs) { pause(g, now); g.phase = 'noq'; g.at = now; return false; }
+    c.sq = refs[0]; g.used.push(refs[0]); c.st = 'save'; c.saveAt = now; c.dl = now + ANS_MS;
+    g.phase = 'q'; g.at = now; return true;
+  }
+  function resolve(room, now, qs) { // penalty kick is over (penalties unchanged)
+    var g = room.g, c = g.cur, ids = Object.keys(c.qs), t = c.t;
+    var allOk = ids.every(function (id) { return c.ans[id] && c.ans[id].ok; });
+    g.pen[t].push(allOk ? 1 : 0); g.pen.t = other(t);
+    if (allOk) { g.ps = g.ps || {}; var v = g.ps[ids[0]] || (g.ps[ids[0]] = { goals: 0, saves: 0, own: 0 }); v.pen = (+v.pen || 0) + 1; }
+    g.last = { k: allOk ? 'goal' : 'miss', t: t, at: now, n: c.n, pen: 1, qs: c.qs, ans: c.ans, c: clock(g, now) };
     g.cur = null; g.phase = 'res'; g.until = now + RES_MS; g.at = now;
   }
   function qOf(qs, ref) { var x = R.qOf(qs, ref); return x && x.q; }
-  function ansLate(room, now) { var g = room.g; return !!g && g.phase === 'q' && !!g.cur && now - g.cur.at > ANS_MS + GRACE_MS; }
+  function ansLate(room, now) {
+    var g = room.g; if (!g || g.phase !== 'q' || !g.cur) return false;
+    var c = g.cur;
+    if (c.pen) return now - c.at > ANS_MS + GRACE_MS;
+    if (c.st === 'shot' || c.st === 'shoot') return now > c.dl;
+    if (c.st === 'save') return now - c.saveAt > ANS_MS;
+    return now - c.at > ANS_MS;
+  }
+  function activeRef(c, id) {
+    if (!c) return '';
+    if (c.st === 'save') return c.saver === id ? c.sq || '' : '';
+    if (c.st) return '';
+    return (c.qs && c.qs[id]) || '';
+  }
   function stepDue(room, now) { var g = room.g; if (!g || room.status !== 'playing') return false; if (g.phase === 'toss' || g.phase === 'res') return now >= (g.until || 0); if (g.phase === 'half') return now - (g.at || 0) >= HT_AUTO_MS; return false; }
-  function attackers(room) { var g = room.g; return g && g.cur ? Object.keys(g.cur.qs) : []; }
+  function attackers(room) { var g = room.g; if (!g || !g.cur) return []; if (g.cur.st === 'save') return [g.cur.saver]; if (g.cur.st) return []; return Object.keys(g.cur.qs); }
 
   // v2.5.0 (hub): room.ap = the admin plays too (lobby toggle, locked at the start); late join: a newcomer / spectator asks (players[id].rq = 1),
   // the admin approves ('admit') or removes ('kick'); g.jn = the last newcomer (everybody sees «<name> കളിയിൽ ചേർന്നു»), g.lj = late joiners.
@@ -175,7 +242,7 @@
       var kp = P[a.pid]; if (!kp || a.pid === room.adm) return err('?');
       if (room.status === 'playing' && g && teamOf(g, a.pid)) {
         // v2.5.0: a late joiner may be removed while he is not in the attack / penalty kick now
-        if (!(g.lj && g.lj[a.pid]) || (g.cur && g.cur.qs && g.cur.qs[a.pid])) return err('കളി നടക്കുമ്പോൾ കളിക്കാരനെ നീക്കാൻ പറ്റില്ല. ആദ്യം കളി നിർത്തുക');
+        if (!(g.lj && g.lj[a.pid]) || (g.cur && g.cur.qs && g.cur.qs[a.pid]) || (g.cur && g.cur.saver === a.pid)) return err('കളി നടക്കുമ്പോൾ കളിക്കാരനെ നീക്കാൻ പറ്റില്ല. ആദ്യം കളി നിർത്തുക');
         ['ta', 'tb'].forEach(function (k) { var i = g[k].indexOf(a.pid); if (i >= 0) g[k].splice(i, 1); }); delete g.lj[a.pid];
       }
       room.ban[a.pid] = 1; if (kp.ph) room.ban['n' + kp.ph] = 1; delete P[a.pid];
@@ -217,12 +284,16 @@
       if (pool(qs, room.set).length < Math.max(A.length, B.length)) return err('ഈ സെറ്റിൽ ടീമിലെ എല്ലാവർക്കും കൊടുക്കാൻ ചോദ്യം പോരാ');
       var r = rnd(a.seed || 1), coin = r() < 0.5 ? 'a' : 'b';
       if (a.tw === 'a' || a.tw === 'b') coin = a.tw; // tests
-      g = room.g = { set: room.set, seed: (a.seed || 1) >>> 0, ta: A, tb: B, nm: {}, sc: { a: 0, b: 0 }, tw: coin, first: coin, poss: coin, half: 1, phase: 'toss', until: now + TOSS_MS, at: now, run: 0, base: 0, k: 0, att: 0, used: [], log: [], startAt: now, shot: '', rl: 0 };
+      g = room.g = { set: room.set, seed: (a.seed || 1) >>> 0, ta: A, tb: B, nm: {}, sc: { a: 0, b: 0 }, tw: coin, first: coin, poss: coin, half: 1, phase: 'toss', until: now + TOSS_MS, at: now, run: 0, base: 0, k: 0, att: 0, used: [], log: [], startAt: now, shot: '', rl: 0, rv: 4, ps: {} };
       A.concat(B).forEach(function (id) { g.nm[id] = String(P[id].name || '').slice(0, 20); });
       room.status = 'playing'; room.gn = (+room.gn || 0) + 1; return done();
     }
     if (t === 'reset') { if (!isAdmin(room, a.by)) return err('അഡ്മിന് മാത്രം'); room.status = 'lobby'; room.g = null; return done(); }
     if (!g || room.status !== 'playing') return err('?');
+    if (!g.rv) { // a match started with the previous version: continue with alternating chances
+      g.rv = 4; g.shot = ''; g.rl = 0; g.ps = g.ps || {};
+      if (g.cur && !g.cur.pen) { delete g.cur.sv; delete g.cur.rl; g.cur.defs = team(g, other(g.cur.t)).slice(); }
+    }
     if (t === 'next') { // anybody: the toss / result picture is over (the rules check the time); half time ends by itself after 5 minutes
       if (!stepDue(room, now)) return err('?');
       if (g.phase === 'half') return reduce(room, { type: 'resume', by: 'solo', now: now }, qs);
@@ -232,34 +303,76 @@
       if (!isAdmin(room, a.by)) return err('അഡ്മിന് മാത്രം');
       if (g.phase === 'half') { g.half = 2; g.base = HALF_MS; g.poss = other(g.first); g.shot = ''; g.rl = 0; go(g, now); nextStep(room, now, qs); return done(); }
       if (g.phase === 'noq') {
+        if (g.cur && g.cur.saver && !g.cur.sq) {
+          if (!unused(qs, g).length) return err('ഈ സെറ്റിലും പുതിയ ചോദ്യം ഇല്ല. വേറെ സെറ്റ് തിരഞ്ഞെടുക്കുക');
+          go(g, now);
+          giveSaveQuestion(room, now, qs); return done();
+        }
         if (g.pen) { nextKick(room, now, qs); return g.phase === 'noq' ? err('ഈ സെറ്റിലും പുതിയ ചോദ്യം ഇല്ല. വേറെ സെറ്റ് തിരഞ്ഞെടുക്കുക') : done(); }
         var ids = team(g, g.poss); if (unused(qs, g).length < ids.length) return err('ഈ സെറ്റിലും മതിയായ പുതിയ ചോദ്യം ഇല്ല. വേറെ സെറ്റ് തിരഞ്ഞെടുക്കുക');
         go(g, now); nextStep(room, now, qs); return done();
       }
       return err('?');
     }
-    if (t === 'timeout') { // the 1 minute is over (anybody may say it, the rules check the time): no answer = wrong
+    if ((t === 'timeout' || t === 'ans' || t === 'save' || t === 'shoot') && g.cur) {
+      if ((a.n != null && a.n !== g.cur.n) || (a.st != null && a.st !== (g.cur.st || 'attack'))) return err('ഈ അവസരം കഴിഞ്ഞു');
+    }
+    if (t === 'timeout') { // anybody may say the time is over; the rules check the time
       if (!ansLate(room, now)) return err('?');
-      Object.keys(g.cur.qs).forEach(function (id) { if (!g.cur.ans[id]) g.cur.ans[id] = { ok: false, t: 1, ms: ANS_MS, x: '' }; });
-      resolve(room, now, qs); return done();
+      var tc = g.cur;
+      if (tc.pen) {
+        Object.keys(tc.qs).forEach(function (id) { if (!tc.ans[id]) tc.ans[id] = { ok: false, t: 1, ms: ANS_MS, x: '' }; });
+        resolve(room, now, qs);
+      } else if (tc.st === 'shot') endChance(room, now, 'goal', tc.shooter, 'noSave');
+      else if (tc.st === 'save') { tc.sa = { ok: false, t: 1, ms: ANS_MS, x: '' }; endChance(room, now, 'goal', tc.shooter, 'saveTimeout'); }
+      else if (tc.st === 'shoot') endChance(room, now, 'pass', '', 'noShoot');
+      else beginTimeoutShoot(room, now);
+      return done();
+    }
+    if (t === 'save' || t === 'shoot') {
+      var bc = g.cur;
+      if (g.phase !== 'q' || !bc || bc.pen || bc.st !== (t === 'save' ? 'shot' : 'shoot')) return err('ഈ അവസരം കഴിഞ്ഞു');
+      var bp = a.pid || a.by, bpl = P[bp];
+      if (!bpl || teamOf(g, bp) !== other(bc.t) || (bc.defs && bc.defs.indexOf(bp) < 0)) return err('ഇത് എതിർ ടീമിനുള്ള അവസരമാണ്');
+      if (!(a.by === bp || (room.solo && (a.by === 'solo' || bpl.bot)))) return err('ഇപ്പോൾ നിങ്ങളുടെ ഊഴം അല്ല');
+      if (now > bc.dl) {
+        if (t === 'save') endChance(room, now, 'goal', bc.shooter, 'noSave');
+        else endChance(room, now, 'pass', '', 'noShoot');
+        return done();
+      }
+      if (t === 'shoot') endChance(room, now, 'timeoutGoal', bp, 'timeoutShoot');
+      else { bc.saver = bp; giveSaveQuestion(room, now, qs); }
+      return done();
     }
     if (t === 'ans') { // one typed answer (checked in the phone), one try
       if (g.phase !== 'q' || !g.cur) return err('?');
       var pid = a.pid || a.by, pl = P[pid];
-      if (!g.cur.qs[pid]) return err('ഇപ്പോൾ നിങ്ങളുടെ ഊഴം അല്ല');
+      if (!activeRef(g.cur, pid)) return err('ഇപ്പോൾ നിങ്ങളുടെ ഊഴം അല്ല');
       if (!(a.by === pid || (room.solo && (a.by === 'solo' || (pl && pl.bot))))) return err('ഇപ്പോൾ നിങ്ങളുടെ ഊഴം അല്ല');
+      if (g.cur.st === 'save') {
+        var sv = g.cur;
+        if (now - sv.saveAt > ANS_MS) { sv.sa = { ok: false, t: 1, ms: ANS_MS, x: '' }; endChance(room, now, 'goal', sv.shooter, 'saveTimeout'); return done(); }
+        sv.sa = { ok: !!a.ok, ms: Math.max(0, now - sv.saveAt), x: String(a.typed == null ? '' : a.typed).replace(/\s+/g, ' ').trim().slice(0, 80) };
+        if (sv.sa.ok) endChance(room, now, 'save', pid, '');
+        else endChance(room, now, 'goal', sv.shooter, 'saveWrong');
+        return done();
+      }
       if (g.cur.ans[pid]) return err('ഉത്തരം ഇതിനകം നൽകി');
-      var late = ansLate(room, now) || now - g.cur.at > ANS_MS + GRACE_MS;
+      var late = ansLate(room, now);
+      if (!g.cur.pen && late) { beginTimeoutShoot(room, now); return done(); }
       g.cur.ans[pid] = { ok: !!a.ok && !late, ms: Math.max(0, now - g.cur.at), x: String(a.typed == null ? '' : a.typed).replace(/\s+/g, ' ').trim().slice(0, 80) }; if (late) g.cur.ans[pid].t = 1; // x = what he typed (shown to everybody after the attack)
       var ids2 = Object.keys(g.cur.qs);
-      if (!g.cur.ans[pid].ok || ids2.every(function (id) { return !!g.cur.ans[id]; })) resolve(room, now, qs); // one wrong ends the attack at once
+      if (g.cur.pen) { resolve(room, now, qs); return done(); }
+      if (!g.cur.ans[pid].ok) { endChance(room, now, 'own', pid, 'wrong'); return done(); } // one wrong ends the attack at once: self-goal
+      g.cur.lastOk = pid; // transaction order decides who answered last, even when two answers have the same time
+      if (ids2.every(function (id) { return !!g.cur.ans[id]; })) beginSaves(room, now);
       return done();
     }
     return err('?');
   }
   function botAns(skill, r) { r = r || Math.random; var sk = skill || 0.7; return { ok: r() < sk, ms: Math.round(5000 + r() * 20000) }; }
   function mmss(ms) { var s = Math.max(0, Math.floor(ms / 1000)); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
-  var api = { MAX_TEAM: MAX_TEAM, ROOM_V: ROOM_V, GM: GM, ANS_MS: ANS_MS, GRACE_MS: GRACE_MS, GAME_MS: GAME_MS, HALF_MS: HALF_MS, TOSS_MS: TOSS_MS, RES_MS: RES_MS, HT_AUTO_MS: HT_AUTO_MS, PENS: PENS, PEN_MAX: PEN_MAX,
+  var api = { SAVE_MS: SAVE_MS, SHOOT_MS: SHOOT_MS, playerStats: playerStats, activeRef: activeRef, MAX_TEAM: MAX_TEAM, ROOM_V: ROOM_V, GM: GM, ANS_MS: ANS_MS, GRACE_MS: GRACE_MS, GAME_MS: GAME_MS, HALF_MS: HALF_MS, TOSS_MS: TOSS_MS, RES_MS: RES_MS, HT_AUTO_MS: HT_AUTO_MS, PENS: PENS, PEN_MAX: PEN_MAX,
     pool: pool, playable: playable, other: other, teamIds: teamIds, newRoom: newRoom, normalize: normalize, isAdmin: isAdmin, team: team, teamOf: teamOf, clock: clock, unused: unused,
     penDone: penDone, reduce: reduce, ansLate: ansLate, stepDue: stepDue, attackers: attackers, botAns: botAns, qOf: qOf, clone: clone, shuffle: shuffle, rnd: rnd, mmss: mmss };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FQ = api;
